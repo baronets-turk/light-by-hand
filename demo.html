@@ -1,0 +1,829 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Spectral Path Tracer</title>
+<style>
+:root {
+  --bg: #07080a;
+  --panel: rgba(14, 16, 20, 0.72);
+  --line: rgba(255, 255, 255, 0.09);
+  --text: #e8e6e1;
+  --dim: #8d8a84;
+  --accent: #f2b45a;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font: 13px/1.45 ui-sans-serif, -apple-system, "Segoe UI", sans-serif; overflow: hidden; }
+canvas { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; cursor: grab; touch-action: none; }
+canvas:active { cursor: grabbing; }
+.panel { position: fixed; background: var(--panel); backdrop-filter: blur(14px) saturate(1.2); -webkit-backdrop-filter: blur(14px) saturate(1.2); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; }
+#hud { top: 16px; left: 16px; width: 270px; }
+#hud h1 { margin: 0 0 2px; font-size: 15px; font-weight: 600; letter-spacing: 0.01em; }
+#hud .sub { color: var(--dim); margin-bottom: 10px; }
+.stats { display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; font-variant-numeric: tabular-nums; }
+.stats span:nth-child(odd) { color: var(--dim); }
+.bar { height: 3px; background: var(--line); border-radius: 2px; margin-top: 10px; overflow: hidden; }
+.bar i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .2s; }
+#ctl { top: 16px; right: 16px; width: 260px; }
+#ctl label { display: block; margin: 0 0 10px; }
+#ctl label .row { display: flex; justify-content: space-between; color: var(--dim); }
+#ctl label .row b { color: var(--text); font-weight: 500; font-variant-numeric: tabular-nums; }
+input[type=range] { width: 100%; accent-color: var(--accent); margin: 4px 0 0; }
+select, button { width: 100%; background: rgba(255,255,255,0.06); color: var(--text); border: 1px solid var(--line); border-radius: 7px; padding: 6px 8px; font: inherit; margin-top: 4px; }
+button { cursor: pointer; }
+button:hover, select:hover { background: rgba(255,255,255,0.11); }
+.btns { display: flex; gap: 6px; }
+#info { left: 16px; bottom: 16px; width: 340px; display: none; }
+#info h2 { margin: 0 0 4px; font-size: 14px; font-weight: 600; }
+#info .tag { color: var(--accent); font-size: 11px; text-transform: uppercase; letter-spacing: .08em; margin-bottom: 6px; }
+#info p { margin: 0; color: #c9c6bf; }
+#hint { position: fixed; bottom: 16px; right: 16px; color: var(--dim); font-size: 12px; text-align: right; }
+#learn { inset: 0; margin: auto; width: min(760px, calc(100vw - 32px)); height: fit-content; max-height: calc(100vh - 32px); overflow: auto; display: none; padding: 22px 26px; background: rgba(10,11,14,0.92); }
+#learn h2 { margin: 0 0 4px; font-size: 18px; }
+#learn ol { padding-left: 20px; margin: 14px 0; }
+#learn li { margin-bottom: 10px; color: #cfccc5; }
+#learn li b { color: var(--text); }
+#learn code { color: var(--accent); font-size: 12px; }
+#learn .close { width: auto; float: right; margin: 0; }
+#err { position: fixed; inset: 0; display: none; place-items: center; text-align: center; padding: 32px; color: #f88; white-space: pre-wrap; font-family: ui-monospace, monospace; }
+.hidden .panel:not(#learn), .hidden #hint { display: none !important; }
+@media (max-width: 720px) {
+  #hud { width: calc(100vw - 32px); }
+  #ctl { top: auto; bottom: 16px; width: calc(100vw - 32px); max-height: 40vh; overflow: auto; }
+  #info, #hint { display: none !important; }
+}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<div class="panel" id="hud">
+  <h1>Spectral Path Tracer</h1>
+  <div class="sub">Hand-written WebGL2 renderer, no engine, no meshes</div>
+  <div class="stats">
+    <span>Samples / pixel</span><span id="sSpp">0</span>
+    <span>Samples / sec</span><span id="sRate">–</span>
+    <span>Light paths / sec</span><span id="sRays">–</span>
+    <span>Resolution</span><span id="sRes">–</span>
+  </div>
+  <div class="bar"><i id="sBar"></i></div>
+</div>
+
+<div class="panel" id="ctl">
+  <label><div class="row">Sun elevation <b id="vElev"></b></div><input id="elev" type="range" min="1" max="80" value="24"></label>
+  <label><div class="row">Sun direction <b id="vAz"></b></div><input id="az" type="range" min="0" max="360" value="208"></label>
+  <label><div class="row">Exposure <b id="vExp"></b></div><input id="exp" type="range" min="-3" max="3" step="0.1" value="0"></label>
+  <label><div class="row">Lens aperture (depth of field) <b id="vAp"></b></div><input id="ap" type="range" min="0" max="0.25" step="0.005" value="0.05"></label>
+  <label><div class="row">Light bounces <b id="vBn"></b></div><input id="bn" type="range" min="0" max="16" value="10"></label>
+  <label><div class="row">View</div>
+    <select id="mode">
+      <option value="0">Final image (path traced)</option>
+      <option value="1">Surface normals</option>
+      <option value="2">Albedo (raw material color)</option>
+    </select>
+  </label>
+  <label><div class="row">Render scale</div>
+    <select id="scale">
+      <option value="0.5">50% (fast)</option>
+      <option value="0.75">75%</option>
+      <option value="1" selected>100%</option>
+      <option value="dpr">Retina (slow, sharpest)</option>
+    </select>
+  </label>
+  <div class="btns">
+    <button id="bLearn">How it works</button>
+    <button id="bSave">Save PNG</button>
+  </div>
+</div>
+
+<div class="panel" id="info">
+  <div class="tag" id="iTag"></div>
+  <h2 id="iName"></h2>
+  <p id="iText"></p>
+</div>
+
+<div id="hint">Drag to orbit · scroll to zoom · click an object to focus and inspect<br>H hides the UI · S saves a PNG</div>
+
+<div class="panel" id="learn">
+  <button class="close" id="bClose">Close</button>
+  <h2>What you are looking at</h2>
+  <div style="color:var(--dim)">Every pixel is computed by simulating light the way physics describes it. Nothing here is a lighting trick; shadows, reflections, color bleeding and caustics all come out of one loop.</div>
+  <ol>
+    <li><b>Camera rays.</b> For each pixel the GPU shoots a ray from a virtual thin lens. The ray start is jittered inside the pixel (that is the anti-aliasing) and across the lens disc (that is the depth of field). Click an object to put the focal plane on it.</li>
+    <li><b>Intersection.</b> The scene has no triangles. Spheres, rotated boxes and the floor are solved analytically: a sphere hit is a quadratic equation, a box hit is three slab intervals. The nearest hit wins.</li>
+    <li><b>Materials are BSDFs.</b> A BSDF says how much light arriving from one direction leaves toward another. Matte surfaces use Lambert's law. Metals and glossy coatings use the <code>GGX microfacet</code> model: the surface is treated as millions of tiny mirrors whose tilt spread equals the roughness. Glass uses the exact Fresnel equations to split light between reflection and refraction, and Snell's law to bend it.</li>
+    <li><b>Monte Carlo.</b> Light can arrive from every direction, so instead of integrating over all of them, each bounce picks one random direction, favouring the directions the material cares about most (<code>importance sampling</code>). One sample is noise. The average of thousands is the exact answer.</li>
+    <li><b>Next event estimation + MIS.</b> At every rough surface the path also fires a shadow ray straight at the sun. Two strategies can find the sun (aiming at it, or bouncing into it by chance); <code>multiple importance sampling</code> blends them so neither tiny highlights nor big soft shadows get noisy.</li>
+    <li><b>Global illumination.</b> The path keeps bouncing (up to the slider value), multiplying its throughput by each surface's color. Set bounces to 0: you get direct light only, glass turns black. Raise it and watch light fill the shadows and pass through the glass.</li>
+    <li><b>Spectral dispersion.</b> When a path enters the clear glass sphere it commits to one wavelength between 380 and 700 nm. The refractive index depends on that wavelength (Cauchy's law), so blue bends more than red. Averaged over many paths, this makes the rainbow fringes in the caustic under the sphere.</li>
+    <li><b>Absorption.</b> Inside colored glass light is absorbed exponentially with the distance travelled (Beer–Lambert law). Thick parts look darker and more saturated, exactly like real glass.</li>
+    <li><b>Progressive accumulation.</b> Each frame adds one more sample per pixel into a 32-bit float buffer. Noise falls as 1/√N: 4× the samples gives half the noise. Moving the camera restarts the average.</li>
+    <li><b>Tone mapping.</b> The simulated light is in physical units with a huge range (the sun is ~1000× brighter than the floor). An ACES filmic curve compresses it to the screen the way film does, then the sRGB curve encodes it for the display.</li>
+  </ol>
+  <div style="color:var(--dim)">Code map: <code>trace()</code> intersection, <code>evalBsdf()</code> / <code>sampleGGX()</code> materials, <code>radiance()</code> the path loop, display shader for ACES. Everything is in one HTML file.</div>
+</div>
+
+<div id="err"></div>
+
+<script id="vs" type="x-shader">#version 300 es
+void main() {
+  vec2 p = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2);
+  gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);
+}
+</script>
+
+<script id="fsTrace" type="x-shader">
+precision highp float;
+precision highp int;
+
+#define PI 3.14159265359
+#define EPS 1e-4
+
+uniform sampler2D uPrev;
+uniform vec2 uRes;
+uniform uint uFrame;
+uniform vec3 uCamPos, uCamR, uCamU, uCamF;
+uniform float uTanHalf, uAperture, uFocus;
+uniform vec3 uSunDir, uSunRad, uSkyZen, uSkyHor, uSunGlow;
+uniform float uSunCos;
+uniform int uMaxB, uMode;
+uniform vec3 uSpecNorm;
+uniform vec4 uSph[NS];
+uniform float uSphM[NS];
+uniform vec4 uBoxP[NB];
+uniform vec4 uBoxS[NB];
+uniform vec4 uMA[NM];
+uniform vec4 uMB[NM];
+uniform vec4 uMC[NM];
+
+out vec4 outColor;
+
+uint seed;
+uint pcg(uint v) {
+  uint s = v * 747796405u + 2891336453u;
+  uint w = ((s >> ((s >> 28u) + 4u)) ^ s) * 277803737u;
+  return (w >> 22u) ^ w;
+}
+float rnd() { seed = pcg(seed); return float(seed) * (1.0 / 4294967296.0); }
+
+void onb(vec3 n, out vec3 t, out vec3 b) {
+  float s = n.z >= 0.0 ? 1.0 : -1.0;
+  float a = -1.0 / (s + n.z);
+  float c = n.x * n.y * a;
+  t = vec3(1.0 + s * n.x * n.x * a, s * c, -s * n.x);
+  b = vec3(c, s + n.y * n.y * a, -n.y);
+}
+vec3 toWorld(vec3 v, vec3 n) { vec3 t, b; onb(n, t, b); return t * v.x + b * v.y + n * v.z; }
+
+struct Mat { int type; vec3 col; float rough; float ior; float disp; vec3 absorb; };
+struct Hit { float t; vec3 n; int m; };
+
+float hash2(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
+float vnoise(vec2 p) {
+  vec2 i = floor(p), f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash2(i), hash2(i + vec2(1, 0)), f.x), mix(hash2(i + vec2(0, 1)), hash2(i + vec2(1, 1)), f.x), f.y);
+}
+float fbm(vec2 p) { float s = 0.0, a = 0.5; for (int i = 0; i < 5; i++) { s += a * vnoise(p); p = p * 2.03 + 17.1; a *= 0.5; } return s; }
+
+void floorPattern(vec3 p, inout Mat m) {
+  vec2 q = p.xz / 1.6;
+  vec2 g = abs(fract(q) - 0.5);
+  float grout = smoothstep(0.491, 0.496, max(g.x, g.y));
+  float tv = hash2(floor(q));
+  float n = fbm(p.xz * 1.3 + tv * 13.0);
+  float n2 = fbm(p.xz * 7.0);
+  vec3 base = m.col * (0.72 + 0.4 * n + 0.14 * tv) * (0.9 + 0.2 * n2);
+  m.col = mix(base, base * 0.3, grout);
+  m.rough = mix(clamp(m.rough * (0.45 + 1.3 * n2 * n), 0.05, 1.0), 0.95, grout);
+}
+
+Mat getMat(int i, vec3 p) {
+  Mat m;
+  vec4 a = uMA[i], b = uMB[i], c = uMC[i];
+  m.type = int(a.w); m.col = a.rgb; m.rough = b.x; m.ior = b.y; m.disp = b.z; m.absorb = c.rgb;
+  if (b.w > 0.5) floorPattern(p, m);
+  return m;
+}
+
+float iSphere(vec3 ro, vec3 rd, vec4 s) {
+  vec3 oc = ro - s.xyz;
+  float b = dot(oc, rd);
+  float c = dot(oc, oc) - s.w * s.w;
+  float h = b * b - c;
+  if (h < 0.0) return -1.0;
+  h = sqrt(h);
+  float t = -b - h;
+  if (t > EPS) return t;
+  t = -b + h;
+  return t > EPS ? t : -1.0;
+}
+
+void iBox(vec3 ro, vec3 rd, vec4 P, vec4 S, inout Hit h) {
+  float ca = cos(P.w), sa = sin(P.w);
+  vec3 o = ro - P.xyz;
+  vec3 lo = vec3(ca * o.x + sa * o.z, o.y, -sa * o.x + ca * o.z);
+  vec3 ld = vec3(ca * rd.x + sa * rd.z, rd.y, -sa * rd.x + ca * rd.z);
+  vec3 m = 1.0 / ld;
+  vec3 k = abs(m) * S.xyz;
+  vec3 n0 = -m * lo;
+  vec3 t1 = n0 - k, t2 = n0 + k;
+  float tN = max(max(t1.x, t1.y), t1.z);
+  float tF = min(min(t2.x, t2.y), t2.z);
+  if (tN > tF || tF < EPS) return;
+  float t = tN > EPS ? tN : tF;
+  if (t >= h.t) return;
+  vec3 nl = tN > EPS
+    ? -sign(ld) * step(t1.yzx, t1.xyz) * step(t1.zxy, t1.xyz)
+    : sign(ld) * step(t2.xyz, t2.yzx) * step(t2.xyz, t2.zxy);
+  h.t = t;
+  h.n = vec3(ca * nl.x - sa * nl.z, nl.y, sa * nl.x + ca * nl.z);
+  h.m = int(S.w);
+}
+
+bool trace(vec3 ro, vec3 rd, out Hit h) {
+  h.t = 1e20; h.m = -1; h.n = vec3(0, 1, 0);
+  if (rd.y < 0.0) {
+    float t = -ro.y / rd.y;
+    if (t > EPS) { h.t = t; h.n = vec3(0, 1, 0); h.m = 0; }
+  }
+  for (int i = 0; i < NS; i++) {
+    float t = iSphere(ro, rd, uSph[i]);
+    if (t > 0.0 && t < h.t) { h.t = t; h.n = (ro + rd * t - uSph[i].xyz) / uSph[i].w; h.m = int(uSphM[i]); }
+  }
+  for (int i = 0; i < NB; i++) iBox(ro, rd, uBoxP[i], uBoxS[i], h);
+  return h.m >= 0;
+}
+
+vec3 sky(vec3 d) {
+  float y = max(d.y, 0.0);
+  vec3 c = mix(uSkyZen, uSkyHor, pow(1.0 - y, 5.0));
+  float cs = max(dot(d, uSunDir), 0.0);
+  c += uSunGlow * (0.35 * pow(cs, 6.0) + 1.2 * pow(cs, 90.0));
+  return c;
+}
+
+float D_ggx(float NoH, float a2) { float d = NoH * NoH * (a2 - 1.0) + 1.0; return a2 / (PI * d * d); }
+float G1(float NoX, float a2) { return 2.0 * NoX / (NoX + sqrt(a2 + (1.0 - a2) * NoX * NoX)); }
+vec3 F_schlick(vec3 f0, float c) { return f0 + (1.0 - f0) * pow(clamp(1.0 - c, 0.0, 1.0), 5.0); }
+
+float fresnelDielectric(float ci, float eta) {
+  float s2 = eta * eta * (1.0 - ci * ci);
+  if (s2 >= 1.0) return 1.0;
+  float ct = sqrt(1.0 - s2);
+  float rs = (eta * ci - ct) / (eta * ci + ct);
+  float rp = (ci - eta * ct) / (ci + eta * ct);
+  return 0.5 * (rs * rs + rp * rp);
+}
+
+vec3 sampleGGX(vec3 n, float a2) {
+  float u1 = rnd(), u2 = rnd();
+  float ct = sqrt((1.0 - u2) / (1.0 + (a2 - 1.0) * u2));
+  float st = sqrt(max(0.0, 1.0 - ct * ct));
+  float ph = 2.0 * PI * u1;
+  return toWorld(vec3(st * cos(ph), st * sin(ph), ct), n);
+}
+vec3 sampleCos(vec3 n) {
+  float u1 = rnd(), u2 = rnd();
+  float r = sqrt(u1), ph = 2.0 * PI * u2;
+  return toWorld(vec3(r * cos(ph), r * sin(ph), sqrt(max(0.0, 1.0 - u1))), n);
+}
+vec3 sampleCone(vec3 d, float cmax) {
+  float ct = 1.0 - rnd() * (1.0 - cmax);
+  float st = sqrt(max(0.0, 1.0 - ct * ct));
+  float ph = 2.0 * PI * rnd();
+  return toWorld(vec3(st * cos(ph), st * sin(ph), ct), d);
+}
+
+const float PSPEC = 0.3;
+
+void evalBsdf(Mat m, vec3 n, vec3 wo, vec3 wi, out vec3 f, out float pdf) {
+  f = vec3(0); pdf = 0.0;
+  float NoL = dot(n, wi), NoV = dot(n, wo);
+  if (NoL <= 0.0 || NoV <= 0.0) return;
+  vec3 h = normalize(wi + wo);
+  float NoH = max(dot(n, h), 0.0), VoH = max(dot(wo, h), 1e-6);
+  float a = max(m.rough * m.rough, 1e-3), a2 = a * a;
+  float D = D_ggx(NoH, a2);
+  float G = G1(NoL, a2) * G1(NoV, a2);
+  float pdfSpec = D * NoH / (4.0 * VoH);
+  if (m.type == 1) {
+    f = F_schlick(m.col, VoH) * D * G / (4.0 * NoL * NoV);
+    pdf = pdfSpec;
+    return;
+  }
+  float Fs = F_schlick(vec3(0.04), VoH).x;
+  f = m.col / PI * (1.0 - Fs) + vec3(Fs * D * G / (4.0 * NoL * NoV));
+  pdf = PSPEC * pdfSpec + (1.0 - PSPEC) * NoL / PI;
+}
+
+float gauss(float x, float mu, float s1, float s2) { float s = x < mu ? s1 : s2; float t = (x - mu) / s; return exp(-0.5 * t * t); }
+vec3 spectrumRGB(float l) {
+  float X = 1.056 * gauss(l, 599.8, 37.9, 31.0) + 0.362 * gauss(l, 442.0, 16.0, 26.7) - 0.065 * gauss(l, 501.1, 20.4, 26.2);
+  float Y = 0.821 * gauss(l, 568.8, 46.9, 40.5) + 0.286 * gauss(l, 530.9, 16.3, 31.1);
+  float Z = 1.217 * gauss(l, 437.0, 11.8, 36.0) + 0.681 * gauss(l, 459.0, 26.0, 13.8);
+  vec3 rgb = vec3(3.2406 * X - 1.5372 * Y - 0.4986 * Z, -0.9689 * X + 1.8758 * Y + 0.0415 * Z, 0.0557 * X - 0.2040 * Y + 1.0570 * Z);
+  return max(rgb, 0.0);
+}
+
+vec3 radiance(vec3 ro, vec3 rd) {
+  vec3 L = vec3(0), T = vec3(1);
+  float lambda = 0.0;
+  bool lastNEE = false;
+  float lastPdf = 1.0;
+  float sunPdf = 1.0 / (2.0 * PI * (1.0 - uSunCos));
+
+  for (int b = 0; b <= 32; b++) {
+    if (b > uMaxB) break;
+    Hit h;
+    if (!trace(ro, rd, h)) {
+      vec3 env = sky(rd);
+      if (dot(rd, uSunDir) > uSunCos) {
+        float w = lastNEE ? lastPdf * lastPdf / (lastPdf * lastPdf + sunPdf * sunPdf) : 1.0;
+        env += uSunRad * w;
+      }
+      L += T * env;
+      break;
+    }
+
+    vec3 p = ro + rd * h.t;
+    bool front = dot(rd, h.n) < 0.0;
+    vec3 n = front ? h.n : -h.n;
+    Mat m = getMat(h.m, p);
+    if (uMode == 1) return h.n * 0.5 + 0.5;
+    if (uMode == 2) return m.col;
+
+    vec3 wo = -rd;
+
+    if (m.type == 2) {
+      if (!front) T *= exp(-m.absorb * h.t);
+      float ior = m.ior;
+      if (m.disp > 0.0) {
+        if (lambda == 0.0) { lambda = 380.0 + 320.0 * rnd(); T *= spectrumRGB(lambda) / uSpecNorm; }
+        float lu = lambda * 1e-3;
+        ior += m.disp * (1.0 / (lu * lu) - 1.0 / (0.55 * 0.55));
+      }
+      float eta = front ? 1.0 / ior : ior;
+      vec3 mn = n;
+      float a2 = 0.0;
+      if (m.rough > 0.01) {
+        float a = m.rough * m.rough; a2 = a * a;
+        mn = sampleGGX(n, a2);
+        if (dot(mn, wo) <= 0.0) mn = n;
+      }
+      float c = dot(wo, mn);
+      vec3 wi;
+      bool refl = rnd() < fresnelDielectric(c, eta);
+      if (refl) wi = reflect(rd, mn);
+      else {
+        wi = refract(rd, mn, eta);
+        if (dot(wi, wi) < 0.5) { wi = reflect(rd, mn); refl = true; }
+      }
+      float side = dot(wi, n);
+      if (refl ? side <= 0.0 : side >= 0.0) break;
+      if (m.rough > 0.01) {
+        float wgt = c * G1(abs(side), a2) * G1(dot(n, wo), a2) / (dot(n, wo) * max(dot(mn, n), 1e-4));
+        T *= min(wgt, 4.0);
+      }
+      ro = p + (side > 0.0 ? n : -n) * EPS * 2.0;
+      rd = wi;
+      lastNEE = false;
+    } else if (m.type == 1 && m.rough < 0.03) {
+      T *= F_schlick(m.col, dot(n, wo));
+      rd = reflect(rd, n);
+      ro = p + n * EPS;
+      lastNEE = false;
+    } else {
+      vec3 ld = sampleCone(uSunDir, uSunCos);
+      float NoL = dot(ld, n);
+      if (NoL > 0.0) {
+        Hit sh;
+        if (!trace(p + n * EPS, ld, sh)) {
+          vec3 f; float pb;
+          evalBsdf(m, n, wo, ld, f, pb);
+          float w = sunPdf * sunPdf / (sunPdf * sunPdf + pb * pb);
+          L += T * f * uSunRad * NoL / sunPdf * w;
+        }
+      }
+      float a = max(m.rough * m.rough, 1e-3);
+      vec3 wi;
+      if (m.type == 1 || rnd() < PSPEC) wi = reflect(rd, sampleGGX(n, a * a));
+      else wi = sampleCos(n);
+      if (dot(wi, n) <= 0.0) break;
+      vec3 f; float pb;
+      evalBsdf(m, n, wo, wi, f, pb);
+      if (pb < 1e-8) break;
+      T *= f * dot(n, wi) / pb;
+      lastNEE = true;
+      lastPdf = pb;
+      rd = wi;
+      ro = p + n * EPS;
+    }
+
+    if (b >= 3) {
+      float q = min(max(T.r, max(T.g, T.b)), 0.95);
+      if (rnd() > q) break;
+      T /= q;
+    }
+  }
+  return L;
+}
+
+void main() {
+  ivec2 ip = ivec2(gl_FragCoord.xy);
+  seed = pcg(uint(ip.x) + pcg(uint(ip.y) + pcg(uFrame)));
+  vec2 px = gl_FragCoord.xy + vec2(rnd(), rnd()) - 0.5;
+  vec2 ndc = (2.0 * px - uRes) / uRes.y;
+  vec3 dir = normalize(uCamF + (ndc.x * uCamR + ndc.y * uCamU) * uTanHalf);
+  vec3 ro = uCamPos, rd = dir;
+  if (uAperture > 0.0 && uMode == 0) {
+    vec3 fp = uCamPos + dir * (uFocus / dot(dir, uCamF));
+    float r = sqrt(rnd()) * uAperture, a = 2.0 * PI * rnd();
+    ro = uCamPos + uCamR * cos(a) * r + uCamU * sin(a) * r;
+    rd = normalize(fp - ro);
+  }
+  vec3 c = radiance(ro, rd);
+  if (any(isnan(c)) || any(isinf(c))) c = vec3(0);
+  float lum = dot(c, vec3(0.2126, 0.7152, 0.0722));
+  if (lum > 150.0) c *= 150.0 / lum;
+  vec4 prev = uFrame == 0u ? vec4(0) : texelFetch(uPrev, ip, 0);
+  outColor = prev + vec4(c, 1.0);
+}
+</script>
+
+<script id="fsShow" type="x-shader">#version 300 es
+precision highp float;
+uniform sampler2D uAcc;
+uniform float uExposure;
+uniform int uMode;
+out vec4 outColor;
+
+const mat3 ACESIn = mat3(vec3(0.59719, 0.07600, 0.02840), vec3(0.35458, 0.90834, 0.13383), vec3(0.04823, 0.01566, 0.83777));
+const mat3 ACESOut = mat3(vec3(1.60475, -0.10208, -0.00327), vec3(-0.53108, 1.10813, -0.07276), vec3(-0.07367, -0.00605, 1.07602));
+vec3 rrtOdt(vec3 v) { vec3 a = v * (v + 0.0245786) - 0.000090537; vec3 b = v * (0.983729 * v + 0.4329510) + 0.238081; return a / b; }
+vec3 aces(vec3 c) { c = ACESIn * c; c = rrtOdt(c); return clamp(ACESOut * c, 0.0, 1.0); }
+vec3 srgb(vec3 c) { return mix(12.92 * c, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)); }
+float h12(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
+
+void main() {
+  vec4 a = texelFetch(uAcc, ivec2(gl_FragCoord.xy), 0);
+  vec3 c = a.rgb / max(a.a, 1.0);
+  if (uMode == 0) c = srgb(aces(c * uExposure / 0.6));
+  c += (h12(gl_FragCoord.xy) - 0.5) / 255.0;
+  outColor = vec4(c, 1.0);
+}
+</script>
+
+<script>
+const MATS = [
+  { name: 'Polished concrete floor', tag: 'Dielectric · procedural texture', type: 0, col: [0.62, 0.6, 0.56], rough: 0.3, floor: 1,
+    text: 'A diffuse base under a thin glossy coat. Color and roughness are generated per hit point from fractal noise (no texture images), so the reflection gets sharp and blurry in patches like real sealed concrete.' },
+  { name: 'Dispersive crystal', tag: 'Glass · spectral', type: 2, col: [1, 1, 1], rough: 0, ior: 1.5, disp: 0.04,
+    text: 'Exact Fresnel reflection plus Snell refraction. Each path entering it picks one wavelength, and the index of refraction depends on it (Cauchy\'s law, exaggerated ~8× over real glass). The caustic it focuses on the floor splits into rainbow fringes.' },
+  { name: 'Gold', tag: 'Conductor · GGX roughness 0.14', type: 1, col: [1.0, 0.78, 0.34], rough: 0.14,
+    text: 'Metals have no diffuse part; all light reflects off the surface and gets tinted by the metal\'s reflectance F0 = (1.00, 0.78, 0.34). Schlick\'s Fresnel makes it whiter at grazing angles. The GGX microfacet model gives the soft, stretched highlight.' },
+  { name: 'Brushed copper', tag: 'Conductor · GGX roughness 0.38', type: 1, col: [0.95, 0.64, 0.54], rough: 0.38,
+    text: 'Same metal model as the gold, higher roughness: the microfacet normals spread wider, so the environment reflection blurs. Light that bounces off it tints the floor next to it (color bleeding).' },
+  { name: 'Red lacquer', tag: 'Diffuse + clear coat', type: 0, col: [0.65, 0.035, 0.03], rough: 0.06,
+    text: 'A red diffuse layer under a near-mirror coating with index ~1.5 (F0 = 0.04). Facing you it shows the red; at grazing angles Fresnel makes the coating reflect almost everything, which is why its edges mirror the sky.' },
+  { name: 'Green glass', tag: 'Glass · Beer–Lambert absorption', type: 2, col: [1, 1, 1], rough: 0, ior: 1.52, absorb: [1.7, 0.12, 1.15],
+    text: 'Refractive glass whose volume absorbs red and blue light exponentially with the distance travelled inside. The center (long path) is deep green, the rim (short path) almost clear, and it casts a green caustic.' },
+  { name: 'Polished silver', tag: 'Perfect mirror', type: 1, col: [0.97, 0.96, 0.91], rough: 0,
+    text: 'Roughness 0, so the BSDF collapses to a single direction (a delta lobe): the path reflects exactly, no randomness. You can see the whole scene, the sun and the other spheres in it.' },
+  { name: 'Matte plaster', tag: 'Lambertian diffuse', type: 0, col: [0.8, 0.8, 0.78], rough: 0.75,
+    text: 'Scatters light equally in all directions. Its shading is almost entirely indirect light: the shadow side is lit by the sky and the warm floor. Set bounces to 0 to see how dark it would be without global illumination.' },
+  { name: 'Blue plastic', tag: 'Diffuse + glossy coat', type: 0, col: [0.04, 0.16, 0.55], rough: 0.32,
+    text: 'Same model as the lacquer with a rougher coat: the sun highlight spreads into a soft glow instead of a sharp dot.' },
+  { name: 'Frosted glass', tag: 'Rough dielectric · GGX', type: 2, col: [1, 1, 1], rough: 0.22, ior: 1.5, absorb: [0.35, 0.1, 0.03],
+    text: 'Glass whose surface is microscopically rough. Each refraction bends around a randomly tilted microfacet (Walter et al. 2007), so whatever is behind it turns into a blur. Slight absorption gives it a cool cyan tint.' },
+  { name: 'Black obsidian', tag: 'Glossy dielectric', type: 0, col: [0.015, 0.015, 0.018], rough: 0.1,
+    text: 'Almost no diffuse light at all, so everything you see on it is reflection from the 4% Fresnel coating, rising sharply at grazing angles.' },
+];
+
+const SPHERES = [
+  { c: [0, 1, 0], r: 1, m: 1 },
+  { c: [-2.3, 0.7, 0.6], r: 0.7, m: 2 },
+  { c: [2.2, 0.6, 0.9], r: 0.6, m: 3 },
+  { c: [1.0, 0.45, 2.0], r: 0.45, m: 4 },
+  { c: [-1.0, 0.4, 2.1], r: 0.4, m: 5 },
+  { c: [0.05, 0.3, 2.9], r: 0.3, m: 6 },
+  { c: [3.4, 0.5, -1.0], r: 0.5, m: 7 },
+  { c: [-3.5, 0.5, -1.0], r: 0.5, m: 8 },
+];
+const BOXES = [
+  { c: [1.6, 0.5, -1.7], rot: 0.6, h: [0.5, 0.5, 0.5], m: 9 },
+  { c: [-1.7, 1.1, -2.3], rot: 0.35, h: [0.42, 1.1, 0.42], m: 10 },
+];
+
+const $ = id => document.getElementById(id);
+const canvas = $('c');
+const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, depth: false, preserveDrawingBuffer: true });
+
+function fail(msg) { const e = $('err'); e.style.display = 'grid'; e.textContent = msg; throw new Error(msg); }
+if (!gl) fail('WebGL2 is not available in this browser.');
+if (!gl.getExtension('EXT_color_buffer_float')) fail('This GPU/browser cannot render to float textures (EXT_color_buffer_float).');
+
+function compile(type, src) {
+  const s = gl.createShader(type);
+  gl.shaderSource(s, src);
+  gl.compileShader(s);
+  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) fail('Shader error:\n' + gl.getShaderInfoLog(s));
+  return s;
+}
+function program(vsSrc, fsSrc) {
+  const p = gl.createProgram();
+  gl.attachShader(p, compile(gl.VERTEX_SHADER, vsSrc));
+  gl.attachShader(p, compile(gl.FRAGMENT_SHADER, fsSrc));
+  gl.linkProgram(p);
+  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) fail('Link error:\n' + gl.getProgramInfoLog(p));
+  const u = {};
+  const n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS);
+  for (let i = 0; i < n; i++) {
+    const name = gl.getActiveUniform(p, i).name.replace('[0]', '');
+    u[name] = gl.getUniformLocation(p, name);
+  }
+  return { p, u };
+}
+
+const vsSrc = $('vs').textContent.trim();
+const defs = `#version 300 es\n#define NS ${SPHERES.length}\n#define NB ${BOXES.length}\n#define NM ${MATS.length}\n`;
+const progTrace = program(vsSrc, defs + $('fsTrace').textContent);
+const progShow = program(vsSrc, $('fsShow').textContent.trim());
+gl.bindVertexArray(gl.createVertexArray());
+
+const cam = { yaw: 0.28, pitch: 0.2, dist: 8.2, target: [0, 0.75, 0.5], fov: 38, focus: 8.0 };
+const st = { elev: 24, az: 208, exp: 0, ap: 0.05, bounces: 10, mode: 0, scale: '1' };
+let frame = 0, W = 0, H = 0, tex = [], fbo = [], cur = 0, spf = 1;
+const MAX_SPP = 20000;
+
+const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
+const mul = (a, s) => [a[0] * s, a[1] * s, a[2] * s];
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const norm = a => mul(a, 1 / Math.hypot(...a));
+const mix3 = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
+const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+
+function camBasis() {
+  const cp = Math.cos(cam.pitch);
+  const pos = add(cam.target, mul([Math.sin(cam.yaw) * cp, Math.sin(cam.pitch), Math.cos(cam.yaw) * cp], cam.dist));
+  const F = norm(sub(cam.target, pos));
+  const R = norm(cross(F, [0, 1, 0]));
+  const U = cross(R, F);
+  return { pos, F, R, U };
+}
+
+function specNorm() {
+  const g = (x, mu, s1, s2) => { const t = (x - mu) / (x < mu ? s1 : s2); return Math.exp(-0.5 * t * t); };
+  const acc = [0, 0, 0];
+  const N = 2000;
+  for (let i = 0; i < N; i++) {
+    const l = 380 + 320 * (i + 0.5) / N;
+    const X = 1.056 * g(l, 599.8, 37.9, 31.0) + 0.362 * g(l, 442.0, 16.0, 26.7) - 0.065 * g(l, 501.1, 20.4, 26.2);
+    const Y = 0.821 * g(l, 568.8, 46.9, 40.5) + 0.286 * g(l, 530.9, 16.3, 31.1);
+    const Z = 1.217 * g(l, 437.0, 11.8, 36.0) + 0.681 * g(l, 459.0, 26.0, 13.8);
+    acc[0] += Math.max(0, 3.2406 * X - 1.5372 * Y - 0.4986 * Z) / N;
+    acc[1] += Math.max(0, -0.9689 * X + 1.8758 * Y + 0.0415 * Z) / N;
+    acc[2] += Math.max(0, 0.0557 * X - 0.2040 * Y + 1.0570 * Z) / N;
+  }
+  return acc;
+}
+const SPEC_NORM = specNorm();
+
+const SUN_RADIUS = 0.035;
+function lighting() {
+  const e = st.elev * Math.PI / 180, a = st.az * Math.PI / 180;
+  const dir = [Math.cos(e) * Math.sin(a), Math.sin(e), Math.cos(e) * Math.cos(a)];
+  const t = clamp(Math.sin(e) / 0.55, 0, 1);
+  const sunCol = mix3([1.0, 0.36, 0.1], [1.0, 0.93, 0.85], Math.sqrt(t));
+  const solid = 2 * Math.PI * (1 - Math.cos(SUN_RADIUS));
+  const irr = 3.4 * smooth(0.0, 0.15, Math.sin(e));
+  const sky = 0.25 + 0.75 * t;
+  return {
+    dir,
+    sunRad: mul(sunCol, irr / solid),
+    zen: mul(mix3([0.06, 0.1, 0.24], [0.16, 0.33, 0.75], t), sky),
+    hor: mul(mix3([1.0, 0.5, 0.26], [0.68, 0.8, 0.95], t), sky),
+    glow: mul(sunCol, 0.9 * (1.1 - 0.6 * t)),
+  };
+}
+
+function makeTargets() {
+  const dpr = window.devicePixelRatio || 1;
+  const s = st.scale === 'dpr' ? dpr : parseFloat(st.scale);
+  W = Math.max(1, Math.round(innerWidth * s));
+  H = Math.max(1, Math.round(innerHeight * s));
+  canvas.width = W; canvas.height = H;
+  tex.forEach(t => gl.deleteTexture(t));
+  fbo.forEach(f => gl.deleteFramebuffer(f));
+  tex = []; fbo = [];
+  for (let i = 0; i < 2; i++) {
+    const t = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, W, H, 0, gl.RGBA, gl.FLOAT, null);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    const f = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, f);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0);
+    tex.push(t); fbo.push(f);
+  }
+  $('sRes').textContent = `${W} × ${H}`;
+  reset();
+}
+
+function reset() { frame = 0; }
+
+function uploadScene() {
+  const u = progTrace.u;
+  gl.useProgram(progTrace.p);
+  gl.uniform4fv(u.uSph, SPHERES.flatMap(s => [...s.c, s.r]));
+  gl.uniform1fv(u.uSphM, SPHERES.map(s => s.m));
+  gl.uniform4fv(u.uBoxP, BOXES.flatMap(b => [...b.c, b.rot]));
+  gl.uniform4fv(u.uBoxS, BOXES.flatMap(b => [...b.h, b.m]));
+  gl.uniform4fv(u.uMA, MATS.flatMap(m => [...m.col, m.type]));
+  gl.uniform4fv(u.uMB, MATS.flatMap(m => [m.rough || 0, m.ior || 1.5, m.disp || 0, m.floor || 0]));
+  gl.uniform4fv(u.uMC, MATS.flatMap(m => [...(m.absorb || [0, 0, 0]), 0]));
+  gl.uniform3fv(u.uSpecNorm, SPEC_NORM);
+}
+uploadScene();
+
+function renderSample() {
+  const u = progTrace.u;
+  const c = camBasis();
+  const l = lighting();
+  gl.useProgram(progTrace.p);
+  gl.uniform2f(u.uRes, W, H);
+  gl.uniform1ui(u.uFrame, frame);
+  gl.uniform3fv(u.uCamPos, c.pos);
+  gl.uniform3fv(u.uCamR, c.R);
+  gl.uniform3fv(u.uCamU, c.U);
+  gl.uniform3fv(u.uCamF, c.F);
+  gl.uniform1f(u.uTanHalf, Math.tan(cam.fov * Math.PI / 360));
+  gl.uniform1f(u.uAperture, st.ap);
+  gl.uniform1f(u.uFocus, cam.focus);
+  gl.uniform3fv(u.uSunDir, l.dir);
+  gl.uniform3fv(u.uSunRad, l.sunRad);
+  gl.uniform3fv(u.uSkyZen, l.zen);
+  gl.uniform3fv(u.uSkyHor, l.hor);
+  gl.uniform3fv(u.uSunGlow, l.glow);
+  gl.uniform1f(u.uSunCos, Math.cos(SUN_RADIUS));
+  gl.uniform1i(u.uMaxB, st.bounces);
+  gl.uniform1i(u.uMode, st.mode);
+  gl.activeTexture(gl.TEXTURE0);
+  gl.bindTexture(gl.TEXTURE_2D, tex[cur]);
+  gl.uniform1i(u.uPrev, 0);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, fbo[1 - cur]);
+  gl.viewport(0, 0, W, H);
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+  cur = 1 - cur;
+  frame++;
+}
+
+function display() {
+  const u = progShow.u;
+  gl.useProgram(progShow.p);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  gl.viewport(0, 0, W, H);
+  gl.activeTexture(gl.TEXTURE0);
+  gl.bindTexture(gl.TEXTURE_2D, tex[cur]);
+  gl.uniform1i(u.uAcc, 0);
+  gl.uniform1f(u.uExposure, Math.pow(2, st.exp));
+  gl.uniform1i(u.uMode, st.mode);
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+}
+
+let last = performance.now(), rateFrames = 0, rateT = last, dirty = true;
+function loop(now) {
+  const dt = now - last;
+  last = now;
+  if (frame < MAX_SPP) {
+    if (dragging) spf = 1;
+    else if (dt < 22 && spf < 8) spf++;
+    else if (dt > 40 && spf > 1) spf--;
+    const n = Math.min(spf, MAX_SPP - frame);
+    for (let i = 0; i < n; i++) renderSample();
+    rateFrames += n;
+    dirty = true;
+  }
+  if (dirty) { display(); dirty = false; }
+  if (now - rateT > 500) {
+    const r = rateFrames * 1000 / (now - rateT);
+    $('sRate').textContent = frame >= MAX_SPP ? 'done' : r.toFixed(1);
+    $('sRays').textContent = frame >= MAX_SPP ? '–' : (r * W * H / 1e6).toFixed(1) + ' M';
+    rateFrames = 0; rateT = now;
+  }
+  $('sSpp').textContent = frame.toLocaleString();
+  $('sBar').style.width = Math.min(100, Math.sqrt(frame / 4096) * 100) + '%';
+  requestAnimationFrame(loop);
+}
+
+function pickRay(x, y) {
+  const c = camBasis();
+  const w = innerWidth, h = innerHeight;
+  const nx = (2 * x - w) / h, ny = (h - 2 * y) / h;
+  const t = Math.tan(cam.fov * Math.PI / 360);
+  return { o: c.pos, d: norm(add(c.F, mul(add(mul(c.R, nx), mul(c.U, ny)), t))), F: c.F };
+}
+
+function pick(x, y) {
+  const { o, d, F } = pickRay(x, y);
+  let best = Infinity, mat = -1;
+  if (d[1] < 0) { best = -o[1] / d[1]; mat = 0; }
+  for (const s of SPHERES) {
+    const oc = sub(o, s.c);
+    const b = dot(oc, d), cc = dot(oc, oc) - s.r * s.r, hh = b * b - cc;
+    if (hh < 0) continue;
+    const t = -b - Math.sqrt(hh);
+    if (t > 0 && t < best) { best = t; mat = s.m; }
+  }
+  for (const bx of BOXES) {
+    const ca = Math.cos(bx.rot), sa = Math.sin(bx.rot);
+    const p = sub(o, bx.c);
+    const lo = [ca * p[0] + sa * p[2], p[1], -sa * p[0] + ca * p[2]];
+    const ld = [ca * d[0] + sa * d[2], d[1], -sa * d[0] + ca * d[2]];
+    let tn = -Infinity, tf = Infinity;
+    for (let i = 0; i < 3; i++) {
+      const t1 = (-bx.h[i] - lo[i]) / ld[i], t2 = (bx.h[i] - lo[i]) / ld[i];
+      tn = Math.max(tn, Math.min(t1, t2));
+      tf = Math.min(tf, Math.max(t1, t2));
+    }
+    if (tn <= tf && tn > 0 && tn < best) { best = tn; mat = bx.m; }
+  }
+  if (mat < 0) { $('info').style.display = 'none'; return; }
+  cam.focus = best * dot(d, F);
+  const m = MATS[mat];
+  $('iTag').textContent = m.tag + ` · focus ${cam.focus.toFixed(2)} m`;
+  $('iName').textContent = m.name;
+  $('iText').textContent = m.text;
+  $('info').style.display = 'block';
+  reset();
+}
+
+let dragging = false, drag = null;
+canvas.addEventListener('pointerdown', e => {
+  drag = { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, moved: false };
+  canvas.setPointerCapture(e.pointerId);
+});
+canvas.addEventListener('pointermove', e => {
+  if (!drag) return;
+  if (Math.abs(e.clientX - drag.sx) + Math.abs(e.clientY - drag.sy) > 4) drag.moved = true;
+  if (!drag.moved) return;
+  dragging = true;
+  cam.yaw -= (e.clientX - drag.x) * 0.005;
+  cam.pitch = clamp(cam.pitch + (e.clientY - drag.y) * 0.004, 0.02, 1.45);
+  drag.x = e.clientX; drag.y = e.clientY;
+  reset();
+});
+canvas.addEventListener('pointerup', e => {
+  if (drag && !drag.moved) pick(e.clientX, e.clientY);
+  drag = null; dragging = false;
+});
+canvas.addEventListener('wheel', e => {
+  e.preventDefault();
+  const old = cam.dist;
+  cam.dist = clamp(cam.dist * Math.exp(e.deltaY * 0.001), 2.5, 25);
+  cam.focus = Math.max(0.5, cam.focus + cam.dist - old);
+  reset();
+}, { passive: false });
+
+function bind(id, key, fmt, resets = true) {
+  const el = $(id), out = $('v' + id[0].toUpperCase() + id.slice(1));
+  const upd = () => { st[key] = parseFloat(el.value); if (out) out.textContent = fmt(st[key]); if (resets) reset(); else dirty = true; };
+  el.addEventListener('input', upd);
+  upd();
+}
+bind('elev', 'elev', v => v + '°');
+bind('az', 'az', v => v + '°');
+bind('exp', 'exp', v => (v > 0 ? '+' : '') + v.toFixed(1) + ' EV', false);
+bind('ap', 'ap', v => v === 0 ? 'pinhole' : 'f/' + (0.05 / v * 1.4 * 8).toFixed(1).replace('.0', ''));
+bind('bn', 'bounces', v => v === 0 ? '0 · direct only' : String(v));
+$('mode').addEventListener('change', e => { st.mode = parseInt(e.target.value); reset(); });
+$('scale').addEventListener('change', e => { st.scale = e.target.value; makeTargets(); });
+$('bLearn').onclick = () => { $('learn').style.display = 'block'; };
+$('bClose').onclick = () => { $('learn').style.display = 'none'; };
+
+function save() {
+  display();
+  const a = document.createElement('a');
+  a.download = `pathtrace-${frame}spp.png`;
+  a.href = canvas.toDataURL('image/png');
+  a.click();
+}
+$('bSave').onclick = save;
+addEventListener('keydown', e => {
+  if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
+  if (e.key === 'h' || e.key === 'H') document.body.classList.toggle('hidden');
+  if (e.key === 's' || e.key === 'S') save();
+  if (e.key === 'Escape') $('learn').style.display = 'none';
+});
+addEventListener('resize', makeTargets);
+
+makeTargets();
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>

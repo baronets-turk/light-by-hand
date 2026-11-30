@@ -1,0 +1,583 @@
+{
+Course.glossary({
+  'rgb': 'Red, green, blue: a colour written as three numbers, one per kind of light a screen can emit.',
+  'channel': 'One of the numbers that make up a colour: the red channel, the green channel, the blue channel (and sometimes alpha, for transparency).',
+  'additive colour': 'Mixing by adding light: red light plus green light gives yellow, all three give white. Screens and projectors work this way. Paint is the opposite (subtractive).',
+  'framebuffer': 'The block of memory that holds the image: one long array of numbers, row after row, that the screen reads.',
+  'resolution': 'How many pixels an image has, written width × height, e.g. 1920 × 1080.',
+  'aspect ratio': 'Width divided by height. 1920 × 1080 has aspect ratio 16 : 9 ≈ 1.78.',
+  'srgb': 'The standard way screens and image files encode colour numbers. The stored number is not proportional to light: it is bent by a curve so that equal steps look equally different to the eye.',
+  'gamma': 'The curve between the stored number and the light the screen emits, roughly light = number^2.2. "Gamma correction" means applying the inverse curve before storing.',
+  'hdr': 'High dynamic range: light values above 1 (brighter than the screen\'s white). Real scenes have them; a renderer keeps them as floating-point numbers.',
+  'tone mapping': 'Squeezing high-dynamic-range light values into the 0..1 range a screen can show, ideally without ugly clipping.',
+  'metamerism': 'Two different spectra of light that look like exactly the same colour, because they excite the three kinds of cones in the eye equally.',
+});
+
+const enc1 = v => { v = Math.min(1, Math.max(0, v)); return v <= 0.0031308 ? 12.92 * v : 1.055 * Math.pow(v, 1 / 2.4) - 0.055; };
+const dec1 = s => { s = Math.min(1, Math.max(0, s)); return s <= 0.04045 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4); };
+const byte1 = v => Math.round(255 * Math.min(1, Math.max(0, v)));
+const rgbCss1 = c => `rgb(${byte1(c[0])},${byte1(c[1])},${byte1(c[2])})`;
+const swatch1 = c => `<span style="display:inline-block;width:14px;height:14px;border-radius:3px;vertical-align:-2px;border:1px solid var(--line);background:${rgbCss1(c)}"></span>`;
+
+Course.lesson({
+  id: 'pixels',
+  num: 1,
+  part: 'Foundations',
+  title: 'Pixels, colour and light',
+  minutes: 55,
+  summary: 'How a colour becomes three numbers, how an image becomes one long array, and why the number 0.5 on your screen is not half the light.',
+  goals: [
+    'explain why three numbers (red, green, blue) are enough to show almost any colour',
+    'find any pixel inside an image array with <code>(y · width + x) · 4</code>',
+    'draw shapes and patterns with <code>render()</code> using distances and <code>Math.floor</code>',
+    'convert between [[linear rgb|linear light]] and [[srgb]] screen numbers, and mix colours correctly',
+    'say why a renderer keeps light values above 1',
+  ],
+  blocks: [
+    { type: 'h', text: 'Three numbers fool your eye' },
+    { type: 'text', html: `<p>Real light is a mix of many wavelengths, a whole curve of energy from violet to deep red. Your eye does not measure that curve. It has only <b>three kinds of colour sensors</b> (cone cells), roughly tuned to long, medium and short wavelengths. Every colour you have ever seen is just three signals sent to your brain.</p>
+<p>That is a huge shortcut for us. A screen does not need to reproduce the real spectrum of a sunset. It only needs three tiny lamps per [[pixel]], a red, a green and a blue one, and the right brightness for each, so that your three cone types get the same three signals. That is [[rgb|RGB]]: each colour is three numbers, one per [[channel]].</p>` },
+    { type: 'widget', title: 'Three lamps on a dark wall', caption: 'Drag the coloured lamps, dim them with the sliders, and drag the small white ring to measure the light at any spot. Where lamps overlap, their light adds up.', setup(el, api) {
+      const L = [
+        { c: [1, 0, 0], p: [0.37, 0.4], k: 1 },
+        { c: [0, 1, 0], p: [0.63, 0.4], k: 1 },
+        { c: [0, 0, 1], p: [0.5, 0.66], k: 1 },
+      ];
+      const probe = [0.5, 0.49];
+      const off = document.createElement('canvas'), octx = off.getContext('2d');
+      const names = { '100': 'red', '010': 'green', '001': 'blue', '110': 'yellow', '011': 'cyan', '101': 'magenta', '111': 'white' };
+      const cname = c => {
+        const m = Math.max(c[0], c[1], c[2]);
+        if (m < 0.04) return 'black';
+        const key = c.map(v => v > m * 0.5 ? 1 : 0).join('');
+        const n = names[key];
+        if (key === '111') return m < 0.6 ? 'grey' : 'white';
+        return (m < 0.5 ? 'dark ' : '') + n;
+      };
+      const lightAt = (x, y, W, H) => {
+        const r = 0.27 * H, s = [0, 0, 0];
+        for (const l of L) {
+          const d = Math.hypot(x - l.p[0] * W, y - l.p[1] * H);
+          const a = l.k * (1 - api.v.smoothstep(0.82 * r, r, d));
+          s[0] += l.c[0] * a; s[1] += l.c[1] * a; s[2] += l.c[2] * a;
+        }
+        return s;
+      };
+      let ro;
+      const f = api.fig(el, (g, W, H) => {
+        const RW = 220, RH = Math.max(1, Math.round(RW * H / W));
+        off.width = RW; off.height = RH;
+        const img = octx.createImageData(RW, RH);
+        for (let j = 0; j < RH; j++) for (let i = 0; i < RW; i++) {
+          const c = lightAt((i + 0.5) / RW * W, (j + 0.5) / RH * H, W, H);
+          const k = (j * RW + i) * 4;
+          img.data[k] = byte1(enc1(c[0] + 0.012)); img.data[k + 1] = byte1(enc1(c[1] + 0.012)); img.data[k + 2] = byte1(enc1(c[2] + 0.014)); img.data[k + 3] = 255;
+        }
+        octx.putImageData(img, 0, 0);
+        g.imageSmoothingEnabled = true;
+        g.drawImage(off, 0, 0, W, H);
+        L.forEach(l => api.knob(g, [l.p[0] * W, l.p[1] * H], rgbCss1(l.c)));
+        const P = [probe[0] * W, probe[1] * H];
+        api.circle(g, P, 9, '#000', null, 4); api.circle(g, P, 9, '#fff', null, 2);
+        const c = lightAt(P[0], P[1], W, H);
+        if (ro) ro.innerHTML = `At the ring: red <b>${c[0].toFixed(2)}</b> + green <b>${c[1].toFixed(2)}</b> + blue <b>${c[2].toFixed(2)}</b> → ${swatch1(c.map(enc1))} you see <b>${cname(c)}</b>`;
+      }, { height: 320 });
+      const cl = x => Math.min(0.97, Math.max(0.03, x));
+      api.drag(f, () => [
+        ...L.map(l => ({ x: l.p[0] * f.W, y: l.p[1] * f.H, set(x, y) { l.p = [cl(x / f.W), cl(y / f.H)]; } })),
+        { x: probe[0] * f.W, y: probe[1] * f.H, set(x, y) { probe[0] = cl(x / f.W); probe[1] = cl(y / f.H); } },
+      ], { radius: 26 });
+      const c = api.controls(el);
+      ['red', 'green', 'blue'].forEach((n, i) => c.slider({ label: n + ' lamp', min: 0, max: 1, step: 0.01, value: 1, onInput: v => { L[i].k = v; f.redraw(); } }));
+      ro = api.readout(el);
+      f.redraw();
+    } },
+    { type: 'callout', kind: 'intuition', title: 'Light adds, paint subtracts', html: `<p>In school you learnt that yellow and blue paint make green. That is mixing by <i>taking light away</i>: each pigment absorbs part of the spectrum. Screens do the opposite, [[additive colour]]: each lamp <i>adds</i> light. Red light plus green light is yellow, and all three at full power is white. A renderer simulates light, so all our mixing will be additive.</p>` },
+    { type: 'callout', kind: 'nerd', title: 'Different light, same colour', html: `<p>Because the eye reduces a whole spectrum to three numbers, many different spectra look identical. Yellow light from a sodium lamp (one narrow wavelength near 589 nm) and "yellow" from your screen (a red lamp plus a green lamp, no 589 nm at all) can look exactly the same. This is called [[metamerism]], and it is the only reason RGB screens work. Near the end of the course you will render with full spectra and see where three numbers are not enough: glass prisms splitting white light into a rainbow.</p>` },
+    { type: 'quiz', q: 'A screen pixel shows red at full power, green at full power and blue at zero. What colour do you see?', options: [
+      { text: 'Brown', why: 'Brown is a dark orange, and comes from mixing paints. Here we add light, and full red plus full green is very bright.' },
+      'Yellow',
+      { text: 'Dark olive green', why: 'That is what you get from mixing red and green paint (or mixing their numbers wrongly, as you will see later in this lesson).' },
+      { text: 'White', why: 'White needs all three lamps; blue is off here.' },
+    ], answer: 1, explain: 'Red light plus green light stimulates the long- and medium-wavelength cones together, exactly like real yellow light does. Look closely at a yellow area of an old screen with a magnifier: you will see only red and green dots.' },
+
+    { type: 'h', text: 'An image is one long list of numbers' },
+    { type: 'text', html: `<p>Each channel is usually stored as one byte: an integer from 0 (lamp off) to 255 (full power). That gives 256 × 256 × 256 ≈ 16.7 million colours. Most formats add a fourth byte, <b>alpha</b>, for transparency, so one pixel is 4 bytes: <code>R, G, B, A</code>.</p>
+<p>Memory has no rows or columns, only addresses. So the picture is flattened into one long array, the [[framebuffer]]: the first row of pixels from left to right, then the second row, and so on. The pixel at column <code>x</code>, row <code>y</code> (row 0 is the <b>top</b>) starts at:</p>` },
+    { type: 'math', formula: `i = (<span class="hl">y</span> · width + <span class="hb">x</span>) · 4`, legend: [
+      ['i', 'index of the pixel\'s red byte in the array; green is at i + 1, blue at i + 2, alpha at i + 3'],
+      ['y', 'row number, counting from 0 at the top'],
+      ['width', 'how many pixels one row has'],
+      ['x', 'column number, counting from 0 at the left'],
+      ['4', 'bytes per pixel (R, G, B, A)'],
+    ], caption: '<code>y · width</code> skips all the full rows above; <code>+ x</code> walks along the current row.' },
+    { type: 'widget', title: 'Zoom into an image', caption: 'A 32 × 20 picture of a sunset. Zoom in until you see the numbers, click any pixel (or use the arrow buttons), and watch where it lives in the flat array.', setup(el, api) {
+      const IW = 32, IH = 20;
+      const data = new Uint8ClampedArray(IW * IH * 4);
+      for (let y = 0; y < IH; y++) for (let x = 0; x < IW; x++) {
+        let c;
+        const sun = Math.hypot(x + 0.5 - 21, y + 0.5 - 11);
+        if (y < 13) {
+          const t = y / 12;
+          c = [20 + t * 230, 24 + t * 110, 90 - t * 30];
+          if (sun < 4.5) c = [255, 222, 130];
+          else if (sun < 6) c = [c[0] * 0.5 + 128, c[1] * 0.5 + 90, c[2] * 0.5 + 30];
+        } else {
+          const t = (y - 13) / 6;
+          c = [30 - t * 15, 50 - t * 20, 95 - t * 35];
+          if (Math.abs(x + 0.5 - 21) < 4 - (y - 13) * 0.4 && (x + y) % 3) c = [240, 160, 80];
+        }
+        const k = (y * IW + x) * 4;
+        data[k] = c[0]; data[k + 1] = c[1]; data[k + 2] = c[2]; data[k + 3] = 255;
+      }
+      const st = { sel: [21, 11], zoom: 1, x0: 0, y0: 0 };
+      let ro, geo = null;
+      const keepInView = (cols, rows) => {
+        st.x0 = Math.min(Math.max(0, IW - cols), Math.max(0, st.x0));
+        st.y0 = Math.min(Math.max(0, IH - rows), Math.max(0, st.y0));
+        if (st.sel[0] < st.x0) st.x0 = st.sel[0];
+        if (st.sel[0] + 1 > st.x0 + cols) st.x0 = st.sel[0] + 1 - cols;
+        if (st.sel[1] < st.y0) st.y0 = st.sel[1];
+        if (st.sel[1] + 1 > st.y0 + rows) st.y0 = st.sel[1] + 1 - rows;
+        st.x0 = Math.min(Math.max(0, IW - cols), Math.max(0, st.x0));
+        st.y0 = Math.min(Math.max(0, IH - rows), Math.max(0, st.y0));
+      };
+      const f = api.fig(el, (g, W, H) => {
+        g.fillStyle = api.css('--panel'); g.fillRect(0, 0, W, H);
+        const cols = IW / st.zoom;
+        let cell = W / cols;
+        if (IH * cell > H && st.zoom === 1) cell = H / IH;
+        const visCols = W / cell, visRows = H / cell;
+        keepInView(Math.min(IW, visCols), Math.min(IH, visRows));
+        const offX = visCols > IW ? (W - IW * cell) / 2 : 0;
+        const offY = visRows > IH ? (H - IH * cell) / 2 : 0;
+        geo = { cell, offX, offY };
+        const xa = Math.floor(st.x0), ya = Math.floor(st.y0);
+        for (let y = ya; y < Math.min(IH, ya + Math.ceil(visRows) + 1); y++) for (let x = xa; x < Math.min(IW, xa + Math.ceil(visCols) + 1); x++) {
+          const k = (y * IW + x) * 4, px = offX + (x - st.x0) * cell, py = offY + (y - st.y0) * cell;
+          g.fillStyle = `rgb(${data[k]},${data[k + 1]},${data[k + 2]})`;
+          g.fillRect(px, py, cell + 0.6, cell + 0.6);
+          if (cell >= 10) { g.strokeStyle = 'rgba(0,0,0,.25)'; g.lineWidth = 1; g.strokeRect(px + 0.5, py + 0.5, cell, cell); }
+          if (cell >= 46) {
+            const lum = 0.2126 * dec1(data[k] / 255) + 0.7152 * dec1(data[k + 1] / 255) + 0.0722 * dec1(data[k + 2] / 255);
+            const col = lum > 0.25 ? '#000' : '#fff', fs = Math.min(13, cell / 4.2);
+            g.font = `600 ${fs}px ui-monospace, Menlo, monospace`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = col;
+            ['R ', 'G ', 'B '].forEach((p, q) => g.fillText(p + data[k + q], px + cell / 2, py + cell * (0.27 + q * 0.23)));
+          }
+        }
+        const sx = offX + (st.sel[0] - st.x0) * cell, sy = offY + (st.sel[1] - st.y0) * cell;
+        g.lineWidth = 3; g.strokeStyle = '#000'; g.strokeRect(sx, sy, cell, cell);
+        g.lineWidth = 1.5; g.strokeStyle = '#fff'; g.strokeRect(sx, sy, cell, cell);
+        const [x, y] = st.sel, i = (y * IW + x) * 4;
+        const parts = [];
+        for (let j = Math.max(0, i - 8); j < Math.min(data.length, i + 12); j++) {
+          const s = String(data[j]);
+          parts.push(j >= i && j < i + 4 ? `<b style="color:var(--ray)">${s}</b>` : s);
+        }
+        if (ro) ro.innerHTML = `pixel x = <b>${x}</b>, y = <b>${y}</b> → i = (${y} · ${IW} + ${x}) · 4 = <b>${i}</b><br>data[${i} … ${i + 3}] = R ${data[i]}, G ${data[i + 1]}, B ${data[i + 2]}, A ${data[i + 3]} ${swatch1([data[i] / 255, data[i + 1] / 255, data[i + 2] / 255])}<br><span style="color:var(--mute)">the array around it:</span> <code>… ${parts.join(' ')} …</code><br><span style="color:var(--mute)">whole image: ${IW} × ${IH} = ${IW * IH} pixels = ${IW * IH * 4} bytes</span>`;
+      }, { height: 320 });
+      const pick = (mx, my) => {
+        if (!geo) return;
+        const x = Math.floor((mx - geo.offX) / geo.cell + st.x0), y = Math.floor((my - geo.offY) / geo.cell + st.y0);
+        if (x >= 0 && x < IW && y >= 0 && y < IH) st.sel = [x, y];
+      };
+      api.drag(f, () => [], { onEmpty: pick });
+      f.canvas.addEventListener('pointermove', e => { if (!(e.buttons & 1)) return; const r = f.canvas.getBoundingClientRect(); pick(e.clientX - r.left, e.clientY - r.top); f.redraw(); });
+      const c = api.controls(el);
+      c.slider({ label: 'zoom', min: 1, max: 8, step: 0.25, value: 1, format: v => v.toFixed(2) + '×', onInput: v => { st.zoom = v; const cols = IW / v; st.x0 = st.sel[0] + 0.5 - cols / 2; st.y0 = st.sel[1] + 0.5 - (f.H / (f.W / cols)) / 2; f.redraw(); } });
+      const mv = (dx, dy) => { st.sel = [Math.min(IW - 1, Math.max(0, st.sel[0] + dx)), Math.min(IH - 1, Math.max(0, st.sel[1] + dy))]; f.redraw(); };
+      c.button({ label: '←', onClick: () => mv(-1, 0) });
+      c.button({ label: '→', onClick: () => mv(1, 0) });
+      c.button({ label: '↑', onClick: () => mv(0, -1) });
+      c.button({ label: '↓', onClick: () => mv(0, 1) });
+      ro = api.readout(el);
+      f.redraw();
+    } },
+    { type: 'callout', kind: 'try', title: 'Feel the formula', html: `<p>Select a pixel and press → once: the index grows by 4. Press ↓ once: it grows by 32 · 4 = 128, one whole row. That jump size, <code>width · 4</code>, is called the <b>stride</b> of the image. Off-by-one stride bugs produce the classic "slanted, sheared image" glitch.</p>` },
+    { type: 'callout', kind: 'nerd', title: 'Bytes on screen, floats in the renderer', html: `<p>Bytes are fine for <i>storing</i> a finished picture, but terrible for computing light: 256 steps is too coarse, and nothing can go above 255. Our renderer works with ordinary floating-point numbers from start to finish, and only converts to bytes at the very last moment, when it writes the image. In the editor, <code>render()</code> does that conversion for you: you return floats from 0 to 1, it multiplies by 255.</p>` },
+    { type: 'quiz', q: 'An image is 10 pixels wide, stored as RGBA bytes. At which array index does the pixel at x = 3, y = 2 start?', options: [
+      { text: '23', why: '23 is the pixel number (2 · 10 + 3). Each pixel takes 4 bytes, so multiply by 4.' },
+      { text: '32', why: 'That is 3 · 10 + 2: x and y swapped, and the · 4 forgotten. Rows (y) are the big steps, and each pixel is 4 bytes.' },
+      '92',
+      { text: '128', why: 'That is (3 · 10 + 2) · 4: x and y are swapped. Row y skips y · width pixels.' },
+    ], answer: 2, explain: '(y · width + x) · 4 = (2 · 10 + 3) · 4 = 23 · 4 = 92. Bytes 92, 93, 94, 95 hold its R, G, B, A.' },
+
+    { type: 'h', text: 'Resolution, coordinates and your first shapes' },
+    { type: 'text', html: `<p>The [[resolution]] is the size of the grid: a 320 × 180 canvas has 57,600 pixels. Its [[aspect ratio]] is 320 / 180 = 16 : 9. In the editor, <code>width</code> and <code>height</code> hold these sizes.</p>
+<p>Two conventions to remember. First, <b><code>y</code> grows downwards</b>: row 0 is the top. (In 3D we will flip this: there, y points up.) Second, a pixel is a small square, not a point. Pixel (0, 0) covers the square from 0 to 1 in both directions, so its <b>centre</b> is at (0.5, 0.5). When we ask "is this pixel inside a circle?", we test its centre.</p>
+<p>To draw a disc, measure how far each pixel centre is from the disc's centre, using Pythagoras (more on him in the next lesson):</p>` },
+    { type: 'math', formula: `d = √( (<span class="hl">p<sub>x</sub></span> − c<sub>x</sub>)² + (<span class="hl">p<sub>y</sub></span> − c<sub>y</sub>)² )        inside if  d &lt; R`, legend: [
+      ['p<sub>x</sub>, p<sub>y</sub>', 'the pixel centre: x + 0.5, y + 0.5'],
+      ['c<sub>x</sub>, c<sub>y</sub>', 'centre of the disc, in pixels'],
+      ['d', 'distance from the pixel centre to the disc centre'],
+      ['R', 'radius of the disc'],
+    ], caption: 'A shape described by "distance from something" is the seed of a whole family of techniques (signed distance fields) you will meet again.' },
+    { type: 'code', id: 'disc', title: 'Draw a disc with a distance', canvas: [320, 180],
+      task: `<p>Complete <code>disc(x, y)</code>. Compute the distance <code>d</code> from the pixel centre <code>(x + 0.5, y + 0.5)</code> to the canvas centre <code>(cx, cy)</code>. If <code>d &lt; R</code> return orange <code>[1, 0.5, 0.1]</code>, otherwise dark blue <code>[0.05, 0.05, 0.15]</code>.</p>`,
+      starter: `const cx = width / 2, cy = height / 2;
+const R = 0.35 * height;
+
+function disc(x, y) {
+  // the centre of this pixel
+  const px = x + 0.5, py = y + 0.5;
+  // TODO: distance from (px, py) to (cx, cy)
+  const d = 0;
+  // TODO: inside (d < R) -> orange, outside -> dark blue
+  return [0.05, 0.05, 0.15];
+}
+
+render(disc);`,
+      solution: `const cx = width / 2, cy = height / 2;
+const R = 0.35 * height;
+
+function disc(x, y) {
+  const px = x + 0.5, py = y + 0.5;
+  const dx = px - cx, dy = py - cy;
+  const d = Math.sqrt(dx * dx + dy * dy);   // Pythagoras
+  if (d < R) return [1, 0.5, 0.1];          // inside: orange
+  return [0.05, 0.05, 0.15];                // outside: dark blue
+}
+
+render(disc);`,
+      hints: ['<code>const dx = px - cx, dy = py - cy;</code> then <code>Math.sqrt(dx * dx + dy * dy)</code>.', 'Then <code>if (d &lt; R) return [1, 0.5, 0.1];</code> before the last return.'],
+      check: `expect(typeof disc === 'function', 'disc(x, y) is defined');
+const X = Math.floor(width / 2), Y = Math.floor(height / 2);
+expect(near(disc(X, Y), [1, 0.5, 0.1], 0.05), 'the pixel at the centre is orange [1, 0.5, 0.1]');
+expect(near(disc(X, Math.floor(height / 2 - 0.3 * height)), [1, 0.5, 0.1], 0.05), 'a pixel 0.3 × height above the centre is still inside (orange)');
+expect(near(disc(Math.floor(width / 2 + 0.45 * height), Y), [0.05, 0.05, 0.15], 0.05), 'a pixel 0.45 × height right of the centre is outside (dark blue)');
+expect(near(disc(0, 0), [0.05, 0.05, 0.15], 0.05), 'the top-left corner is outside (dark blue)');`,
+    },
+    { type: 'callout', kind: 'try', title: 'Make it glow', html: `<p>The edge of your disc is jagged: each pixel is either fully in or fully out. Replace the <code>if</code> with a soft blend: <code>const t = smoothstep(R + 1, R - 1, d); return mix([0.05, 0.05, 0.15], [1, 0.5, 0.1], t);</code>. <code>smoothstep(a, b, x)</code> goes smoothly from 0 to 1 as <code>x</code> moves from <code>a</code> to <code>b</code>. Now try <code>R + 40</code> instead of <code>R + 1</code>: a sun with a halo.</p>` },
+    { type: 'text', html: `<p>Next, a pattern made of squares. <code>Math.floor(x / S)</code> tells you <i>which</i> square of size <code>S</code> the pixel is in: for <code>S = 20</code>, pixels 0–19 give 0, pixels 20–39 give 1, and so on. Add the column number and the row number: neighbours always differ by one, so the sum switches between even and odd from square to square.</p>` },
+    { type: 'code', id: 'checker', title: 'A checkerboard with Math.floor', canvas: [320, 180],
+      task: `<p>Complete <code>checker(x, y)</code> with squares of size <code>S = 20</code> pixels. Compute <code>col = Math.floor(x / S)</code> and <code>row = Math.floor(y / S)</code>. When <code>col + row</code> is even, return the number <code>0.85</code> (light grey), otherwise <code>0.15</code> (dark grey). Returning a single number from <code>render</code> means a grey.</p>`,
+      starter: `const S = 20;   // size of one square in pixels
+
+function checker(x, y) {
+  // TODO: which column of squares is x in? which row is y in?
+  const col = 0;
+  const row = 0;
+  // TODO: (col + row) even -> 0.85, odd -> 0.15.   Hint: n % 2 is 0 for even n
+  return 0.85;
+}
+
+render(checker);`,
+      solution: `const S = 20;
+
+function checker(x, y) {
+  const col = Math.floor(x / S);
+  const row = Math.floor(y / S);
+  return (col + row) % 2 === 0 ? 0.85 : 0.15;
+}
+
+render(checker);`,
+      hints: ['<code>const col = Math.floor(x / S);</code> and the same for <code>row</code> with <code>y</code>.', '<code>return (col + row) % 2 === 0 ? 0.85 : 0.15;</code>'],
+      check: `expect(typeof checker === 'function', 'checker(x, y) is defined');
+const g = v => typeof v === 'number' ? v : v[0];
+expect(near(g(checker(0, 0)), 0.85, 0.01), 'the top-left square is light (0.85)');
+expect(near(g(checker(19, 19)), 0.85, 0.01), 'pixel (19, 19) is still in the first square: light');
+expect(near(g(checker(20, 0)), 0.15, 0.01), 'pixel (20, 0) starts the second column: dark (0.15)');
+expect(near(g(checker(5, 25)), 0.15, 0.01), 'pixel (5, 25) is in the second row: dark');
+expect(near(g(checker(25, 45)), 0.15, 0.01) && near(g(checker(45, 45)), 0.85, 0.01), 'squares keep alternating further away: (25, 45) dark, (45, 45) light');`,
+    },
+    { type: 'callout', kind: 'tip', title: 'You will see this checkerboard again', html: `<p>Use the same <code>Math.floor</code> trick on the <i>3D position</i> where a ray hits the ground, and you get the endless checkered floor of every classic ray tracing picture. You will build it at the end of the next lesson.</p>` },
+
+    { type: 'h', text: 'The screen is not a ruler for light' },
+    { type: 'text', html: `<p>Here is the surprise of this lesson. Send the number 0.5 (byte 128) to a screen. How much light comes out, compared with 1.0? Not half. <b>About 21%</b>.</p>
+<p>Screens and image files use [[srgb|sRGB]] encoding. The stored number is bent by a curve, informally called [[gamma]]: light ≈ number<sup>2.2</sup>. The reason is your eye. You are far more sensitive to differences between dark shades than between bright ones. If bytes were proportional to light, most of the 256 steps would be wasted on bright shades you cannot tell apart, and the dark shades would show visible bands. The curve spends more codes on darks, roughly matching how bright things <i>look</i>.</p>
+<p>So there are two different "brightness numbers": <b>light</b> (physical, [[linear rgb|linear]], what a renderer computes) and the <b>stored number</b> (perceptual, what the screen expects).</p>` },
+    { type: 'widget', title: 'Two ramps from black to white', caption: 'Top: the stored number goes up in equal steps. Bottom: the light goes up in equal steps. Move the slider: the same grey sits at very different places on the two ramps. The chart is the sRGB curve that links them.', setup(el, api) {
+      const st = { L: 0.18, steps: false };
+      let ro;
+      const f = api.fig(el, (g, W, H) => {
+        g.clearRect(0, 0, W, H);
+        const ink = api.css('--ink'), mute = api.css('--mute'), ray = api.css('--ray'), nrm = api.css('--nrm'), line = api.css('--line');
+        const x0 = 14, x1 = W - 14, rw = x1 - x0, rh = Math.min(42, H * 0.12);
+        const yA = 26, yB = yA + rh + 34;
+        const q = u => st.steps ? Math.round(u * 10) / 10 : u;
+        for (let i = 0; i < rw; i += 1) {
+          const u = q(i / (rw - 1));
+          const a = byte1(u), b = byte1(enc1(u));
+          g.fillStyle = `rgb(${a},${a},${a})`; g.fillRect(x0 + i, yA, 1.5, rh);
+          g.fillStyle = `rgb(${b},${b},${b})`; g.fillRect(x0 + i, yB, 1.5, rh);
+        }
+        g.strokeStyle = line; g.lineWidth = 1; g.strokeRect(x0, yA, rw, rh); g.strokeRect(x0, yB, rw, rh);
+        api.text(g, 'equal steps in the STORED NUMBER (what bytes do)', x0, yA - 12, ink, 'left', 12, 600);
+        api.text(g, 'equal steps in LIGHT (what physics does)', x0, yB - 12, ink, 'left', 12, 600);
+        const s = enc1(st.L);
+        const pa = [x0 + s * rw, yA + rh], pb = [x0 + st.L * rw, yB];
+        api.line(g, pa, pb, ray, 2, [4, 4]);
+        g.fillStyle = ray;
+        g.beginPath(); g.moveTo(pa[0], pa[1] + 1); g.lineTo(pa[0] - 6, pa[1] + 9); g.lineTo(pa[0] + 6, pa[1] + 9); g.fill();
+        g.beginPath(); g.moveTo(pb[0], pb[1] - 1); g.lineTo(pb[0] - 6, pb[1] - 9); g.lineTo(pb[0] + 6, pb[1] - 9); g.fill();
+        const gy0 = yB + rh + 22, gy1 = H - 26, gx0 = x0 + 34, gx1 = Math.min(x1, gx0 + (gy1 - gy0) * 1.9);
+        const X = u => gx0 + u * (gx1 - gx0), Y = v => gy1 - v * (gy1 - gy0);
+        api.line(g, [X(0), Y(0)], [X(1), Y(0)], mute, 1); api.line(g, [X(0), Y(0)], [X(0), Y(1)], mute, 1);
+        api.line(g, [X(0), Y(0)], [X(1), Y(1)], line, 1.5, [5, 5]);
+        g.strokeStyle = nrm; g.lineWidth = 2.5; g.beginPath();
+        for (let i = 0; i <= 200; i++) { const u = i / 200; i ? g.lineTo(X(u), Y(enc1(u))) : g.moveTo(X(u), Y(enc1(u))); }
+        g.stroke();
+        api.line(g, [X(st.L), Y(0)], [X(st.L), Y(s)], ray, 1.5, [3, 3]);
+        api.line(g, [X(0), Y(s)], [X(st.L), Y(s)], ray, 1.5, [3, 3]);
+        api.circle(g, [X(st.L), Y(s)], 5, null, ray);
+        api.text(g, 'light →', X(1), Y(0) + 13, mute, 'right', 11);
+        api.text(g, 'stored', X(0) - 4, Y(1) + 2, mute, 'right', 11);
+        api.text(g, '1', X(0) - 6, Y(1) + 14, mute, 'right', 11);
+        api.text(g, '0', X(0) - 6, Y(0), mute, 'right', 11);
+        api.text(g, 'sRGB curve', X(0.55), Y(enc1(0.55)) - 14, nrm, 'left', 12, 600);
+        api.text(g, 'no curve', X(0.72), Y(0.72) + 14, mute, 'left', 11);
+        if (ro) ro.innerHTML = `light <b>${st.L.toFixed(3)}</b> (${(st.L * 100).toFixed(1)}% of white) → stored number <b>${s.toFixed(3)}</b> = byte <b>${byte1(s)}</b> ${swatch1([s, s, s])}<br><span style="color:var(--mute)">This grey sits ${(st.L * 100).toFixed(0)}% along the bottom ramp and ${(s * 100).toFixed(0)}% along the top one. The stored-number ramp looks evenly spaced; the light ramp rushes to bright.</span>`;
+      }, { height: 360 });
+      const c = api.controls(el);
+      c.slider({ label: 'light (linear)', min: 0, max: 1, step: 0.005, value: st.L, format: v => v.toFixed(3), onInput: v => { st.L = v; f.redraw(); } });
+      c.check({ label: 'show 11 steps instead of a smooth ramp', value: false, onChange: v => { st.steps = v; f.redraw(); } });
+      ro = api.readout(el);
+      f.redraw();
+    } },
+    { type: 'text', html: `<p>The exact sRGB curve is a short straight line near black (to avoid an infinitely steep start) followed by a power curve. Going from light to stored number is called <b>encoding</b>:</p>` },
+    { type: 'math', formula: `s = 12.92 · <span class="hl">L</span>                          if L ≤ 0.0031308
+s = 1.055 · <span class="hl">L</span><sup>1/2.4</sup> − 0.055       otherwise`, legend: [
+      ['L', 'linear light, 0 (none) to 1 (the screen\'s white)'],
+      ['s', 'the stored sRGB number, 0 to 1 (multiply by 255 for a byte)'],
+      ['1/2.4', 'the power; together with the offsets the whole curve behaves like s ≈ L<sup>1/2.2</sup>'],
+    ], caption: 'Example: L = 0.18 (a "middle grey" card reflects 18% of light) gives s = 0.461, byte 118. It looks halfway between black and white.' },
+    { type: 'text', html: `<p>Going back, from stored number to light, is <b>decoding</b>, the exact inverse:</p>` },
+    { type: 'math', formula: `L = <span class="hb">s</span> / 12.92                         if s ≤ 0.04045
+L = ( (<span class="hb">s</span> + 0.055) / 1.055 )<sup>2.4</sup>        otherwise`, legend: [
+      ['s', 'stored sRGB number, 0 to 1 (a byte divided by 255)'],
+      ['L', 'linear light, 0 to 1'],
+      ['0.04045', 'where the straight part ends: 12.92 · 0.0031308 ≈ 0.04045'],
+    ], caption: 'Example: s = 0.5 gives L = 0.214. Byte 128 really emits only about 21% of the light of byte 255.' },
+    { type: 'widget', title: 'Find the real 50% grey', caption: 'The left patch is made of alternating black and white lines, one screen pixel each, so on average it emits exactly 50% of white\'s light. Step back from the screen (or squint) and move the slider until the solid patch looks just as bright.', setup(el, api) {
+      const st = { b: 128, reveal: false };
+      let ro;
+      const f = api.fig(el, (g, W, H) => {
+        g.clearRect(0, 0, W, H);
+        const d = f.canvas.width / W;
+        const ax = Math.round(0.06 * W * d), aw = Math.round(0.4 * W * d), ay = Math.round(0.1 * H * d), ah = Math.round(0.68 * H * d);
+        const img = g.createImageData(aw, ah);
+        for (let y = 0; y < ah; y++) { const v = ((ay + y) % 2) ? 255 : 0; for (let x = 0; x < aw; x++) { const k = (y * aw + x) * 4; img.data[k] = img.data[k + 1] = img.data[k + 2] = v; img.data[k + 3] = 255; } }
+        g.putImageData(img, ax, ay);
+        g.fillStyle = `rgb(${st.b},${st.b},${st.b})`;
+        g.fillRect(0.54 * W, 0.1 * H, 0.4 * W, 0.68 * H);
+        const ink = api.css('--ink');
+        api.text(g, 'lines: exactly 50% light', 0.26 * W, 0.88 * H, ink, 'center', 12);
+        api.text(g, `solid: byte ${st.b}`, 0.74 * W, 0.88 * H, ink, 'center', 12);
+        if (st.reveal) {
+          g.fillStyle = 'rgb(188,188,188)';
+          g.fillRect(0.54 * W, 0.1 * H, 0.4 * W, 0.12 * H);
+          api.text(g, 'byte 188', 0.74 * W, 0.16 * H, '#000', 'center', 11, 600);
+        }
+        const s = st.b / 255;
+        if (ro) ro.innerHTML = `solid patch: byte <b>${st.b}</b> = stored ${s.toFixed(3)} → emits <b>${(dec1(s) * 100).toFixed(1)}%</b> of white's light` + (st.reveal ? `<br>physics answer: 50% light = stored 0.735 = <b>byte 188</b>. Byte 128 (the "obvious" half) emits only 21.6%.` : '');
+      }, { height: 220 });
+      const c = api.controls(el);
+      c.slider({ label: 'solid grey (byte)', min: 0, max: 255, step: 1, value: 128, format: v => String(v), onInput: v => { st.b = v; f.redraw(); } });
+      c.check({ label: 'show the physics answer', value: false, onChange: v => { st.reveal = v; f.redraw(); } });
+      ro = api.readout(el);
+      f.redraw();
+    } },
+    { type: 'callout', kind: 'warn', title: 'If the lines look grey and blurry', html: `<p>The experiment needs one line per real screen pixel. With browser zoom other than 100%, or some display scaling settings, lines get smeared and the result shifts. Reset zoom (⌘/Ctrl + 0) and try again. On a screen that follows sRGB closely, the match lands near byte 188, far above 128.</p>` },
+    { type: 'callout', kind: 'history', title: 'Where gamma came from', html: `<p>Old CRT televisions turned voltage into light with a natural power curve, light ≈ voltage<sup>2.2</sup> to 2.5. Instead of fixing every TV, cameras applied the inverse curve before broadcasting. By luck, that same curve also matches human perception, so it was kept when flat screens arrived. In 1996 HP and Microsoft wrote it down as <b>sRGB</b> (standardised as IEC 61966-2-1 in 1999). It is still the default for the web, JPEG and PNG files, and almost every monitor.</p>` },
+    { type: 'code', id: 'ramps', title: 'Encode light for the screen', canvas: [320, 120],
+      task: `<p>Write <code>toScreen(v)</code>: the sRGB encoding from the formula above, for one number. The starter then draws two ramps: the <b>top</b> one sends the light value raw, the <b>bottom</b> one through your <code>toScreen</code>. (Do not use the built-in <code>toSRGB</code>; the check compares against it.)</p>
+<p>Which ramp has light growing evenly? Which one <i>looks</i> even? Explain the difference to yourself before you read the callout below.</p>`,
+      starter: `// linear light (0..1)  ->  the number the screen expects (sRGB, 0..1)
+function toScreen(v) {
+  v = Math.min(1, Math.max(0, v));
+  // TODO:  v <= 0.0031308  ->  12.92 * v
+  //        otherwise       ->  1.055 * v^(1/2.4) - 0.055   (use Math.pow)
+  return v;
+}
+
+render((x, y) => {
+  const light = x / (width - 1);           // 0 on the left, 1 on the right
+  if (y < height / 2) return light;         // top: light sent raw
+  return toScreen(light);                   // bottom: encoded for the screen
+});`,
+      solution: `function toScreen(v) {
+  v = Math.min(1, Math.max(0, v));
+  if (v <= 0.0031308) return 12.92 * v;         // straight part near black
+  return 1.055 * Math.pow(v, 1 / 2.4) - 0.055;  // power curve
+}
+
+render((x, y) => {
+  const light = x / (width - 1);
+  if (y < height / 2) return light;
+  return toScreen(light);
+});`,
+      hints: ['Use an <code>if</code>: <code>if (v &lt;= 0.0031308) return 12.92 * v;</code>', 'The power is <code>Math.pow(v, 1 / 2.4)</code>; then multiply by 1.055 and subtract 0.055.'],
+      check: `expect(typeof toScreen === 'function', 'toScreen(v) is defined');
+expect(near(toScreen(0), 0) && near(toScreen(1), 1), 'black stays 0 and white stays 1');
+expect(near(toScreen(0.5), 0.7354), 'half the light is stored as 0.735 (byte 188)');
+expect(near(toScreen(0.18), 0.4614), 'middle grey 0.18 is stored as 0.461 (byte 118)');
+expect(near(toScreen(0.002), 0.02584), 'very dark values use the straight part: 0.002 · 12.92 = 0.0258');
+expect(near(toScreen(0.7), toSRGB(0.7)), 'matches the built-in toSRGB at 0.7');`,
+    },
+    { type: 'callout', kind: 'intuition', title: 'What you just saw', html: `<p>The bottom ramp is the honest one: its <i>light</i> grows in equal steps. It looks lopsided, rushing to bright, because your eye compresses bright light. The top ramp looks evenly spaced but its light grows slowly at first and fast at the end. Rule for the whole course: <b>compute in linear light, encode once at the end</b>. That is what <code>render(fn, { gamma: true })</code> does for you.</p>` },
+    { type: 'quiz', q: 'Your renderer computed that a pixel receives exactly 25% of the light of the brightest white. You write it to the image with no conversion, as byte 64. What happens?', options: [
+      { text: 'It shows correctly: 64 is 25% of 255', why: 'The screen does not treat bytes as light. It decodes byte 64 (stored 0.25) to about 5% of white\'s light.' },
+      'It looks much too dark: byte 64 emits only about 5% of white\'s light',
+      { text: 'It looks much too bright', why: 'Skipping the encoding makes things darker, not brighter: the screen applies its power curve to a number that was never lifted.' },
+    ], answer: 1, explain: 'Decoding 0.25 gives ((0.25 + 0.055) / 1.055)<sup>2.4</sup> ≈ 0.051. The correct byte is 255 · toScreen(0.25) ≈ 137. Forgetting this step is the number one reason beginner renders look too dark and too contrasty.' },
+
+    { type: 'h', text: 'Mixing colours: do it in light' },
+    { type: 'text', html: `<p>Physical mixing means <b>adding or averaging light</b>. Blur, anti-aliasing, resizing a photo, motion blur, averaging many random samples in a path tracer: all of them are averages of light. If your colours are stored as sRGB numbers, averaging those numbers directly is wrong, because the numbers are not proportional to light.</p>
+<p>The worst case is a red/green edge. Halfway, you want half of the red light plus half of the green light. Averaging the stored numbers gives (0.5, 0.5, 0) which decodes to only 21% red and 21% green light: a dark muddy band that does not exist in reality.</p>` },
+    { type: 'math', formula: `mix<sub>correct</sub>(a, b, t) = encode( (1 − <span class="hl">t</span>) · decode(a) + <span class="hl">t</span> · decode(b) )`, legend: [
+      ['a, b', 'two colours as stored sRGB numbers (0..1 per channel)'],
+      ['t', 'how much of b: 0 gives a, 1 gives b, 0.5 the average'],
+      ['decode', 'sRGB number → linear light (the second formula above)'],
+      ['encode', 'linear light → sRGB number (the first formula above)'],
+    ], caption: 'Decode, do the math on light, encode back. The same recipe applies to every lighting computation in this course.' },
+    { type: 'widget', title: 'Blur an edge two ways', caption: 'Both strips blur the same hard edge. The top strip averages the stored numbers; the bottom strip averages the light. Drag the white marker to read the values, change the blur width and the colour pair.', setup(el, api) {
+      const pairs = { rg: [[1, 0, 0], [0, 1, 0]], by: [[0, 0, 1], [1, 1, 0]], bw: [[0, 0, 0], [1, 1, 1]], mg: [[1, 0, 1], [0, 1, 0]] };
+      const st = { pair: 'rg', r: 0.2, probe: 0.5 };
+      let ro, geo = null;
+      const at = (u) => {
+        const [A, B] = pairs[st.pair];
+        const w = Math.min(1, Math.max(0, (u - (0.5 - st.r)) / (2 * st.r)));
+        const naive = A.map((a, i) => a + (B[i] - a) * w);
+        const correct = A.map((a, i) => enc1(dec1(a) + (dec1(B[i]) - dec1(a)) * w));
+        return { w, naive, correct };
+      };
+      const f = api.fig(el, (g, W, H) => {
+        g.clearRect(0, 0, W, H);
+        const ink = api.css('--ink');
+        const x0 = 14, x1 = W - 14, sw = x1 - x0, sh = Math.min(70, H * 0.28);
+        const yA = 30, yB = yA + sh + 46;
+        geo = { x0, sw, yA, yB, sh };
+        for (let i = 0; i < sw; i++) {
+          const r = at(i / (sw - 1));
+          g.fillStyle = rgbCss1(r.naive); g.fillRect(x0 + i, yA, 1.5, sh);
+          g.fillStyle = rgbCss1(r.correct); g.fillRect(x0 + i, yB, 1.5, sh);
+        }
+        api.text(g, 'average of the stored numbers (wrong)', x0, yA - 13, ink, 'left', 12, 600);
+        api.text(g, 'average of the light (right)', x0, yB - 13, ink, 'left', 12, 600);
+        const px = x0 + st.probe * sw;
+        [[yA, sh], [yB, sh]].forEach(([y, h]) => { api.line(g, [px, y - 3], [px, y + h + 3], '#000', 4); api.line(g, [px, y - 3], [px, y + h + 3], '#fff', 2); });
+        api.knob(g, [px, (yA + sh + yB) / 2], '#fff');
+        const r = at(st.probe);
+        const lumN = api.v.luminance(r.naive.map(dec1)), lumC = api.v.luminance(r.correct.map(dec1));
+        if (ro) ro.innerHTML = `mix amount t = <b>${r.w.toFixed(2)}</b><br>wrong: stored (${r.naive.map(v => v.toFixed(2)).join(', ')}) ${swatch1(r.naive)} → brightness (light) <b>${lumN.toFixed(3)}</b><br>right: stored (${r.correct.map(v => v.toFixed(2)).join(', ')}) ${swatch1(r.correct)} → brightness (light) <b>${lumC.toFixed(3)}</b>` + (lumC > 0.001 ? ` <span style="color:var(--mute)">· the wrong one lost ${Math.max(0, (1 - lumN / lumC) * 100).toFixed(0)}% of the light</span>` : '');
+      }, { height: 250 });
+      api.drag(f, () => geo ? [{ x: geo.x0 + st.probe * geo.sw, y: (geo.yA + geo.sh + geo.yB) / 2, set(x) { st.probe = Math.min(1, Math.max(0, (x - geo.x0) / geo.sw)); } }] : [], { radius: 40 });
+      const c = api.controls(el);
+      c.select({ label: 'colours', value: 'rg', options: [['rg', 'red | green'], ['by', 'blue | yellow'], ['mg', 'magenta | green'], ['bw', 'black | white']], onChange: v => { st.pair = v; f.redraw(); } });
+      c.slider({ label: 'blur width', min: 0.02, max: 0.48, step: 0.01, value: st.r, onInput: v => { st.r = v; f.redraw(); } });
+      ro = api.readout(el);
+      f.redraw();
+    } },
+    { type: 'callout', kind: 'history', title: 'A bug in almost every image program', html: `<p>In 2007 Eric Brasseur published "Gamma error in picture scaling", showing that nearly every popular image editor and browser shrank photos by averaging sRGB numbers directly. His test images turned into flat grey or completely different pictures when scaled down. Many programs have since added a "linear" option; many still have not. Font rendering, gradients in CSS and blur filters have had the same problem.</p>` },
+    { type: 'code', id: 'mix', title: 'Mix two colours correctly', canvas: [320, 140],
+      prelude: `// your toScreen from the previous exercise
+function toScreen(v) {
+  v = Math.min(1, Math.max(0, v));
+  if (v <= 0.0031308) return 12.92 * v;
+  return 1.055 * Math.pow(v, 1 / 2.4) - 0.055;
+}`,
+      task: `<p>Write <code>toLinear(s)</code>, the sRGB decoding for one number, and <code>mixLinear(a, b, t)</code>, which mixes two sRGB colours <code>a</code> and <code>b</code> (arrays of three numbers) by amount <code>t</code> the physically correct way: decode each channel, mix, encode back with <code>toScreen</code>. The starter draws a red→green blend: top half naive, bottom half yours.</p>`,
+      starter: `// sRGB number (0..1)  ->  linear light (0..1)
+function toLinear(s) {
+  // TODO:  s <= 0.04045  ->  s / 12.92
+  //        otherwise     ->  ((s + 0.055) / 1.055)^2.4
+  return s;
+}
+
+// mix two sRGB colours: t = 0 gives a, t = 1 gives b
+function mixLinear(a, b, t) {
+  // TODO: 1) decode both colours (a.map(toLinear))  2) mix  3) encode back with toScreen
+  return mix(a, b, t);
+}
+
+const RED = [1, 0, 0], GREEN = [0, 1, 0];
+render((x, y) => {
+  const t = smoothstep(0.2 * width, 0.8 * width, x);
+  if (y < height / 2) return mix(RED, GREEN, t);   // top: mixes stored numbers
+  return mixLinear(RED, GREEN, t);                  // bottom: mixes light
+});`,
+      solution: `function toLinear(s) {
+  if (s <= 0.04045) return s / 12.92;
+  return Math.pow((s + 0.055) / 1.055, 2.4);
+}
+
+function mixLinear(a, b, t) {
+  const la = a.map(v => toLinear(v));     // 1) stored numbers -> light
+  const lb = b.map(v => toLinear(v));
+  const m = mix(la, lb, t);               // 2) mix the light
+  return m.map(v => toScreen(v));         // 3) light -> stored numbers
+}
+
+const RED = [1, 0, 0], GREEN = [0, 1, 0];
+render((x, y) => {
+  const t = smoothstep(0.2 * width, 0.8 * width, x);
+  if (y < height / 2) return mix(RED, GREEN, t);
+  return mixLinear(RED, GREEN, t);
+});`,
+      hints: ['<code>toLinear</code> mirrors <code>toScreen</code>: <code>if (s &lt;= 0.04045) return s / 12.92;</code> otherwise <code>Math.pow((s + 0.055) / 1.055, 2.4)</code>.', 'In <code>mixLinear</code>: <code>const la = a.map(v =&gt; toLinear(v));</code>, the same for <code>b</code>, then <code>mix(la, lb, t)</code>.', 'Finish with <code>return m.map(v =&gt; toScreen(v));</code>'],
+      check: `expect(typeof toLinear === 'function' && typeof mixLinear === 'function', 'toLinear and mixLinear are defined');
+expect(near(toLinear(0.5), 0.2140), 'stored 0.5 decodes to 0.214 of the light');
+expect(near(toLinear(0.02), 0.02 / 12.92, 1e-5), 'very dark values use the straight part: 0.02 / 12.92');
+expect(near(toLinear(toScreen(0.3)), 0.3), 'toLinear undoes toScreen');
+expect(near(mixLinear([1, 0, 0], [0, 1, 0], 0.5), [0.7354, 0.7354, 0], 2e-3), 'half red + half green light = stored (0.735, 0.735, 0), a bright yellow, not muddy (0.5, 0.5, 0)');
+expect(near(mixLinear([0.2, 0.6, 0.9], [0.2, 0.6, 0.9], 0.37), [0.2, 0.6, 0.9], 1e-3), 'mixing a colour with itself gives the same colour');
+expect(near(mixLinear([0.1, 0.2, 0.3], [0.9, 0.8, 0.7], 0), [0.1, 0.2, 0.3], 1e-3), 't = 0 gives a');`,
+    },
+    { type: 'callout', kind: 'warn', title: 'The rule, and the classic bug', html: `<p>Every colour you type or load from an image file (colour pickers, PNG and JPEG textures, CSS hex codes) is sRGB. Decode it before using it in lighting. Every value your renderer computes is linear. Encode it only when writing the final image. Mixing up the two gives renders that look "almost right but cheap": too contrasty, with dark fringes around bright edges.</p>` },
+
+    { type: 'h', text: 'Light brighter than white' },
+    { type: 'text', html: `<p>A screen's white is the brightest thing it can show, but the real world does not stop there. A sunny day outdoors (up to about 100,000 lux in direct sun) is roughly a thousand times brighter than a living room lit by lamps (around 100 lux), and the sun's disc itself is far brighter still. Your eyes and cameras cope by adjusting exposure.</p>
+<p>A physically based renderer computes real light, so its numbers go far above 1. That is [[hdr]], high dynamic range. Clipping everything above 1 to 1 throws away information: a lamp at 4 and a lamp at 40 both become flat white. Instead we choose an <b>exposure</b> (multiply all light by 2<sup>stops</sup>, like a camera), and then a [[tone mapping]] curve that rolls bright values off gently towards 1.</p>` },
+    { type: 'widget', title: 'Exposure and tone mapping', caption: 'Six patches of real scene light, from a shadow to a sun reflection. Change the exposure and the curve that squeezes them into what the screen can show.', setup(el, api) {
+      const P = [['shadow', 0.03], ['grey card', 0.18], ['white paper', 0.8], ['blue sky', 3], ['lamp', 20], ['sun glint', 300]];
+      const st = { ev: 0, mode: 'clip' };
+      let ro;
+      const tm = x => st.mode === 'clip' ? Math.min(1, x) : st.mode === 'reinhard' ? x / (1 + x) : api.v.aces([x, x, x])[0];
+      const f = api.fig(el, (g, W, H) => {
+        g.clearRect(0, 0, W, H);
+        const ink = api.css('--ink'), mute = api.css('--mute'), bad = api.css('--bad');
+        const n = P.length, gap = 8, pw = (W - 28 - gap * (n - 1)) / n, ph = H * 0.5;
+        let clipped = 0;
+        P.forEach(([name, v], i) => {
+          const x = 14 + i * (pw + gap), lin = v * Math.pow(2, st.ev), d = tm(lin), s = enc1(d);
+          if (st.mode === 'clip' && lin >= 1) clipped++;
+          g.fillStyle = rgbCss1([s, s, s]); g.fillRect(x, 16, pw, ph);
+          g.strokeStyle = api.css('--line'); g.lineWidth = 1; g.strokeRect(x + 0.5, 16.5, pw - 1, ph - 1);
+          const fs = pw < 80 ? 10 : 12;
+          api.text(g, name, x + pw / 2, 16 + ph + 16, ink, 'center', fs, 600);
+          api.text(g, 'light ' + (+lin.toPrecision(3)), x + pw / 2, 16 + ph + 33, mute, 'center', fs);
+          api.text(g, 'byte ' + byte1(s), x + pw / 2, 16 + ph + 50, st.mode === 'clip' && lin >= 1 ? bad : mute, 'center', fs);
+        });
+        if (ro) ro.innerHTML = st.mode === 'clip'
+          ? `exposure ${st.ev >= 0 ? '+' : ''}${st.ev} stops (×${(+Math.pow(2, st.ev).toPrecision(3))}) · <b>${clipped}</b> of 6 patches are clipped to pure white and look identical`
+          : `exposure ${st.ev >= 0 ? '+' : ''}${st.ev} stops (×${(+Math.pow(2, st.ev).toPrecision(3))}) · ${st.mode === 'reinhard' ? 'Reinhard: shown = x / (1 + x), never quite reaches 1' : 'ACES filmic curve: like film, with a soft shoulder and a little extra contrast'}. Bright patches stay different from each other.`;
+      }, { height: 230 });
+      const c = api.controls(el);
+      c.slider({ label: 'exposure', min: -6, max: 4, step: 0.5, value: 0, format: v => (v > 0 ? '+' : '') + v + ' stops', onInput: v => { st.ev = v; f.redraw(); } });
+      c.select({ label: 'curve', value: 'clip', options: [['clip', 'clip at 1'], ['reinhard', 'Reinhard'], ['aces', 'ACES filmic']], onChange: v => { st.mode = v; f.redraw(); } });
+      ro = api.readout(el);
+      f.redraw();
+    } },
+    { type: 'math', formula: `shown = <span class="hl">x</span> / (1 + <span class="hl">x</span>)`, legend: [
+      ['x', 'linear light after exposure, any value from 0 to ∞'],
+      ['shown', 'linear value sent on to the sRGB encoding, always below 1'],
+    ], caption: 'The simplest tone mapping curve (Reinhard et al., 2002). Small x pass almost unchanged (0.1 → 0.09); huge x approach 1 (300 → 0.997). In the editor: <code>render(fn, { tonemap: \'reinhard\' })</code> or <code>\'aces\'</code>.' },
+    { type: 'callout', kind: 'nerd', title: 'Why floats are the natural format', html: `<p>A 32-bit float covers values from about 10<sup>−38</sup> to 10<sup>38</sup> with roughly 7 significant digits everywhere. That fits light, which spans many orders of magnitude, perfectly. HDR file formats such as OpenEXR (created at Industrial Light &amp; Magic) store half- or full-precision floats per channel for exactly this reason. Lesson after lesson, your renderer will keep everything as floats and decide how to show it only at the end.</p>` },
+    { type: 'quiz', q: 'Why does a physically based renderer keep light values above 1 instead of clamping as it goes?', options: [
+      { text: 'Because screens can display values above 1', why: 'Ordinary screens cannot; values above 1 are kept for computing, and squeezed only at the end.' },
+      'Because real light really is brighter than "white", and later steps (exposure, tone mapping, reflections, averaging) need the true amounts',
+      { text: 'To save memory', why: 'Floats take more memory than bytes, not less.' },
+    ], answer: 1, explain: 'A mirror reflecting the sun must still be blinding, even though the mirror only reflects 90%. If the sun had been clamped to 1, its reflection would be 0.9: dimmer than a white wall. Clamp once, at the end, with a tone mapping curve.' },
+
+    { type: 'recap', items: [
+      'The eye has three kinds of cones, so three numbers ([[rgb|RGB]]) describe a visible colour. Light mixes by adding.',
+      'An image is one flat array; the pixel at (x, y) starts at index <code>(y · width + x) · 4</code>. Row 0 is the top.',
+      'Shapes come from per-pixel tests: distance from a centre for a disc, <code>Math.floor(x / S)</code> for squares.',
+      'Screens expect [[srgb|sRGB]] numbers, not light: stored 0.5 emits about 21% light, and 50% light is stored as 0.735.',
+      'Compute and mix in linear light; decode inputs, encode the output once.',
+      'Real light goes above 1 ([[hdr|HDR]]). Keep floats, apply exposure and [[tone mapping]] at the very end.',
+    ] },
+    { type: 'text', html: `<p><b>Next:</b> so far everything was flat. To aim rays into a 3D world we need a way to talk about positions and directions in space: <b>vectors</b>. By the end of the next lesson your checkerboard will be lying on the ground in perspective, stretching to the horizon.</p>` },
+  ],
+});
+}
