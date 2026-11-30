@@ -11,9 +11,16 @@ An interactive course that takes you from "what is a pixel" to writing a physica
 
 `index.html` is a single offline file: download it and it works without a network.
 
+## Where your progress lives
+
+- **Static page** (GitHub Pages, or the file opened directly): progress and your code are kept in the browser's localStorage, so they're tied to that browser and address.
+- **With the local server**: run `bun course/server/server.ts` and open http://127.0.0.1:4173/. Progress is also saved to `~/.light-by-hand/progress.json` (one backup per day next to it), so it survives clearing the browser and is shared by every browser on the machine. The sidebar shows which mode is active. Two browsers never erase each other: finished exercises are merged, and for code the newer edit wins.
+- Settings: `PORT` (default 4173), `HOST` (default 127.0.0.1), `LBH_DATA` (data folder).
+
 ## Source
 
 - `course/src/` — the engine (editor, JS worker runtime, GLSL runner, widgets, styles).
+- `course/server/` — the optional progress server (`bun test course/server` runs its tests).
 - `course/lessons/` — one file per lesson.
 - `node course/tools/verify.mjs` — runs every exercise solution against its checks.
 - `node course/tools/build.mjs` — rebuilds `index.html`.

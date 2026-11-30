@@ -7,10 +7,64 @@ const store = (() => {
   try { s = JSON.parse(localStorage.getItem(LS_KEY) || '{}') || {}; } catch (e) { s = {}; }
   s.done = s.done || {};
   s.code = s.code || {};
+  s.codeT = s.codeT || {};
   s.last = s.last || null;
+  s.lastT = s.lastT || 0;
   return s;
 })();
-const save = () => { try { localStorage.setItem(LS_KEY, JSON.stringify(store)); } catch (e) {} };
+
+const API = 'api/progress';
+const sync = { mode: 'local', timer: 0 };
+function mergeInto(remote) {
+  if (!remote || typeof remote !== 'object') return;
+  for (const k in remote.done || {}) if (remote.done[k] === true) store.done[k] = true;
+  const rt = remote.codeT || {};
+  for (const k in remote.code || {}) {
+    const t = Number(rt[k]) || 0;
+    if (typeof remote.code[k] === 'string' && (store.code[k] === undefined || t > (store.codeT[k] || 0))) { store.code[k] = remote.code[k]; store.codeT[k] = t; }
+  }
+  if ((Number(remote.lastT) || 0) > store.lastT && typeof remote.last === 'string') { store.last = remote.last; store.lastT = Number(remote.lastT); }
+}
+function setSync(mode) {
+  if (sync.mode === mode) return;
+  sync.mode = mode;
+  const el = document.getElementById('syncState');
+  if (el) paintSync(el);
+}
+function paintSync(el) {
+  const txt = { server: 'Progress saved on your server', offline: 'Server unreachable · saved in this browser', local: 'Progress saved in this browser' }[sync.mode];
+  el.className = 'sync s-' + sync.mode;
+  el.textContent = txt;
+}
+async function push(keepalive) {
+  clearTimeout(sync.timer); sync.timer = 0;
+  try {
+    const r = await fetch(API, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(store), keepalive: !!keepalive });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    if (!keepalive) { mergeInto(await r.json()); try { localStorage.setItem(LS_KEY, JSON.stringify(store)); } catch (e) {} }
+    setSync('server');
+  } catch (e) { setSync('offline'); }
+}
+async function initSync() {
+  if (location.protocol === 'file:') return;
+  try {
+    const ctl = new AbortController();
+    const to = setTimeout(() => ctl.abort(), 2000);
+    const r = await fetch(API, { cache: 'no-store', signal: ctl.signal });
+    clearTimeout(to);
+    if (!r.ok || !(r.headers.get('content-type') || '').includes('json')) return;
+    mergeInto(await r.json());
+    try { localStorage.setItem(LS_KEY, JSON.stringify(store)); } catch (e) {}
+    sync.mode = 'server';
+    push();
+    addEventListener('pagehide', () => { if (sync.timer) push(true); });
+    setInterval(() => { if (sync.mode === 'offline') push(); }, 30000);
+  } catch (e) {}
+}
+const save = () => {
+  try { localStorage.setItem(LS_KEY, JSON.stringify(store)); } catch (e) {}
+  if (sync.mode !== 'local') { clearTimeout(sync.timer); sync.timer = setTimeout(() => push(), 700); }
+};
 
 const lessons = [];
 const glossary = {};
@@ -620,7 +674,7 @@ function renderCode(b, lesson, i) {
   let showingSolution = false;
   const ed = Editor(left, {
     value: mine, lang,
-    onChange: v => { if (!showingSolution) { mine = v; store.code[key] = v; save(); } },
+    onChange: v => { if (!showingSolution) { mine = v; store.code[key] = v; store.codeT[key] = Date.now(); save(); } },
     onRun: () => run(),
   });
   const [cw, ch] = b.canvas || (lang === 'glsl' ? [480, 270] : [320, 180]);
@@ -673,7 +727,7 @@ function renderCode(b, lesson, i) {
     if (Date.now() - armed > 3000) { armed = Date.now(); bReset.textContent = 'Click again to reset'; setTimeout(() => { bReset.textContent = 'Reset'; }, 3000); return; }
     armed = 0; bReset.textContent = 'Reset';
     showingSolution = false; bSol.textContent = 'Show solution'; d.classList.remove('sol');
-    mine = b.starter; store.code[key] = b.starter; save(); ed.set(b.starter);
+    mine = b.starter; store.code[key] = b.starter; store.codeT[key] = Date.now(); save(); ed.set(b.starter);
   };
 
   let job = null, gl = null, watchdog = 0;
@@ -1050,10 +1104,11 @@ function refreshSidebar() {
   const total = lessons.reduce((s, l) => { const p = lessonProgress(l); return [s[0] + p.done, s[1] + p.total]; }, [0, 0]);
   sideEl.innerHTML = `
     <a class="brand" href="#/"><span class="dot"></span>Light by Hand</a>
-    <div class="overall"><div class="bar"><i style="width:${total[1] ? (100 * total[0] / total[1]).toFixed(1) : 0}%"></i></div><span>${total[0]} / ${total[1]} exercises and quizzes</span></div>
+    <div class="overall"><div class="bar"><i style="width:${total[1] ? (100 * total[0] / total[1]).toFixed(1) : 0}%"></i></div><span>${total[0]} / ${total[1]} exercises and quizzes</span><div id="syncState"></div></div>
     ${partsOf().map(p => `<div class="part"><div class="pn">${esc(p.name)}</div>${p.items.map(l => `<a class="li${cur === '#/lesson/' + l.id ? ' on' : ''}" href="#/lesson/${l.id}">${ring(lessonProgress(l))}<span class="n">${l.num}</span><span class="t">${esc(l.title)}</span></a>`).join('')}</div>`).join('')}
     <div class="part"><div class="pn">Extras</div><a class="li${cur === '#/glossary' ? ' on' : ''}" href="#/glossary"><span class="n">Aa</span><span class="t">Glossary (${Object.keys(glossary).length} terms)</span></a></div>
     <div class="side-foot"><button class="btn ghost" id="themeBtn">Theme: ${document.documentElement.dataset.theme || 'auto'}</button></div>`;
+  paintSync($('#syncState', sideEl));
   $('#themeBtn', sideEl).onclick = () => {
     const order = ['auto', 'light', 'dark'], curT = document.documentElement.dataset.theme || 'auto';
     const next = order[(order.indexOf(curT) + 1) % 3];
@@ -1112,7 +1167,7 @@ function showLesson(id) {
   const idx = lessons.findIndex(l => l.id === id);
   if (idx < 0) return showHome();
   const l = lessons[idx];
-  store.last = l.id; save();
+  if (store.last !== l.id) { store.last = l.id; store.lastT = Date.now(); save(); }
   mainEl.innerHTML = '';
   const s = h('article', 'lesson');
   s.append(h('div', 'l-kicker', `${esc(l.part)} · Lesson ${l.num} · about ${l.minutes || 30} minutes`));
@@ -1170,8 +1225,9 @@ function route() {
   window.scrollTo(0, 0);
 }
 
-function boot() {
+async function boot() {
   lessons.sort((a, b) => a.num - b.num);
+  await initSync();
   try { const t = localStorage.getItem(LS_KEY + '.theme'); if (t && t !== 'auto') document.documentElement.dataset.theme = t; } catch (e) {}
   document.body.innerHTML = '';
   const top = h('header', 'topbar', '<button class="btn ghost" id="navBtn">☰ Lessons</button><a href="#/" class="brand"><span class="dot"></span>Light by Hand</a>');
