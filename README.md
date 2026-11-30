@@ -14,7 +14,7 @@ An interactive course that takes you from "what is a pixel" to writing a physica
 ## Where your progress lives
 
 - **Static page** (GitHub Pages, or the file opened directly): progress and your code are kept in the browser's localStorage, so they're tied to that browser and address.
-- **With the local server**: run `bun course/server/server.ts` and open http://127.0.0.1:4173/. Progress is also saved to `~/.light-by-hand/progress.json` (one backup per day next to it), so it survives clearing the browser and is shared by every browser on the machine. The sidebar shows which mode is active. Two browsers never erase each other: finished exercises are merged, and for code the newer edit wins.
+- **With the local server**: run `make serve` and open http://127.0.0.1:4173/. Progress is also saved to `~/.light-by-hand/progress.json` (one backup per day next to it), so it survives clearing the browser and is shared by every browser on the machine. The sidebar shows which mode is active. Two browsers never erase each other: finished exercises are merged, and for code the newer edit wins.
 - Settings: `PORT` (default 4173), `HOST` (default 127.0.0.1), `LBH_DATA` (data folder).
 
 ## Source
