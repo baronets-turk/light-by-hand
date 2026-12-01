@@ -560,6 +560,8 @@ function markDone(key, lesson) {
   save();
   refreshSidebar();
   const p = lessonProgress(lesson);
+  const lp = document.querySelector('.l-prog');
+  if (lp) lp.textContent = `${p.done} / ${p.total} done`;
   if (p.done === p.total) toast(`Lesson ${lesson.num} complete. ${lesson.num < lessons[lessons.length - 1].num ? 'On to the next one.' : 'You finished the course!'}`, 'big');
 }
 
