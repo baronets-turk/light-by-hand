@@ -580,7 +580,9 @@ function h(tag, cls, html) {
   return e;
 }
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const rich = s => String(s || '').replace(/\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/g, (m, k, t) => `<button type="button" class="term" data-k="${esc(k.trim().toLowerCase())}">${t || k}</button>`);
+const IS_MAC = /Mac|iPhone|iPad|iPod/i.test((navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || navigator.userAgent || '');
+const MOD = IS_MAC ? '⌘' : 'Ctrl';
+const rich = s => String(s || '').replace(/⌘\s*\/\s*Ctrl/g, MOD).replace(/\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/g, (m, k, t) => `<button type="button" class="term" data-k="${esc(k.trim().toLowerCase())}">${t || k}</button>`);
 
 function toast(msg, kind = 'ok') {
   const t = h('div', 'toast ' + kind, msg);
@@ -1180,7 +1182,7 @@ function renderCode(b, lesson, i) {
     return c;
   };
   newCanvas();
-  const status = h('div', 'cb-status', lang === 'glsl' ? 'Press Run (or ⌘/Ctrl + Enter) to compile on the GPU.' : 'Press Run (or ⌘/Ctrl + Enter).');
+  const status = h('div', 'cb-status', lang === 'glsl' ? `Press Run (or ${MOD} + Enter) to compile on the GPU.` : `Press Run (or ${MOD} + Enter).`);
   right.append(outWrap, status);
   let expoInput = null;
   if (lang === 'glsl' && b.accumulate) {
@@ -1190,7 +1192,7 @@ function renderCode(b, lesson, i) {
     right.append(row);
   }
   const bar = h('div', 'cb-bar');
-  const bRun = h('button', 'btn pri', '▶ Run <kbd>⌘↵</kbd>');
+  const bRun = h('button', 'btn pri', `▶ Run <kbd>${IS_MAC ? '⌘↵' : 'Ctrl+Enter'}</kbd>`);
   const bStop = h('button', 'btn', '■ Stop');
   const bHint = h('button', 'btn', 'Hint');
   const bSol = h('button', 'btn', 'Show solution');
