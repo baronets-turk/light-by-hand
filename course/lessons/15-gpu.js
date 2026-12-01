@@ -167,8 +167,9 @@ ${pre(`void mainImage(out vec4 fragColor, in vec2 fragCoord) {
 <ul><li><code>fragCoord</code> is the pixel <i>centre</i>: the bottom-left pixel is (0.5, 0.5), not (0, 0).</li>
 <li>The origin is the <b>bottom-left</b> corner and y grows <b>upwards</b>, as in maths. In the CPU lessons y = 0 was the top row.</li></ul>` },
     { type: 'widget', title: 'Where am I? fragCoord, uv and centred coordinates', caption: 'A tiny 16 × 9 “screen”. Drag over it to pick a pixel. The readout shows the three coordinate systems you will use in every shader. Switch the colouring to see each one as an image.', setup(el, api) {
-      const RW = 16, RH = 9;
-      const st = { i: 11, j: 6, mode: 'uv' };
+      let RW = 16, RH = 9;
+      const st = { i: 11, j: 6, mode: 'uv', div: 'h' };
+      const pOf = (fx, fy) => st.div === 'h' ? [(2 * fx - RW) / RH, (2 * fy - RH) / RH] : [(2 * fx - RW) / RW, (2 * fy - RH) / RH];
       let geom = null;
       const f = api.fig(el, (g, W, H) => {
         g.clearRect(0, 0, W, H);
@@ -178,10 +179,10 @@ ${pre(`void mainImage(out vec4 fragColor, in vec2 fragCoord) {
         geom = { x0, y0, cell };
         for (let j = 0; j < RH; j++) for (let i = 0; i < RW; i++) {
           const fx = i + 0.5, fy = j + 0.5, u = fx / RW, v = fy / RH;
-          const px = (2 * fx - RW) / RH, py = (2 * fy - RH) / RH;
+          const [px, py] = pOf(fx, fy), xMax = st.div === 'h' ? RW / RH : 1;
           let c;
           if (st.mode === 'uv') c = [u, v, 0.5];
-          else if (st.mode === 'p') c = [0.5 + 0.5 * px / (RW / RH), 0.5 + 0.5 * py, 0.5];
+          else if (st.mode === 'p') c = [0.5 + 0.5 * px / xMax, 0.5 + 0.5 * py, 0.5];
           else { const d = Math.hypot(px, py); c = d < 0.7 ? [1, 0.5, 0.1] : [0.05, 0.07, 0.15]; }
           g.fillStyle = `rgb(${c.map(v => Math.round(255 * Math.pow(Math.min(1, Math.max(0, v)), 1 / 2.2))).join(',')})`;
           g.fillRect(x0 + i * cell, y0 + (RH - 1 - j) * cell, cell - 1, cell - 1);
@@ -203,13 +204,17 @@ ${pre(`void mainImage(out vec4 fragColor, in vec2 fragCoord) {
       f.canvas.addEventListener('pointermove', e => { if (!(e.buttons & 1)) return; const r = f.canvas.getBoundingClientRect(); pick(e.clientX - r.left, e.clientY - r.top); });
       const c = api.controls(el);
       c.select({ label: 'Colour by', options: [['uv', 'uv = fragCoord / iResolution.xy'], ['p', 'p = centred coordinates'], ['disc', 'length(p) < 0.7 (a disc)']], value: 'uv', onChange: v => { st.mode = v; f.redraw(); } });
+      c.select({ label: 'screen', options: [['16x9', '16 × 9 (wide)'], ['9x9', '9 × 9 (square)'], ['24x9', '24 × 9 (very wide)']], value: '16x9', onChange: v => { [RW, RH] = v.split('x').map(Number); st.i = Math.min(st.i, RW - 1); st.j = Math.min(st.j, RH - 1); upd(); f.redraw(); } });
+      c.select({ label: 'p divides by', options: [['h', 'the height for both (correct)'], ['own', 'width for x, height for y (squashed)']], value: 'h', onChange: v => { st.div = v; upd(); f.redraw(); } });
       const ro = api.readout(el);
       const upd = () => {
-        const fx = st.i + 0.5, fy = st.j + 0.5;
-        ro.innerHTML = `fragCoord = (<b>${fx.toFixed(1)}</b>, <b>${fy.toFixed(1)}</b>) · uv = fragCoord / (${RW}, ${RH}) = (${(fx / RW).toFixed(3)}, ${(fy / RH).toFixed(3)}) · p = (2·fragCoord − res) / res.y = (${((2 * fx - RW) / RH).toFixed(3)}, ${((2 * fy - RH) / RH).toFixed(3)}) · length(p) = ${Math.hypot((2 * fx - RW) / RH, (2 * fy - RH) / RH).toFixed(3)}`;
+        const fx = st.i + 0.5, fy = st.j + 0.5, p = pOf(fx, fy);
+        const how = st.div === 'h' ? `(2·fragCoord − res) / res.y = ((${2 * fx} − ${RW}) / ${RH}, (${2 * fy} − ${RH}) / ${RH})` : `((${2 * fx} − ${RW}) / ${RW}, (${2 * fy} − ${RH}) / ${RH})`;
+        ro.innerHTML = `fragCoord = (<b>${fx.toFixed(1)}</b>, <b>${fy.toFixed(1)}</b>) · uv = fragCoord / (${RW}, ${RH}) = (${(fx / RW).toFixed(3)}, ${(fy / RH).toFixed(3)})<br>p = ${how} = (<b>${p[0].toFixed(3)}</b>, <b>${p[1].toFixed(3)}</b>) · length(p) = ${Math.hypot(p[0], p[1]).toFixed(3)} · x runs from ${(-(st.div === 'h' ? RW / RH : 1) + 1 / (st.div === 'h' ? RH : RW)).toFixed(2)} to ${((st.div === 'h' ? RW / RH : 1) - 1 / (st.div === 'h' ? RH : RW)).toFixed(2)}`;
       };
       upd();
     } },
+    { type: 'callout', kind: 'try', html: '<p>Colour by "length(p) &lt; 0.7" and switch "p divides by" to the squashed version: on the wide screen the disc stretches into a wide ellipse, because one unit of x now covers more pixels than one unit of y. On the square screen both versions agree. Dividing both coordinates by the height keeps one unit the same size in x and y.</p>' },
     { type: 'math', formula: 'uv = fragCoord / iResolution.xy\n<span class="hl">p</span>  = (2 · fragCoord − iResolution.xy) / iResolution.y', legend: [
       ['fragCoord', 'pixel centre in pixels, origin bottom-left: (0.5, 0.5) … (W − 0.5, H − 0.5)'],
       ['iResolution', 'image size in pixels (a [[uniform]]; .xy is width and height)'],
@@ -299,15 +304,8 @@ void main() { mainImage(colour, gl_FragCoord.xy); /* then accumulate or show */ 
     { type: 'h', text: 'Shapes from distances' },
     { type: 'text', html: `<p>A shader cannot “draw a circle” the way a canvas API does. It can only answer, for one pixel, “what colour am I?”. So a shape is a <b>test</b>: a pixel belongs to a disc of radius r if its distance from the centre is less than r. In centred coordinates that is <code>length(p) &lt; r</code>.</p>
 <p>A hard test gives a jagged edge, because each pixel is either fully in or fully out. The fix is to make the edge a ramp about one pixel wide with [[smoothstep]]. One pixel in <code>p</code> units is <code>2.0 / iResolution.y</code> (p spans 2 units over the image height).</p>` },
-    { type: 'math', formula: 'smoothstep(e₀, e₁, x) = s² · (3 − 2s),   s = clamp((x − e₀) / (e₁ − e₀), 0, 1)\ninside = 1 − smoothstep(<span class="hl">r − w</span>, <span class="hl">r + w</span>, length(p))', legend: [
-      ['e₀, e₁', 'where the ramp starts (output 0) and ends (output 1)'],
-      ['s', 'how far x is along the ramp, clamped to 0..1'],
-      ['s² (3 − 2s)', 'a cubic with zero slope at both ends, so the edge has no visible kink'],
-      ['r', 'disc radius'],
-      ['w', 'half the edge width; about one pixel, 2 / iResolution.y'],
-    ] },
-    { type: 'widget', title: 'Hard edge vs smoothstep edge', caption: 'Top: the ramp that decides “how much inside” as a function of distance. Bottom: a low-resolution disc rendered with it, magnified so you can see the pixels. Drag the width to 0 to get a hard step and its staircase.', setup(el, api) {
-      const st = { w: 1.0, r: 0.62 };
+    { type: 'widget', title: 'Hard edge vs smoothstep edge', caption: 'Top: the ramp that decides “how much inside” as a function of distance. Bottom: a low-resolution disc rendered with it, magnified so you can see the pixels. Drag the width to 0 to get a hard step and its staircase. The distance slider moves the probe along the ramp.', setup(el, api) {
+      const st = { w: 1.0, r: 0.62, d: 0.6 };
       const RW = 64, RH = 36;
       const off = document.createElement('canvas'); off.width = RW; off.height = RH;
       const oc = off.getContext('2d'), id = oc.createImageData(RW, RH);
@@ -336,6 +334,7 @@ void main() { mainImage(colour, gl_FragCoord.xy); /* then accumulate or show */ 
         g.stroke();
         api.line(g, [X(st.r), pt], [X(st.r), pt + ph], api.css('--nrm'), 1.5, [4, 4]);
         api.text(g, 'r', X(st.r) + 8, pt + 6, api.css('--nrm'), 'left', 12, 600);
+        if (st.d >= 0.3 && st.d <= 0.94) { api.line(g, [X(st.d), pt], [X(st.d), pt + ph], api.css('--vio'), 1, [2, 3]); api.circle(g, [X(st.d), Y(1 - ss(st.r - w, st.r + w, st.d))], 5, null, api.css('--vio')); }
         api.text(g, 'inside', pl - 6, Y(1), mute, 'right', 11); api.text(g, '0', pl - 6, Y(0), mute, 'right', 11);
         api.text(g, 'distance from centre, length(p) →', pr, pt + ph + 14, mute, 'right', 11);
         const bh = H - ph - 66, bw = bh * RW / RH, bx = (W - bw) / 2, by = ph + 42;
@@ -343,11 +342,32 @@ void main() { mainImage(colour, gl_FragCoord.xy); /* then accumulate or show */ 
         g.drawImage(off, bx, by, bw, bh);
         api.text(g, `${RW} × ${RH} pixels, magnified`, bx + bw / 2, H - 8, mute, 'center', 11);
       }, { height: 380 });
+      const ro = api.readout(el);
+      const upd = () => {
+        const w = st.w * 2 / RH, e0 = st.r - w, e1 = st.r + w;
+        let s;
+        if (e1 <= e0) s = `w = 0: a hard test. d = ${st.d.toFixed(3)} ${st.d < st.r ? '&lt;' : '≥'} r = ${st.r.toFixed(2)} → inside = <b>${st.d < st.r ? 1 : 0}</b>`;
+        else {
+          const t = Math.min(1, Math.max(0, (st.d - e0) / (e1 - e0))), sm = t * t * (3 - 2 * t);
+          s = `ramp from e₀ = r − w = ${e0.toFixed(3)} to e₁ = r + w = ${e1.toFixed(3)} (w = ${st.w.toFixed(1)} px = ${w.toFixed(3)} in p units)<br>d = ${st.d.toFixed(3)} → s = clamp((d − e₀) / (e₁ − e₀)) = <b>${t.toFixed(3)}</b> → smoothstep = s²·(3 − 2s) = <b>${sm.toFixed(3)}</b> → inside = 1 − smoothstep = <b>${(1 - sm).toFixed(3)}</b>`;
+        }
+        ro.innerHTML = s;
+      };
+      const redo = () => { renderDisc(); f.redraw(); upd(); };
       const c = api.controls(el);
-      c.slider({ label: 'edge half-width w (pixels)', min: 0, max: 4, step: 0.1, value: st.w, format: v => v.toFixed(1), onInput: v => { st.w = v; renderDisc(); f.redraw(); } });
-      c.slider({ label: 'radius r', min: 0.2, max: 0.9, step: 0.01, value: st.r, onInput: v => { st.r = v; renderDisc(); f.redraw(); } });
-      renderDisc();
+      c.slider({ label: 'edge half-width w (pixels)', min: 0, max: 4, step: 0.1, value: st.w, format: v => v.toFixed(1), onInput: v => { st.w = v; redo(); } });
+      c.slider({ label: 'radius r', min: 0.2, max: 0.9, step: 0.01, value: st.r, onInput: v => { st.r = v; redo(); } });
+      c.slider({ label: 'distance d = length(p)', min: 0.3, max: 0.94, step: 0.002, value: st.d, format: v => v.toFixed(3), onInput: v => { st.d = v; f.redraw(); upd(); } });
+      renderDisc(); upd();
     } },
+    { type: 'callout', kind: 'try', html: '<p>Set w to 1 pixel and slide the distance slowly through r: inside falls from 1 to 0 over about two pixels, through 0.5 exactly at r. Then set w = 0: inside jumps from 1 to 0 at r, and the magnified disc gets a staircase edge.</p>' },
+    { type: 'math', formula: 'smoothstep(e₀, e₁, x) = s² · (3 − 2s),   s = clamp((x − e₀) / (e₁ − e₀), 0, 1)\ninside = 1 − smoothstep(<span class="hl">r − w</span>, <span class="hl">r + w</span>, length(p))', legend: [
+      ['e₀, e₁', 'where the ramp starts (output 0) and ends (output 1)'],
+      ['s', 'how far x is along the ramp, clamped to 0..1'],
+      ['s² (3 − 2s)', 'a cubic with zero slope at both ends, so the edge has no visible kink'],
+      ['r', 'disc radius'],
+      ['w', 'half the edge width; about one pixel, 2 / iResolution.y'],
+    ] },
     { type: 'code', id: 'disc', lang: 'glsl', title: 'An anti-aliased disc', canvas: [480, 270],
       task: `<p>Draw an orange disc of radius 0.5 in the middle of the image on a dark blue background, with a soft edge about one pixel wide.</p>
 <p>Compute the distance <code>d = length(p)</code>, then <code>inside = 1.0 - smoothstep(r - px, r + px, d)</code> where <code>px = 2.0 / iResolution.y</code> is one pixel in <code>p</code> units. <code>mix(background, disc, inside)</code> then blends the two colours.</p>`,
@@ -414,6 +434,7 @@ vec3 d = normalize(forward + tanHalf * (p.x * right + p.y * up));`)}` },
       ['sky(n)', 'the sky colour in the direction of the normal, a cheap ambient term'],
     ] },
     { type: 'callout', kind: 'warn', title: 'There is no Infinity in GLSL', html: `<p>JavaScript’s <code>hitSphere</code> returned <code>Infinity</code> on a miss. GLSL ES has no infinity literal (and <code>1.0 / 0.0</code> is not guaranteed to give one), so we use a big constant: <code>const float INF = 1e30;</code>. A hit is then simply <code>t &lt; INF</code>, and “keep the nearest hit” stays <code>if (t &lt; best)</code>.</p>` },
+    { type: 'callout', kind: 'tip', title: 'Debug by colour', html: `<p>No <code>log()</code> on the GPU. When something looks wrong in the next exercise, output the value you doubt as a colour: <code>fragColor = vec4(n * 0.5 + 0.5, 1.0)</code> shows normals (a sphere becomes a smooth rainbow ball), <code>vec4(vec3(t / 10.0), 1.0)</code> shows distance. If you see a single flat colour, the value is constant or the branch never runs. Your demo has exactly this as its “Surface normals” view.</p>` },
     { type: 'code', id: 'sphere', lang: 'glsl', title: 'A ray-traced sphere on the GPU', canvas: [480, 270], display: 'srgb',
       task: `<p>Port your ray–sphere intersection to GLSL and shade the sphere with Lambert’s law.</p>
 <ol><li>Complete <code>hitSphere(o, d, center, radius)</code>: return the nearest <code>t &gt; 1e-4</code>, or <code>INF</code> on a miss.</li>
@@ -473,7 +494,6 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
         { at: [0.38, 0.32], rgb: [0.42, 0.25, 0.2], tol: 0.08, msg: 'the lower-left of the sphere faces away from the sun and gets only ambient light' },
         { at: [0.08, 0.92], rgb: [0.86, 0.87, 0.91], tol: 0.06, msg: 'the top-left corner is pale sky near the horizon' },
       ] },
-    { type: 'callout', kind: 'tip', title: 'Debug by colour', html: `<p>No <code>log()</code> on the GPU. When something looks wrong, output the value you doubt as a colour: <code>fragColor = vec4(n * 0.5 + 0.5, 1.0)</code> shows normals (a sphere becomes a smooth rainbow ball), <code>vec4(vec3(t / 10.0), 1.0)</code> shows distance. If you see a single flat colour, the value is constant or the branch never runs. Your demo has exactly this as its “Surface normals” view.</p>` },
     { type: 'code', id: 'animate', lang: 'glsl', optional: true, title: 'Make the sun move', canvas: [480, 270], display: 'srgb', animate: true,
       task: `<p>Uniforms change every frame. Make the sun circle around the sphere using <code>iTime</code> (seconds since Run): replace the fixed <code>sunDir</code> with <code>normalize(vec3(cos(iTime), 0.8, sin(iTime)))</code>. With <code>animate</code> on, the GPU recomputes all 129,600 pixels every frame; the status line shows the frame rate.</p>
 <p>Then experiment: a second, blue light from the opposite side; a pulsing radius <code>1.0 + 0.1 * sin(3.0 * iTime)</code>; a terminator that turns orange at sunset.</p>`,

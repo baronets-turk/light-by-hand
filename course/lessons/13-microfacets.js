@@ -29,6 +29,21 @@ const L13 = {
   },
   srgb(v) { v = Math.min(1, Math.max(0, v)); return v <= 0.0031308 ? 12.92 * v : 1.055 * Math.pow(v, 1 / 2.4) - 0.055; },
   hex(c) { return 'rgb(' + c.map(v => Math.round(255 * L13.srgb(v))).join(',') + ')'; },
+  profile(seed, N) {
+    const R = L13.rng(seed), g = [];
+    for (let i = 0; i <= N + 4; i++) g.push(Math.sqrt(-2 * Math.log(1 - R())) * Math.cos(2 * Math.PI * R()));
+    const s = [];
+    for (let i = 0; i <= N; i++) s.push((g[i] + 2 * g[i + 1] + 3 * g[i + 2] + 2 * g[i + 3] + g[i + 4]) / 9);
+    let m2 = 0;
+    for (let i = 0; i < N; i++) m2 += (s[i + 1] - s[i]) * (s[i + 1] - s[i]);
+    const k = 1 / Math.sqrt(m2 / N);
+    return s.map(v => v * k);
+  },
+  sampleH(alpha, u1, u2) {
+    const a2 = alpha * alpha, ct = Math.sqrt((1 - u1) / (1 + (a2 - 1) * u1)), st = Math.sqrt(Math.max(0, 1 - ct * ct)), ph = 2 * Math.PI * u2;
+    return [st * Math.cos(ph), ct, st * Math.sin(ph)];
+  },
+  deg(r) { return r * 180 / Math.PI; },
 };
 
 const PRE13_GEOM = `// ---- camera and geometry (lessons 4-6) ----
@@ -198,7 +213,7 @@ Course.lesson({
   num: 13,
   part: 'The physics of light',
   title: 'Microfacets: metals, plastic and everything glossy',
-  minutes: 65,
+  minutes: 75,
   summary: 'Zoom into a surface until it is a field of tiny mirrors. Count them (D), let them hide each other (G), add Fresnel (F), and you have the Cook–Torrance BRDF that every film and game engine uses.',
   goals: [
     'explain why rough surfaces have broad dim highlights and smooth ones sharp bright highlights',
@@ -341,14 +356,115 @@ Course.lesson({
     { type: 'text', html: `<p>A real surface has billions of facets inside every [[pixel]], so we never trace them one by one. Instead we describe them <b>statistically</b>, with three functions. Together they make a [[brdf|BRDF]], the function f(l, v) you already use in the rendering equation: "light arrives from l; how much of it leaves toward v?"</p>
 <ul><li><b>D</b>: how many facets point the right way to reflect l into v.</li><li><b>G</b>: how many of those are not hidden behind other bumps.</li><li><b>F</b>: how much light each facet reflects (the Fresnel effect).</li></ul>` },
 
-    { type: 'h', text: 'The half vector and the facet count D' },
-    { type: 'text', html: `<p>A mirror reflects l into v only if its normal points exactly halfway between them. So for a given light and viewer, only one facet orientation matters: the [[half vector]].</p>` },
+    { type: 'h', text: 'Which facet sends the light into your eye?' },
+    { type: 'text', html: `<p>Put a light on one side and your eye on the other. Each facet is a tiny mirror, so it sends the light in exactly one direction. Most facets send it somewhere else; only facets with one particular tilt send it into your eye. Find that tilt yourself.</p>` },
+    { type: 'widget', title: 'Which facet connects the light and the eye?', caption: 'Drag the orange (light) and green (eye) handles. The blue bar is one facet and the blue arrow its normal. Tilt it with the slider until its reflection (violet) turns green: it lands in the eye.', setup(el, api) {
+      const st = { tl: -50, tv: 20, tf: 0 };
+      let geo = null;
+      const rad = d => d * Math.PI / 180;
+      const outAng = () => 2 * st.tf - st.tl;
+      const lit = () => Math.abs(st.tl - st.tf) < 90 && Math.abs(outAng()) < 90;
+      const f = api.fig(el, (g, W, H) => {
+        g.clearRect(0, 0, W, H);
+        const mute = api.css('--mute'), lineC = api.css('--line'), ray = api.css('--ray'), nrm = api.css('--nrm'), vio = api.css('--vio'), ok = api.css('--ok');
+        const C = [W / 2, H * 0.86], R = Math.min(W * 0.42, H * 0.74);
+        geo = { C, R };
+        const dir = t => [Math.sin(rad(t)), -Math.cos(rad(t))];
+        const P = (t, k) => [C[0] + dir(t)[0] * R * k, C[1] + dir(t)[1] * R * k];
+        api.line(g, [C[0] - R * 1.1, C[1]], [C[0] + R * 1.1, C[1]], mute, 2);
+        g.beginPath(); g.arc(C[0], C[1], R, Math.PI, 2 * Math.PI); g.strokeStyle = lineC; g.lineWidth = 1; g.stroke();
+        api.line(g, C, P(0, 0.3), mute, 1, [4, 4]);
+        const fd = dir(st.tf), half = Math.min(34, R * 0.16), fl = [-fd[1] * half, fd[0] * half];
+        g.lineCap = 'round'; api.line(g, [C[0] - fl[0], C[1] - fl[1]], [C[0] + fl[0], C[1] + fl[1]], nrm, 7); g.lineCap = 'butt';
+        api.arrow(g, C, P(st.tf, 0.32), nrm, 2);
+        api.arrow(g, P(st.tl, 1), C, ray, 2.5);
+        api.line(g, C, P(st.tv, 1), ok, 1.5, [6, 4]);
+        if (lit()) api.arrow(g, C, P(outAng(), 0.9), Math.abs(outAng() - st.tv) < 1 ? ok : vio, 2.5);
+        api.knob(g, P(st.tl, 1), ray); api.knob(g, P(st.tv, 1), ok);
+        api.text(g, 'light', P(st.tl, 1)[0], P(st.tl, 1)[1] - 16, ray, 'center', 12);
+        api.text(g, 'eye', P(st.tv, 1)[0], P(st.tv, 1)[1] - 16, ok, 'center', 12);
+      }, { height: 320 });
+      const lim = t => Math.round(Math.max(-88, Math.min(88, t)));
+      api.drag(f, () => {
+        if (!geo) return [];
+        const { C, R } = geo;
+        const P = t => [C[0] + Math.sin(rad(t)) * R, C[1] - Math.cos(rad(t)) * R];
+        const mk = key => ({ x: P(st[key])[0], y: P(st[key])[1], set(x, y) { st[key] = lim(Math.atan2(x - C[0], C[1] - y) * 180 / Math.PI); upd(); } });
+        return [mk('tl'), mk('tv')];
+      });
+      const ro = api.readout(el);
+      const v2 = a => [Math.sin(rad(a)), Math.cos(rad(a))];
+      const fmt = p => '(' + p.map(x => x.toFixed(2)).join(', ') + ')';
+      function upd() {
+        const out = outAng(), miss = Math.abs(out - st.tv), mid = (st.tl + st.tv) / 2;
+        const l = v2(st.tl), v = v2(st.tv), s = [l[0] + v[0], l[1] + v[1]], len = Math.hypot(s[0], s[1]), h = [s[0] / len, s[1] / len];
+        let txt = `light at <b>${st.tl}°</b>, eye at <b>${st.tv}°</b>, facet tilted <b>${st.tf}°</b> → `;
+        txt += lit() ? `the reflection leaves at <b>${out}°</b>` + (miss < 1 ? ' <b style="color:var(--ok)">and reaches the eye</b>' : `, ${miss}° away from the eye`) : 'the facet cannot reflect this light upward';
+        txt += `<br>halfway between light and eye: (${st.tl}° + ${st.tv}°) / 2 = <b>${mid.toFixed(1)}°</b>`;
+        txt += `<br>as vectors: l = ${fmt(l)}, v = ${fmt(v)}, l + v = ${fmt(s)}, length ${len.toFixed(3)}; divide by the length → <b>${fmt(h)}</b>, an arrow at ${L13.deg(Math.atan2(h[0], h[1])).toFixed(1)}°`;
+        ro.innerHTML = txt;
+        f.redraw();
+      }
+      const c = api.controls(el);
+      const tilt = c.slider({ label: 'facet tilt', min: -70, max: 70, step: 1, value: st.tf, format: v => v + '°', onInput: v => { st.tf = v; upd(); } });
+      c.button({ label: 'Put the facet halfway', onClick: () => { st.tf = Math.round((st.tl + st.tv) / 2); if (tilt && tilt.set) tilt.set(st.tf); upd(); } });
+      upd();
+    } },
+    { type: 'callout', kind: 'try', html: '<p>Move the light and the eye anywhere, then tilt the facet until the reflection turns green. Every time, the right tilt is the average of the two angles: the facet normal points exactly halfway between the light and the eye. The last readout line computes the same halfway direction with vectors.</p>' },
+    { type: 'text', html: `<p>That halfway direction is called the [[half vector]] h. With vectors you get it without any angles: add the unit vector toward the light and the unit vector toward the eye, then normalize (divide by the length). The sum of two equally long arrows points exactly between them.</p>` },
     { type: 'math', formula: `h = <span class="hl">normalize(l + v)</span>`, legend: [
       ['l', 'unit vector from the surface point toward the light'],
       ['v', 'unit vector from the surface point toward the viewer (the camera)'],
       ['h', 'the half vector: the facet normal that mirrors l into v'],
-    ], caption: 'Add the two directions and normalize: the result bisects the angle between them.' },
-    { type: 'text', html: `<p>Now we only need to know <i>how many</i> facets have normal h. That is the [[normal distribution function]] D(h). For a mirror, D is an infinitely thin spike at h = n. For a rough surface it is a wide hill. The function almost everyone uses today is [[ggx|GGX]], also known as Trowbridge–Reitz:</p>` },
+    ], caption: 'Light at −50°, eye at 20°: l + v = (−0.43, 1.58), length 1.64, h = (−0.26, 0.96), an arrow at −15°, the average of the two angles.' },
+
+    { type: 'h', text: 'Counting facets: D' },
+    { type: 'text', html: `<p>For one light and one eye, only facets tilted along h matter. So the next question is: <i>how much</i> of the surface is made of facets with that tilt? Pick thousands of random spots on a rough surface, look straight down at each one, and note which way the facet under it points.</p>` },
+    { type: 'widget', title: 'Count the facets by tilt', caption: 'Top: a few of the sampled facets, drawn with their real tilts. Bottom: every facet normal as one dot, seen from straight above. A dot in the centre is a flat facet; the rings mark tilts of 15°, 30°, 45°, 60° and 75°. Where the dots are dense, many facets point that way.', setup(el, api) {
+      const st = { rough: 0.4, sq: true };
+      const M = 4000, U = [], RNG = L13.rng(21);
+      for (let i = 0; i < M; i++) U.push([RNG(), RNG()]);
+      let H3 = [], alpha = 0.16;
+      const rad = d => d * Math.PI / 180;
+      function sample() {
+        alpha = Math.max(st.sq ? st.rough * st.rough : st.rough, 1e-3);
+        H3 = U.map(u => L13.sampleH(alpha, u[0], u[1]));
+      }
+      const f = api.fig(el, (g, W, H) => {
+        g.clearRect(0, 0, W, H);
+        const mute = api.css('--mute'), lineC = api.css('--line'), nrm = api.css('--nrm'), vio = api.css('--vio'), ink = api.css('--ink');
+        const n = Math.max(8, Math.min(40, Math.floor(W / 16))), sw = W / n, sy = 34, hl = sw * 0.42;
+        api.line(g, [0, sy + 14], [W, sy + 14], lineC, 1);
+        for (let i = 0; i < n; i++) {
+          const h = H3[i], a = Math.atan2(h[0], h[1]), cx = (i + 0.5) * sw;
+          api.line(g, [cx - Math.cos(a) * hl, sy - Math.sin(a) * hl], [cx + Math.cos(a) * hl, sy + Math.sin(a) * hl], ink, 2);
+        }
+        api.text(g, 'a few of the facets, side view', 6, 10, mute, 'left', 11);
+        const top = sy + 30, Rm = Math.min(W * 0.46, (H - top - 10) / 2), cx = W / 2, cy = top + Rm;
+        for (const t of [15, 30, 45, 60, 75, 90]) { g.beginPath(); g.arc(cx, cy, Rm * Math.sin(rad(t)), 0, 2 * Math.PI); g.strokeStyle = lineC; g.lineWidth = 1; g.stroke(); }
+        g.fillStyle = vio; g.globalAlpha = 0.55;
+        for (const h of H3) g.fillRect(cx + h[0] * Rm - 1, cy + h[2] * Rm - 1, 2, 2);
+        g.globalAlpha = 1;
+        for (const t of [30, 60]) api.text(g, t + '°', cx + Rm * Math.sin(rad(t)) + 3, cy - 6, mute, 'left', 10);
+        api.circle(g, [cx, cy], 3, null, nrm);
+      }, { height: 380 });
+      const ro = api.readout(el);
+      function upd() {
+        sample();
+        const tilts = H3.map(h => L13.deg(Math.acos(Math.min(1, h[1])))).sort((a, b) => a - b);
+        const med = tilts[Math.floor(M / 2)], lt5 = tilts.filter(t => t < 5).length, gt45 = tilts.filter(t => t > 45).length;
+        const r0 = 0.05, near0 = H3.filter(h => h[0] * h[0] + h[2] * h[2] < r0 * r0).length;
+        ro.innerHTML = `roughness ${st.rough.toFixed(2)} → α = <b>${alpha.toFixed(4)}</b> · ${M.toLocaleString()} facets<br>half of them are tilted less than <b>${med.toFixed(1)}°</b> · flatter than 5°: <b>${(100 * lt5 / M).toFixed(1)}%</b> · steeper than 45°: ${(100 * gt45 / M).toFixed(1)}%<br>dot density in the small central disc (radius ${r0}): ${near0} dots / (${M} · π · ${r0}²) = <b>${(near0 / (M * Math.PI * r0 * r0)).toFixed(2)}</b>`;
+        f.redraw();
+      }
+      const c = api.controls(el);
+      c.slider({ label: '[[roughness]]', min: 0.02, max: 1, step: 0.01, value: st.rough, onInput: v => { st.rough = v; upd(); } });
+      c.select({ label: 'the slider sets', value: 'sq', options: [['sq', 'α = roughness² (the convention)'], ['lin', 'α = roughness']], onChange: v => { st.sq = v === 'sq'; upd(); } });
+      upd();
+    } },
+    { type: 'callout', kind: 'try', html: '<p>Slide roughness from 0.02 to 1. At the bottom the dots sit in a tight pile in the centre: almost every facet is flat, the surface is a mirror. At the top they fill the whole disc. Then switch the slider to <b>α = roughness</b> and slide again: the low half of the slider now does almost everything, and the top half barely changes. Squaring the slider spreads the visible change evenly. That is why every engine uses α = roughness².</p>' },
+    { type: 'text', html: `<p>The dot density in that picture has a name: the [[normal distribution function]] D(h). Where the dots are crowded, D is large; where they are sparse, D is small. For a mirror all dots are in the centre and D is an infinitely thin spike at h = n. For a rough surface it is a wide hill.</p>
+<p>You do not need to sample dots to know D: there is a formula. The one almost everyone uses today is [[ggx|GGX]], also known as Trowbridge–Reitz. Its single parameter is the width α you just played with:</p>` },
     { type: 'math', formula: `D(h) = <span class="hl">α²</span> / ( π · ( (n·h)² · (<span class="hl">α²</span> − 1) + 1 )² )
 
 α = <span class="hb">roughness²</span>`, legend: [
@@ -357,8 +473,8 @@ Course.lesson({
       ['α', 'alpha, the width of the distribution; 0 = mirror, 1 = very rough'],
       ['roughness', 'the slider artists use; squaring it makes equal slider steps look like equal visual steps'],
       ['D(h)', 'facet density in direction h, per steradian. Can be huge: at h = n it equals 1/(π α²)'],
-    ], caption: 'Plug in n·h = 1 and the bracket becomes α², so D = α² / (π α⁴) = 1/(π α²). Halve α and the peak gets 4 times taller.' },
-    { type: 'widget', title: 'Drag the light and the eye', caption: 'Left: drag the orange (light) and green (eye) handles. The violet arrow is the half vector h, and the little violet bar is the facet that would reflect the light into your eye. Right: D for that facet tilt, on a logarithmic scale. Grey curves are other roughness values for comparison.', setup(el, api) {
+    ], caption: 'Plug in n·h = 1 and the bracket becomes α², so D = α² / (π α⁴) = 1/(π α²). Roughness 0.4 gives α = 0.16 and D ≈ 12.4: about the dot density you measured in the centre of the disc. Halve α and the peak gets 4 times taller.' },
+    { type: 'widget', title: 'D for your light and eye', caption: 'Left: drag the orange (light) and green (eye) handles. The violet arrow is the half vector h, and the little violet bar is the facet that would reflect the light into your eye. Right: D for that facet tilt, on a logarithmic scale. Grey curves are other roughness values for comparison.', setup(el, api) {
       const st = { tl: -45, tv: 20, rough: 0.4 };
       let geo = null;
       const f = api.fig(el, (g, W, H) => {
@@ -421,7 +537,41 @@ Course.lesson({
       api.controls(el).slider({ label: '[[roughness]]', min: 0.02, max: 1, step: 0.01, value: st.rough, onInput: v => { st.rough = v; upd(); } });
       upd();
     } },
-    { type: 'callout', kind: 'intuition', title: 'Why D can be 50,000', html: `<p>D is a <b>density</b> (facets per steradian), not a probability, so it can be far larger than 1. A near-mirror packs all its facets into a tiny cone of directions around n; a tiny cone has a tiny solid angle, so the density inside it is enormous. What is fixed is the total: the facets' areas, projected onto the surface, must add up to exactly the surface's own area.</p>` },
+    { type: 'callout', kind: 'intuition', title: 'Why D can be 50,000', html: `<p>D is a <b>density</b> (facets per steradian), not a probability, so it can be far larger than 1. A near-mirror packs all its facets into a tiny cone of directions around n; a tiny cone has a tiny solid angle, so the density inside it is enormous. What is fixed is the total: the facets' areas, projected onto the surface, must add up to exactly the surface's own area. The widget below shows that rule on a slice of surface.</p>` },
+    { type: 'widget', title: 'Projected facets cover the surface', caption: 'A slice of rough surface made of 48 facets. Under it, each facet\'s shadow straight down onto the flat line, in alternating colours. Make the surface rougher: the facets get steeper and longer, but their shadows still tile the line exactly, with no gaps and no overlaps.', setup(el, api) {
+      const N = 48, st = { rough: 0.5, seed: 3 };
+      let base = L13.profile(st.seed, N);
+      const f = api.fig(el, (g, W, H) => {
+        g.clearRect(0, 0, W, H);
+        const ink = api.css('--ink'), mute = api.css('--mute'), ray = api.css('--ray'), nrm = api.css('--nrm');
+        const x0 = 14, w = W - 28, dx = w / N, midY = H * 0.42, by = H * 0.8;
+        const pts = base.map((b, i) => [x0 + i * dx, midY - b * st.rough * 1.2 * dx]);
+        for (let i = 0; i < N; i++) {
+          const a = pts[i], b = pts[i + 1], col = i % 2 ? ray : nrm;
+          g.globalAlpha = 0.18; g.fillStyle = col; g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.lineTo(b[0], by); g.lineTo(a[0], by); g.closePath(); g.fill(); g.globalAlpha = 1;
+          api.line(g, a, b, col, 2.5);
+          api.line(g, [a[0], by], [b[0], by], col, 6);
+        }
+        api.text(g, 'facets', x0, 14, mute, 'left', 11);
+        api.text(g, 'their shadows on the flat surface', x0, by + 18, mute, 'left', 11);
+        api.line(g, [x0, by + 30], [x0 + w, by + 30], ink, 1);
+      }, { height: 300 });
+      const ro = api.readout(el);
+      function upd() {
+        let len = 0, proj = 0, steep = 0;
+        for (let i = 0; i < N; i++) {
+          const dy = (base[i + 1] - base[i]) * st.rough * 1.2, l = Math.hypot(1, dy), cos = 1 / l;
+          len += l; proj += l * cos; steep = Math.max(steep, Math.atan(Math.abs(dy)) * 180 / Math.PI);
+        }
+        ro.innerHTML = `steepest facet: ${steep.toFixed(0)}° · total facet length = <b>${(len / N).toFixed(3)}</b> × the width · sum of (facet length × cos tilt) = <b>${(proj / N).toFixed(3)}</b> × the width`;
+        f.redraw();
+      }
+      const c = api.controls(el);
+      c.slider({ label: '[[roughness]]', min: 0, max: 1, step: 0.01, value: st.rough, onInput: v => { st.rough = v; upd(); } });
+      c.button({ label: 'New surface', onClick: () => { st.seed++; base = L13.profile(st.seed, N); upd(); } });
+      upd();
+    } },
+    { type: 'text', html: `<p>A tilted facet's shadow is its length times the cosine of its tilt, and for the facet normal h that cosine is n·h. So "the shadows tile the surface" becomes "add up facet area × (n·h) over all tilts and get exactly 1". In 3D, adding up over all tilts is an integral over directions, which is what the next formula writes down.</p>` },
     { type: 'math', formula: `∫  D(h) · (n·h)  dω<sub>h</sub>  =  1
 hemisphere`, legend: [
       ['∫ … dω<sub>h</sub>', 'add up over all facet directions h in the upper hemisphere (dω is a tiny patch of solid angle)'],
@@ -430,26 +580,13 @@ hemisphere`, legend: [
       ['= 1', 'the projected facets exactly cover the surface: no gaps, no overlaps'],
     ], caption: 'This is the normalization rule for every microfacet distribution. Your first exercise checks it numerically.' },
     { type: 'callout', kind: 'history', title: 'Trowbridge, Reitz, and a rediscovery', html: `<p>The idea of a surface as tilted mirror facets comes from optics: Kenneth Torrance and Ephraim Sparrow (1967) used it to explain why rough surfaces reflect strongest <i>past</i> the mirror angle. T. S. Trowbridge and K. P. Reitz published this exact distribution in 1975, modelling facets as tiny ellipsoids. Graphics ignored it for 30 years and used the Beckmann distribution instead, until Bruce Walter, Steve Marschner, Hongsong Li and Ken Torrance (2007) derived it again for rough glass and named it GGX. Measured materials turned out to have its long tails: the soft glow around a highlight on chrome or a car's paint.</p>` },
-    { type: 'code', id: 'ggx-terms', title: 'Write D and G', canvas: [320, 180],
-      task: `<p>Write three functions. Every one takes <code>alpha</code> (that is α = roughness², not roughness).</p>
-<ul><li><code>D_ggx(NoH, alpha)</code>: the GGX formula above, where <code>NoH</code> is n·h.</li>
-<li><code>G1(NoX, alpha)</code>: the Smith masking term for one direction (formula in the next section; you can scroll down, or use the hints).</li>
-<li><code>G_smith(NoL, NoV, alpha)</code>: <code>G1</code> for the light times <code>G1</code> for the viewer.</li></ul>
-<p>The code underneath plots D for four roughness values. The check integrates D(h)(n·h) over the hemisphere and expects exactly 1.</p>`,
+    { type: 'code', id: 'ggx-terms', title: 'Write D', canvas: [320, 180],
+      task: `<p>Write <code>D_ggx(NoH, alpha)</code>: the GGX formula above, where <code>NoH</code> is n·h and <code>alpha</code> is α = roughness² (not roughness).</p>
+<p>The code underneath plots D for four roughness values, like the widget above. The check integrates D(h)(n·h) over the hemisphere and expects exactly 1: the shadows-tile-the-surface rule.</p>`,
       starter: `// alpha = roughness * roughness
 function D_ggx(NoH, alpha) {
   // TODO: alpha² / (π · ((n·h)² · (alpha² − 1) + 1)²)
   return 0;
-}
-
-function G1(NoX, alpha) {
-  // TODO: Smith masking for one direction
-  return 1;
-}
-
-function G_smith(NoL, NoV, alpha) {
-  // TODO: light side times view side
-  return 1;
 }
 
 // Plot D against the angle between n and h for a few roughness values.
@@ -465,15 +602,6 @@ function D_ggx(NoH, alpha) {
   return a2 / (PI * d * d);
 }
 
-function G1(NoX, alpha) {
-  const a2 = alpha * alpha;
-  return 2 * NoX / (NoX + Math.sqrt(a2 + (1 - a2) * NoX * NoX));
-}
-
-function G_smith(NoL, NoV, alpha) {
-  return G1(NoL, alpha) * G1(NoV, alpha);
-}
-
 // Plot D against the angle between n and h for a few roughness values.
 const lines = [0.1, 0.25, 0.5, 1].map(r => ({
   label: 'roughness ' + r,
@@ -481,24 +609,95 @@ const lines = [0.1, 0.25, 0.5, 1].map(r => ({
 }));
 chart({ lines, logy: true, ymin: 1e-3, ymax: 1e4, xlabel: 'angle between n and h (degrees)', ylabel: 'D (log scale)' });`,
       hints: [
-        'Compute <code>a2 = alpha * alpha</code> first. The denominator is <code>PI * d * d</code> with <code>d = NoH * NoH * (a2 - 1) + 1</code>.',
-        'Smith for GGX: <code>G1 = 2·NoX / (NoX + √(a2 + (1 − a2)·NoX²))</code>. At NoX = 1 the square root is 1, so G1 = 1.',
-        '<code>G_smith</code> is one line: <code>return G1(NoL, alpha) * G1(NoV, alpha);</code>',
+        'Compute <code>a2 = alpha * alpha</code> first.',
+        'The denominator is <code>PI * d * d</code> with <code>d = NoH * NoH * (a2 - 1) + 1</code>. At NoH = 1, d equals a2.',
+        '<code>const a2 = alpha * alpha; const d = NoH * NoH * (a2 - 1) + 1; return a2 / (PI * d * d);</code>',
       ],
       check: `expect(near(D_ggx(1, 0.5), 1 / (PI * 0.25), 1e-4), 'D_ggx(1, 0.5) = 1/(π·0.25) ≈ 1.2732: facing straight up, the peak is 1/(πα²)');
 expect(near(D_ggx(Math.cos(PI / 6), 0.5), 0.415752, 1e-4), 'D_ggx(cos 30°, 0.5) ≈ 0.4158');
 const integ = a => { let s = 0; const N = 6000; for (let i = 0; i < N; i++) { const t = (i + 0.5) / N * PI / 2; s += D_ggx(Math.cos(t), a) * Math.cos(t) * Math.sin(t); } return s * 2 * PI * (PI / 2) / N; };
 const i1 = integ(0.3), i2 = integ(0.05);
 expect(near(i1, 1, 0.01) && near(i2, 1, 0.01), 'D(h)(n·h) integrates to 1 over the hemisphere (got ' + i1.toFixed(4) + ' for α = 0.3 and ' + i2.toFixed(4) + ' for α = 0.05)');
-expect(near(G1(1, 0.7), 1, 1e-6), 'G1 = 1 when looking straight down: nothing can hide anything');
-expect(near(G1(0.1, 1), 0.2 / 1.1, 1e-4), 'G1(0.1, 1) = 0.2 / 1.1 ≈ 0.1818: at grazing angles on a rough surface most facets are hidden');
-expect(near(G1(0.3, 0.001), 1, 1e-3), 'a nearly smooth surface hides nothing: G1 ≈ 1');
-expect(near(G_smith(0.5, 0.8, 0.4), G1(0.5, 0.4) * G1(0.8, 0.4), 1e-9) && G_smith(0.5, 0.8, 0.4) < 0.99, 'G_smith multiplies the light-side and view-side terms');`,
+expect(D_ggx(1, 0.1) > 4 * D_ggx(1, 0.2) * 0.99, 'Halving α makes the peak 4 times taller');`,
     },
 
     { type: 'h', text: 'Bumps hide bumps: the G term' },
-    { type: 'text', html: `<p>D counts facets with the right tilt, but some of them are useless. A facet can sit in the shadow of a neighbouring bump (the light never reaches it: <b>shadowing</b>), or be hidden behind one from the viewer's point of view (<b>masking</b>). The [[masking-shadowing]] term G is the fraction that survives both. In the microscope widget, these are the rays that hit a second facet.</p>
-<p>Bruce Smith (1967) worked out the masking of a random rough surface for radar engineering. For GGX his result has a closed form:</p>` },
+    { type: 'text', html: `<p>D counts facets with the right tilt, but some of them are useless. Look at a rough surface from a low angle: the bumps in front block your view of the valleys behind them. Play with it first.</p>` },
+    { type: 'widget', title: 'Bumps hide bumps', caption: 'A slice of rough surface seen by an eye far away in the direction of the green arrow. Green facets face the eye and are visible. Red facets face the eye too but sit behind a bump. Grey facets face away. Bottom: Smith\'s formula for the visible share of a GGX surface, with a dot at your angle.', setup(el, api) {
+      const N = 120, st = { rough: 0.6, ang: 70, seed: 5 };
+      let base = L13.profile(st.seed, N), res = null;
+      const rad = d => d * Math.PI / 180;
+      function analyse() {
+        const dx = 1 / N, sc = st.rough * 1.2 * dx;
+        const pts = base.map((b, i) => [i * dx, b * sc]);
+        const v = [Math.sin(rad(st.ang)), Math.cos(rad(st.ang))];
+        const facets = [];
+        let facing = 0, hidden = 0;
+        for (let i = 0; i < N; i++) {
+          const a = pts[i], b = pts[i + 1], ex = b[0] - a[0], ey = b[1] - a[1], len = Math.hypot(ex, ey);
+          const m = [-ey / len, ex / len], mv = m[0] * v[0] + m[1] * v[1];
+          let state = 'away';
+          if (mv > 0) {
+            const o = [(a[0] + b[0]) / 2 + m[0] * 1e-9, (a[1] + b[1]) / 2 + m[1] * 1e-9];
+            let blocked = false;
+            for (let j = 0; j < N && !blocked; j++) {
+              if (j === i) continue;
+              const p = pts[j], q = pts[j + 1], fx = q[0] - p[0], fy = q[1] - p[1];
+              const den = v[0] * fy - v[1] * fx;
+              if (Math.abs(den) < 1e-14) continue;
+              const wx = p[0] - o[0], wy = p[1] - o[1];
+              const t = (wx * fy - wy * fx) / den, s = (wx * v[1] - wy * v[0]) / den;
+              if (t > 1e-9 && s >= 0 && s <= 1) blocked = true;
+            }
+            const w = mv * len;
+            facing += w; if (blocked) hidden += w;
+            state = blocked ? 'hidden' : 'seen';
+          }
+          facets.push({ a, b, state });
+        }
+        res = { facets, facing, hidden };
+      }
+      const G1 = (c, a) => L13.G1(c, a);
+      const f = api.fig(el, (g, W, H) => {
+        g.clearRect(0, 0, W, H);
+        if (!res) return;
+        const mute = api.css('--mute'), lineC = api.css('--line'), ok = api.css('--ok'), bad = api.css('--bad'), vio = api.css('--vio');
+        const ph = H * 0.5, x0 = 10, w = W - 20, midY = ph * 0.62;
+        const S = p => [x0 + p[0] * w, midY - p[1] * w];
+        for (const fc of res.facets) api.line(g, S(fc.a), S(fc.b), fc.state === 'seen' ? ok : fc.state === 'hidden' ? bad : mute, 2.5);
+        const v = [Math.sin(rad(st.ang)), Math.cos(rad(st.ang))];
+        for (let k = 0; k < 5; k++) { const p = [x0 + w * (0.2 + 0.15 * k), midY]; api.arrow(g, p, [p[0] + v[0] * ph * 0.45, p[1] - v[1] * ph * 0.45], ok, 1.5); }
+        api.text(g, 'toward the eye', x0, 12, mute, 'left', 11);
+        const px = 44, pw = W - 60, py = ph + 22, pH = H - py - 26;
+        const X = d => px + d / 90 * pw, Y = val => py + (1 - val) * pH;
+        api.line(g, [px, Y(0)], [px + pw, Y(0)], mute, 1);
+        api.line(g, [px, Y(1)], [px + pw, Y(1)], lineC, 1);
+        api.text(g, '1', px - 6, Y(1), mute, 'right', 11); api.text(g, '0', px - 6, Y(0), mute, 'right', 11);
+        for (let d = 0; d <= 90; d += 30) api.text(g, d + '°', X(d), Y(0) + 12, mute, 'center', 11);
+        api.text(g, 'G₁ (visible share)', px + 4, py - 8, mute, 'left', 11);
+        const a = Math.max(st.rough * st.rough, 1e-3);
+        g.beginPath();
+        for (let i = 0; i <= 178; i++) { const d = i / 2, y = Y(G1(Math.cos(rad(d)), a)); i ? g.lineTo(X(d), y) : g.moveTo(X(d), y); }
+        g.strokeStyle = vio; g.lineWidth = 2.5; g.stroke();
+        api.circle(g, [X(st.ang), Y(G1(Math.cos(rad(st.ang)), a))], 5, null, vio);
+      }, { height: 380 });
+      const ro = api.readout(el);
+      function upd() {
+        analyse();
+        const a = Math.max(st.rough * st.rough, 1e-3), c = Math.cos(rad(st.ang)), a2 = a * a, sq = Math.sqrt(a2 + (1 - a2) * c * c);
+        const shareSeen = res.facing > 0 ? 1 - res.hidden / res.facing : 1;
+        ro.innerHTML = `eye ${st.ang}° from the normal · in the picture, of the facets that face the eye, <b>${(100 * shareSeen).toFixed(0)}%</b> are visible (weighted by how big they look)<br>Smith for GGX, α = ${a.toFixed(3)}, cos ${st.ang}° = ${c.toFixed(3)}: G₁ = 2·${c.toFixed(3)} / (${c.toFixed(3)} + √(${a2.toFixed(4)} + ${(1 - a2).toFixed(4)}·${(c * c).toFixed(3)})) = 2·${c.toFixed(3)} / (${c.toFixed(3)} + ${sq.toFixed(3)}) = <b>${G1(c, a).toFixed(3)}</b>`;
+        f.redraw();
+      }
+      const c = api.controls(el);
+      c.slider({ label: 'eye angle from the normal', min: 0, max: 88, step: 1, value: st.ang, format: v => v + '°', onInput: v => { st.ang = v; upd(); } });
+      c.slider({ label: '[[roughness]]', min: 0.05, max: 1, step: 0.01, value: st.rough, onInput: v => { st.rough = v; upd(); } });
+      c.button({ label: 'New surface', onClick: () => { st.seed++; base = L13.profile(st.seed, N); upd(); } });
+      upd();
+    } },
+    { type: 'callout', kind: 'try', html: '<p>Look straight down (0°): every facet that faces you is visible, nothing is red. Lower the eye toward 80°: red facets appear behind the bumps, and the curve drops. Make the surface smoother: the bumps flatten, fewer facets hide, and the curve stays near 1 until very low angles. The picture is a 2D slice, so its percentage follows the same trend as the formula without matching it digit for digit.</p>' },
+    { type: 'text', html: `<p>Hidden from the eye is called <b>masking</b>. The light has the same problem: a facet in the shadow of a neighbouring bump never gets lit at all, which is called <b>shadowing</b>. The [[masking-shadowing]] term G is the share of facets that survive both. In the microscope widget at the top, the violet rays that hit a second facet are exactly this effect.</p>
+<p>Bruce Smith (1967) worked out the masking of a random rough surface for radar engineering. For GGX his result is the curve in the widget:</p>` },
     { type: 'math', formula: `G<sub>1</sub>(x) = 2 (n·x) / ( (n·x) + √( α² + (1 − α²)(n·x)² ) )
 
 G(l, v) = <span class="hl">G<sub>1</sub>(l)</span> · <span class="hb">G<sub>1</sub>(v)</span>`, legend: [
@@ -509,19 +708,54 @@ G(l, v) = <span class="hl">G<sub>1</sub>(l)</span> · <span class="hb">G<sub>1</
       ['G<sub>1</sub>(v)', 'masking: facets the viewer can see'],
     ], caption: 'Looking straight down (n·x = 1) gives G₁ = 1. Toward the horizon (n·x → 0), G₁ → 0, faster for rough surfaces.' },
     { type: 'callout', kind: 'nerd', title: 'Separable or height-correlated?', html: `<p>Multiplying G₁(l)·G₁(v) assumes being hidden from the light and from the eye are independent. They are not: a facet deep in a valley tends to be hidden from both. The "height-correlated" Smith form G = 1 / (1 + Λ(l) + Λ(v)) is slightly more accurate (Eric Heitz, 2014, "Understanding the masking-shadowing function"), and many engines use it. The difference is a few percent at grazing angles; we use the simpler product here, as the demo renderer does.</p>` },
+    { type: 'code', id: 'smith-g', title: 'Write G', canvas: [320, 180],
+      task: `<p>Write two functions. Both take <code>alpha</code> = roughness².</p>
+<ul><li><code>G1(NoX, alpha)</code>: Smith's formula above, where <code>NoX</code> is n·x.</li>
+<li><code>G_smith(NoL, NoV, alpha)</code>: <code>G1</code> for the light times <code>G1</code> for the viewer.</li></ul>
+<p>The code underneath plots G₁ against the angle for four roughness values, like the curve in the widget.</p>`,
+      starter: `function G1(NoX, alpha) {
+  // TODO: 2·(n·x) / ((n·x) + √(alpha² + (1 − alpha²)·(n·x)²))
+  return 1;
+}
+
+function G_smith(NoL, NoV, alpha) {
+  // TODO: light side times view side
+  return 1;
+}
+
+const lines = [0.1, 0.25, 0.5, 1].map(r => ({
+  label: 'roughness ' + r,
+  points: Array.from({ length: 90 }, (_, i) => [i, G1(Math.cos(i * PI / 180), r * r)]),
+}));
+chart({ lines, ymin: 0, ymax: 1.05, xlabel: 'angle between n and x (degrees)', ylabel: 'G1' });`,
+      solution: `function G1(NoX, alpha) {
+  const a2 = alpha * alpha;
+  return 2 * NoX / (NoX + Math.sqrt(a2 + (1 - a2) * NoX * NoX));
+}
+
+function G_smith(NoL, NoV, alpha) {
+  return G1(NoL, alpha) * G1(NoV, alpha);
+}
+
+const lines = [0.1, 0.25, 0.5, 1].map(r => ({
+  label: 'roughness ' + r,
+  points: Array.from({ length: 90 }, (_, i) => [i, G1(Math.cos(i * PI / 180), r * r)]),
+}));
+chart({ lines, ymin: 0, ymax: 1.05, xlabel: 'angle between n and x (degrees)', ylabel: 'G1' });`,
+      hints: [
+        'Compute <code>a2 = alpha * alpha</code>, then the square root <code>Math.sqrt(a2 + (1 - a2) * NoX * NoX)</code>.',
+        'At NoX = 1 the square root is 1, so G1 = 2 / (1 + 1) = 1. Use that to test your formula.',
+        '<code>G_smith</code> is one line: <code>return G1(NoL, alpha) * G1(NoV, alpha);</code>',
+      ],
+      check: `expect(near(G1(1, 0.7), 1, 1e-6), 'G1 = 1 when looking straight down: nothing can hide anything');
+expect(near(G1(0.1, 1), 0.2 / 1.1, 1e-4), 'G1(0.1, 1) = 0.2 / 1.1 ≈ 0.1818: at grazing angles on a rough surface most facets are hidden');
+expect(near(G1(0.3, 0.001), 1, 1e-3), 'a nearly smooth surface hides nothing: G1 ≈ 1');
+expect(near(G_smith(0.5, 0.8, 0.4), G1(0.5, 0.4) * G1(0.8, 0.4), 1e-9) && G_smith(0.5, 0.8, 0.4) < 0.99, 'G_smith multiplies the light-side and view-side terms');`,
+    },
 
     { type: 'h', text: 'Fresnel: why edges shine' },
-    { type: 'text', html: `<p>Stand at a lake. Look down at your feet and you see the stones on the bottom: the water reflects only about 2% of the light. Look toward the far shore and the water is a mirror. This is the [[fresnel effect|Fresnel effect]], and it is everywhere: the rim of a ceramic mug, a wet road at sunset, a table top viewed at a low angle.</p>
-<p>Augustin-Jean Fresnel derived the exact equations around 1823 from the wave theory of light. Graphics almost always uses Christophe Schlick's 1994 approximation, which needs only one number per colour channel, the reflectance looking straight on, [[f0|F0]]:</p>` },
-    { type: 'math', formula: `F(θ) = <span class="hl">F0</span> + (1 − <span class="hl">F0</span>) · (1 − cos θ)<sup>5</sup>
-
-F0 = ( (η − 1) / (η + 1) )²       (for a non-metal)`, legend: [
-      ['θ', 'angle between the light and the facet normal; for a microfacet, cos θ = v·h (= l·h)'],
-      ['F0', 'reflectance at normal incidence (θ = 0), per colour channel'],
-      ['(1 − cos θ)⁵', 'stays near 0 until about 60°, then shoots up to 1 at 90°'],
-      ['η', 'eta, the index of refraction: 1.33 for water, 1.5 for glass'],
-      ['F(θ)', 'the fraction of light the facet reflects; the rest is refracted into the material'],
-    ], caption: 'Glass: ((1.5 − 1)/(1.5 + 1))² = (0.5/2.5)² = 0.04. Every non-metal tends toward a perfect mirror at grazing angles.' },
+    { type: 'text', html: `<p>The third term is an old friend from lesson 8: the [[fresnel effect|Fresnel effect]]. A surface reflects little light head-on and more and more toward grazing angles, up to a perfect mirror at 90°. The reading at 0° is called [[f0|F0]]. For a microfacet, the angle that matters is the one between the light and the <i>facet</i> normal h, so cos θ = v·h.</p>
+<p>What is new here is metals. Pick a few materials below, and compare the non-metals with the metals.</p>` },
     { type: 'widget', title: 'Fresnel curves of real materials', caption: 'Pick a material. For non-metals the dashed line is the exact Fresnel equation and the solid line Schlick\'s approximation. For metals each colour channel has its own curve. The strip under the plot is the colour the reflection actually takes at each angle. Drag on the plot to read values.', setup(el, api) {
       const MATS = {
         water: { name: 'water', ior: 1.33 }, glass: { name: 'glass', ior: 1.5 }, diamond: { name: 'diamond', ior: 2.42 },
@@ -574,6 +808,14 @@ F0 = ( (η − 1) / (η + 1) )²       (for a non-metal)`, legend: [
       api.controls(el).select({ label: 'material', value: st.m, options: Object.keys(MATS).map(k => [k, MATS[k].name + (MATS[k].ior ? ' (η = ' + MATS[k].ior + ')' : ' (metal)')]), onChange: v => { st.m = v; upd(); } });
       upd();
     } },
+    { type: 'text', html: `<p>Two things stand out. Non-metals start low (2–17%) and colourless, and all three channels share one curve. Metals start high, and each colour channel starts at its own height: gold reflects red almost fully and blue only by a third. So a metal's colour is its F0. Toward 90° every curve still climbs to 1.</p>
+<p>The solid curves come from Christophe Schlick's 1994 shortcut, which needs only F0 per channel:</p>` },
+    { type: 'math', formula: `F(θ) = <span class="hl">F0</span> + (1 − <span class="hl">F0</span>) · (1 − cos θ)<sup>5</sup>`, legend: [
+      ['θ', 'angle between the light and the facet normal; for a microfacet, cos θ = v·h (= l·h)'],
+      ['F0', 'reflectance at normal incidence (θ = 0), per colour channel; for a non-metal ((η − 1)/(η + 1))² as in lesson 8'],
+      ['(1 − cos θ)⁵', 'stays near 0 until about 60°, then shoots up to 1 at 90°'],
+      ['F(θ)', 'the fraction of light the facet reflects; the rest is refracted into the material'],
+    ], caption: 'Gold, red channel, at 60°: cos θ = 0.5, so F = 1.00 + 0 · 0.5⁵ = 1.00; blue channel: 0.34 + 0.66 · 0.03125 ≈ 0.36.' },
     { type: 'table', head: ['Material', 'F0 (linear RGB)', 'Kind'], rows: [
       ['Water', '0.02', '[[dielectric|Dielectric]] (η = 1.33)'],
       ['Glass, most plastics', '0.04', 'Dielectric (η ≈ 1.5)'],
@@ -600,6 +842,38 @@ F0 = ( (η − 1) / (η + 1) )²       (for a non-metal)`, legend: [
       ['4 (n·l)(n·v)', 'converts "facet area" into "radiance per steradian of the whole surface" (see the steps)'],
       ['f(l, v)', 'the BRDF: plug it into the rendering equation like f = albedo / π before'],
     ] },
+    { type: 'text', html: `<p>D, G and F are counts and fractions you have already met. The new piece is the 4. It comes from one geometric fact about mirrors, and you can see it before reading any derivation.</p>` },
+    { type: 'widget', title: 'Tilt a facet, the reflection turns twice as far', caption: 'Light comes from the orange arrow. The blue fan is a bundle of facet normals spread around the centre tilt; the violet fan is where those facets send the light. Widen the facet fan and compare the two widths.', setup(el, api) {
+      const st = { tl: -35, spread: 8, tilt: 0 };
+      const rad = d => d * Math.PI / 180;
+      const f = api.fig(el, (g, W, H) => {
+        g.clearRect(0, 0, W, H);
+        const mute = api.css('--mute'), lineC = api.css('--line'), ray = api.css('--ray'), nrm = api.css('--nrm'), vio = api.css('--vio');
+        const C = [W / 2, H * 0.88], R = Math.min(W * 0.44, H * 0.78);
+        const P = (t, k) => [C[0] + Math.sin(rad(t)) * R * k, C[1] - Math.cos(rad(t)) * R * k];
+        api.line(g, [C[0] - R * 1.1, C[1]], [C[0] + R * 1.1, C[1]], mute, 2);
+        g.beginPath(); g.arc(C[0], C[1], R, Math.PI, 2 * Math.PI); g.strokeStyle = lineC; g.lineWidth = 1; g.stroke();
+        api.arrow(g, P(st.tl, 1), C, ray, 2.5);
+        const lo = st.tilt - st.spread, hi = st.tilt + st.spread;
+        const fan = (a, b, k, col) => { a = Math.max(-89, Math.min(89, a)); b = Math.max(-89, Math.min(89, b)); g.beginPath(); g.moveTo(C[0], C[1]); for (let i = 0; i <= 40; i++) { const p = P(a + (b - a) * i / 40, k); g.lineTo(p[0], p[1]); } g.closePath(); g.globalAlpha = 0.25; g.fillStyle = col; g.fill(); g.globalAlpha = 1; api.line(g, C, P(a, k), col, 1.5); api.line(g, C, P(b, k), col, 1.5); };
+        fan(2 * lo - st.tl, 2 * hi - st.tl, 0.95, vio);
+        fan(lo, hi, 0.45, nrm);
+        api.text(g, 'facet normals', P(st.tilt, 0.5)[0], P(st.tilt, 0.5)[1] - 12, nrm, 'center', 11);
+        api.text(g, 'reflected light', P(2 * st.tilt - st.tl, 1)[0], P(2 * st.tilt - st.tl, 1)[1] - 14, vio, 'center', 11);
+      }, { height: 300 });
+      const ro = api.readout(el);
+      function upd() {
+        const w = 2 * st.spread, lo = st.tilt - st.spread, hi = st.tilt + st.spread;
+        ro.innerHTML = `facet normals from ${lo}° to ${hi}°: a fan <b>${w}°</b> wide → reflected light from ${2 * lo - st.tl}° to ${2 * hi - st.tl}°: a fan <b>${2 * w}°</b> wide, ${(2 * w / Math.max(w, 1e-9)).toFixed(0)} times wider<br>in 3D the cone is twice as wide in both directions, so its solid angle is 2 × 2 = <b>4</b> times bigger`;
+        f.redraw();
+      }
+      const c = api.controls(el);
+      c.slider({ label: 'facet fan half-width', min: 1, max: 15, step: 1, value: st.spread, format: v => '±' + v + '°', onInput: v => { st.spread = v; upd(); } });
+      c.slider({ label: 'centre tilt', min: -20, max: 20, step: 1, value: st.tilt, format: v => v + '°', onInput: v => { st.tilt = v; upd(); } });
+      c.slider({ label: 'light angle', min: -60, max: -10, step: 1, value: st.tl, format: v => v + '°', onInput: v => { st.tl = v; upd(); } });
+      upd();
+    } },
+    { type: 'text', html: `<p>So the light caught by a small cone of facets is spread over an outgoing cone 4 times larger, and its radiance is 4 times weaker. That is the 4. The (n·l) and (n·v) convert between "per facet" and "per patch of the whole surface": a surface seen at a slant packs more facets into what you see. The click-through below does the bookkeeping for the curious.</p>` },
     { type: 'steps', title: 'Where the 4 (n·l)(n·v) comes from', items: [
       { title: 'Light lands on facets', html: `<p>Take a patch of surface with area A, lit by radiance L<sub>i</sub> arriving within a tiny cone dω<sub>l</sub> around l. Facets whose normal lies within a tiny cone dω<sub>h</sub> around h have total area <b>D(h) dω<sub>h</sub> · A</b>.</p>` },
       { title: 'Each facet catches light at an angle', html: `<p>A facet tilted to h sees the light at angle l·h, so the power it intercepts is L<sub>i</sub> dω<sub>l</sub> · (l·h) · D(h) dω<sub>h</sub> A. Multiply by G (the visible fraction) and F (the reflected fraction) to get the reflected power.</p>` },
@@ -686,8 +960,80 @@ F0 = ( (η − 1) / (η + 1) )²       (for a non-metal)`, legend: [
     } },
     { type: 'callout', kind: 'try', title: 'The off-specular peak', html: `<p>Set roughness to 0.6 and the light to 70°. The lobe's peak is not at the mirror direction: it sits down near the horizon. That is the effect Torrance and Sparrow set out to explain in 1967. The main cause is the 1/(n·v) in the BRDF: seen edge-on, a patch of surface looks very thin, so the light of all its facets is packed into a tiny apparent area and the radiance goes up. Only G keeps this finite. Turn G off: the lobe shoots up at the horizon and with F0 set to "perfect" the readout shows more energy leaving than arriving (1.1 at 70°, 2.6 at 85°), which is physically impossible.</p>` },
     { type: 'callout', kind: 'nerd', title: 'The energy that goes missing', html: `<p>Set F0 to "perfect" and roughness to 1: the readout shows the surface returning only 30% (light from straight above) to 55% (light from near the horizon) of the light, although perfect mirrors cannot absorb anything. The missing light is the violet rays from the microscope widget: light that hits two or more facets before leaving. The Cook–Torrance model counts only single reflections and simply drops the rest (G removes it). That is why very rough metals render a bit too dark. Fixes exist: Eric Heitz and colleagues (2016) simulate the multiple bounces exactly with a random walk on the microsurface, and Christopher Kulla and Alejandro Conty (Sony Imageworks, 2017) add back the missing energy with a small precomputed table. The loss is a few percent up to roughness 0.3, 10–15% at 0.5, and grows quickly after that.</p>` },
+
+    { type: 'h', text: 'Metals, dielectrics and the PBR workflow' },
+    { type: 'text', html: `<p>Cook–Torrance describes only the light that bounces off the facets. What about the rest, the 1 − F that Fresnel lets through? It depends on the material:</p>
+<ul><li>In a [[dielectric]] (plastic, wood, paint) that light enters, scatters around under the surface, and comes back out in every direction, tinted by the material's colour. That is the matte part you already know, colour / π, but only the (1 − F) share of the light gets to take part: <b>diffuse = colour / π · (1 − F)</b>. F0 is a colourless 0.04.</li>
+<li>In a [[conductor|metal]] the light that enters is absorbed within nanometres. No diffuse part at all; the metal's colour lives in its F0.</li></ul>
+<p>Game engines (Unreal, Unity, Godot, Blender's Principled BSDF) wrap this in three numbers per [[pixel]] of a texture. This is the "metal/roughness PBR workflow", from Brent Burley's Disney principled BRDF (2012) and Brian Karis's Unreal Engine 4 shading talk (2013). Try it before reading the table.</p>` },
+    { type: 'widget', title: 'A PBR sphere', caption: 'One sphere, lit by one sun (from the upper left) plus a weak flat fill. Change the three parameters of the workflow. Notice how the metal sphere turns black away from the highlight: without an environment to reflect, a metal has nothing to show.', setup(el, api) {
+      const COLS = { gold: [1.0, 0.78, 0.34], copper: [0.95, 0.64, 0.54], red: [0.7, 0.05, 0.04], white: [0.8, 0.8, 0.8], blue: [0.05, 0.2, 0.6] };
+      const st = { col: 'red', rough: 0.35, metal: 0 };
+      const RW = 150, RH = 110;
+      const off = document.createElement('canvas'); off.width = RW; off.height = RH;
+      const octx = off.getContext('2d');
+      const img = octx.createImageData(RW, RH);
+      const V = api.v, L = V.normalize([-0.55, 0.6, 0.6]);
+      function shadePix(n, base, rough, metal) {
+        const v = [0, 0, 1], nv = Math.max(n[2], 1e-4), nl = V.dot(n, L), a = Math.max(rough * rough, 1e-3);
+        const f0 = base.map(b => 0.04 + (b - 0.04) * metal), kd = base.map(b => b * (1 - metal));
+        const Fv = f0.map(x => L13.schlick(x, nv));
+        let c = kd.map((d, i) => 0.12 * (d * (1 - Fv[i]) + Fv[i]));
+        if (nl > 0) {
+          const h = V.normalize(V.add(L, v)), vh = V.dot(v, h), D = L13.D(h[2], a), G = L13.G1(nl, a) * L13.G1(nv, a);
+          c = c.map((x, i) => { const F = L13.schlick(f0[i], vh); return x + 3.0 * nl * (F * D * G / (4 * nl * nv) + kd[i] * (1 - F) / Math.PI); });
+        }
+        return c;
+      }
+      function renderSphere() {
+        const base = COLS[st.col], cx = RW / 2, cy = RH / 2, rad = RH * 0.44;
+        for (let j = 0; j < RH; j++) for (let i = 0; i < RW; i++) {
+          const x = (i + 0.5 - cx) / rad, y = (cy - j - 0.5) / rad, r2 = x * x + y * y;
+          let c;
+          if (r2 >= 1) { const t = j / RH; c = [0.03 + 0.03 * t, 0.035 + 0.03 * t, 0.045 + 0.03 * t]; }
+          else c = V.aces(shadePix([x, y, Math.sqrt(1 - r2)], base, st.rough, st.metal));
+          const k = (j * RW + i) * 4;
+          img.data[k] = 255 * L13.srgb(c[0]); img.data[k + 1] = 255 * L13.srgb(c[1]); img.data[k + 2] = 255 * L13.srgb(c[2]); img.data[k + 3] = 255;
+        }
+        octx.putImageData(img, 0, 0);
+      }
+      const f = api.fig(el, (g, W, H) => {
+        g.clearRect(0, 0, W, H);
+        const s = Math.min(W / RW, H / RH);
+        g.imageSmoothingEnabled = true;
+        g.drawImage(off, (W - RW * s) / 2, (H - RH * s) / 2, RW * s, RH * s);
+      }, { height: 300 });
+      const ro = api.readout(el);
+      function upd() {
+        renderSphere(); f.redraw();
+        const base = COLS[st.col], f0 = base.map(b => 0.04 + (b - 0.04) * st.metal), kd = base.map(b => b * (1 - st.metal));
+        const fmt = a => '(' + a.map(x => x.toFixed(3)).join(', ') + ')';
+        const dif = kd.map((d, i) => d / Math.PI * (1 - f0[i]));
+        ro.innerHTML = `F0 = mix(0.04, base, ${st.metal.toFixed(2)}) = <b>${fmt(f0)}</b> · diffuse colour = base · (1 − ${st.metal.toFixed(2)}) = <b>${fmt(kd)}</b> · α = ${Math.max(st.rough * st.rough, 1e-3).toFixed(3)}<br>head-on (F = F0): diffuse part of f = colour / π · (1 − F) = ${fmt(dif)}` + (st.metal > 0.05 && st.metal < 0.95 ? '<br>Half metal: physically this means "metal partly covered by something non-metallic". Real materials are 0 or 1.' : '');
+      }
+      const c = api.controls(el);
+      c.select({ label: 'base colour', value: st.col, options: Object.keys(COLS).map(k => [k, k]), onChange: v => { st.col = v; upd(); } });
+      c.slider({ label: '[[roughness]]', min: 0.02, max: 1, step: 0.01, value: st.rough, onInput: v => { st.rough = v; upd(); } });
+      c.slider({ label: 'metallic', min: 0, max: 1, step: 0.01, value: st.metal, onInput: v => { st.metal = v; upd(); } });
+      upd();
+    } },
+    { type: 'table', head: ['Parameter', 'Meaning', 'Becomes'], rows: [
+      ['base colour', 'the colour of the material', 'diffuse colour for non-metals, F0 for metals'],
+      ['metallic', '0 = [[dielectric]], 1 = [[conductor|metal]] (in between only for blends like dust on metal)', 'F0 = mix(0.04, base colour, metallic); diffuse = base colour · (1 − metallic)'],
+      ['roughness', '0 = mirror, 1 = chalk', 'α = roughness², used by D and G'],
+    ], caption: 'Three intuitive numbers that keep every material physically plausible: there is no way to make an object reflect more light than it receives.' },
+    { type: 'quiz', q: 'An artist sets base colour = gold (1.00, 0.78, 0.34), metallic = 1. What colour is the diffuse part of the BRDF?', options: [
+      { text: 'Gold, the same as the base colour', why: 'That is what happens with metallic = 0 (a yellow plastic). Metals put the base colour into F0 instead.' },
+      'Black: a metal has no diffuse part; all its colour comes from the tinted reflection F0',
+      { text: 'White, because the 4% coating is white', why: 'The 0.04 coating belongs to dielectrics. With metallic = 1, F0 is the base colour.' },
+    ], answer: 1, explain: 'Light that enters a metal is absorbed within a few nanometres, so nothing scatters back out. diffuse = base · (1 − metallic) = 0. Gold looks yellow only because its reflection is yellow.' },
+    { type: 'quiz', q: 'Same sun, same gold. Sphere A has roughness 0.1, sphere B roughness 0.6. Which is true?', options: [
+      { text: 'B reflects much less light in total because it is rough', why: 'Roughness redistributes light rather than absorbing it (apart from the small single-scattering loss at high roughness).' },
+      'A has a small, very bright highlight; B a large, dim one; the total reflected light is about the same',
+      { text: 'A and B have the same highlight; roughness only changes the colour', why: 'Roughness changes D, which is the shape of the highlight. F (the colour) is the same for both.' },
+    ], answer: 1, explain: 'D is normalized: the integral of D(h)(n·h) is always 1. A narrow D has a tall peak, a wide D a low one. Same energy, different spread.' },
     { type: 'code', id: 'sphere-row', title: 'Fourteen spheres, one sun', canvas: [320, 180],
-      task: `<p>Time to see it. The scene has a back row of gold spheres and a front row of red plastic spheres, roughness 0.05, 0.12, 0.22, 0.35, 0.5, 0.7, 1 from left to right, lit by one sun. Lighting is direct only (one [[ray]] to the sun per pixel), with a flat fill light so shadows are not pitch black. D, G1 and G_smith from the last exercise are in the prelude.</p>
+      task: `<p>Time to see it. The scene has a back row of gold spheres and a front row of red plastic spheres, roughness 0.05, 0.12, 0.22, 0.35, 0.5, 0.7, 1 from left to right, lit by one sun. Lighting is direct only (one [[ray]] to the sun per pixel), with a flat fill light so shadows are not pitch black. Your D_ggx, G1 and G_smith are in the prelude.</p>
 <p>Write:</p>
 <ul><li><code>F_schlick(F0, c)</code>: <code>F0</code> is an <code>[r, g, b]</code> array, <code>c</code> is cos θ. Return an <code>[r, g, b]</code> array.</li>
 <li><code>brdf(n, l, v, mat)</code> with <code>mat = { color, rough, metal }</code>: return the [[cook-torrance|Cook–Torrance]] specular term, plus for non-metals a diffuse term <code>color / π · (1 − F)</code>. Use α = max(rough², 0.001). F0 is <code>mat.color</code> for metals and 0.04 for non-metals. Return black if n·l ≤ 0 or n·v ≤ 0.</li></ul>`,
@@ -753,76 +1099,65 @@ expect(near(brdf(up, l2, v2, { color: [0.95, 0.64, 0.54], rough: 0.3, metal: tru
     },
     { type: 'callout', kind: 'try', title: 'Read your image', html: `<p>Left to right the highlights grow and dim; at roughness 0.05 the sun's reflection is a pin-point, because the sun here is an ideal point. The gold spheres are dark except the highlight: a metal has no diffuse colour, it only reflects, and there is nothing around to reflect but a dark sky. The red spheres keep their colour everywhere (diffuse) with a white highlight on top (the 4% coating). That is the visual difference between metal and plastic. In the last exercise you give the metals a whole sky to reflect.</p>` },
 
-    { type: 'h', text: 'Metals, dielectrics and the PBR workflow' },
-    { type: 'text', html: `<p>Game engines (Unreal, Unity, Godot, Blender's Principled BSDF) do not ask artists for F0 and diffuse colours separately. They ask for three numbers per [[pixel]] of a texture, and derive everything else. This is the "metal/roughness PBR workflow", from Brent Burley's Disney principled BRDF (2012) and Brian Karis's Unreal Engine 4 shading talk (2013):</p>` },
-    { type: 'table', head: ['Parameter', 'Meaning', 'Becomes'], rows: [
-      ['base colour', 'the colour of the material', 'diffuse colour for non-metals, F0 for metals'],
-      ['metallic', '0 = [[dielectric]], 1 = [[conductor|metal]] (in between only for blends like dust on metal)', 'F0 = mix(0.04, base colour, metallic); diffuse = base colour · (1 − metallic)'],
-      ['roughness', '0 = mirror, 1 = chalk', 'α = roughness², used by D and G'],
-    ], caption: 'Three intuitive numbers that keep every material physically plausible: there is no way to make an object reflect more light than it receives.' },
-    { type: 'widget', title: 'A PBR sphere', caption: 'One sphere, lit by one sun (from the upper left) plus a weak flat fill. Change the three parameters of the workflow. Notice how the metal sphere turns black away from the highlight: without an environment to reflect, a metal has nothing to show.', setup(el, api) {
-      const COLS = { gold: [1.0, 0.78, 0.34], copper: [0.95, 0.64, 0.54], red: [0.7, 0.05, 0.04], white: [0.8, 0.8, 0.8], blue: [0.05, 0.2, 0.6] };
-      const st = { col: 'red', rough: 0.35, metal: 0 };
-      const RW = 150, RH = 110;
-      const off = document.createElement('canvas'); off.width = RW; off.height = RH;
-      const octx = off.getContext('2d');
-      const img = octx.createImageData(RW, RH);
-      const V = api.v, L = V.normalize([-0.55, 0.6, 0.6]);
-      function shadePix(n, base, rough, metal) {
-        const v = [0, 0, 1], nv = Math.max(n[2], 1e-4), nl = V.dot(n, L), a = Math.max(rough * rough, 1e-3);
-        const f0 = base.map(b => 0.04 + (b - 0.04) * metal), kd = base.map(b => b * (1 - metal));
-        const Fv = f0.map(x => L13.schlick(x, nv));
-        let c = kd.map((d, i) => 0.12 * (d * (1 - Fv[i]) + Fv[i]));
-        if (nl > 0) {
-          const h = V.normalize(V.add(L, v)), vh = V.dot(v, h), D = L13.D(h[2], a), G = L13.G1(nl, a) * L13.G1(nv, a);
-          c = c.map((x, i) => { const F = L13.schlick(f0[i], vh); return x + 3.0 * nl * (F * D * G / (4 * nl * nv) + kd[i] * (1 - F) / Math.PI); });
-        }
-        return c;
-      }
-      function renderSphere() {
-        const base = COLS[st.col], cx = RW / 2, cy = RH / 2, rad = RH * 0.44;
-        for (let j = 0; j < RH; j++) for (let i = 0; i < RW; i++) {
-          const x = (i + 0.5 - cx) / rad, y = (cy - j - 0.5) / rad, r2 = x * x + y * y;
-          let c;
-          if (r2 >= 1) { const t = j / RH; c = [0.03 + 0.03 * t, 0.035 + 0.03 * t, 0.045 + 0.03 * t]; }
-          else c = V.aces(shadePix([x, y, Math.sqrt(1 - r2)], base, st.rough, st.metal));
-          const k = (j * RW + i) * 4;
-          img.data[k] = 255 * L13.srgb(c[0]); img.data[k + 1] = 255 * L13.srgb(c[1]); img.data[k + 2] = 255 * L13.srgb(c[2]); img.data[k + 3] = 255;
-        }
-        octx.putImageData(img, 0, 0);
+    { type: 'h', text: 'Importance sampling GGX' },
+    { type: 'text', html: `<p>For direct sunlight we can evaluate f(l, v) for the one known l. For indirect light the path tracer must <i>choose</i> a random bounce direction. With cosine sampling (lesson 12) a near-mirror is hopeless: almost every random direction lands where f is practically zero, and the rare lucky ones carry huge values. Noise everywhere.</p>
+<p>The cure is [[importance sampling]]: pick directions where the BRDF is large. We cannot sample f exactly, but we can sample the facet normal h in proportion to D(h)(n·h), then reflect the view direction off that facet. The [[pdf]] of h comes from the normalization rule: D(h)(n·h) integrates to 1, so it already <i>is</i> a probability density.</p>
+<p>You have already used such a sampler: the dots in "Count the facets by tilt" were made by it. Here it is opened up. Two random numbers go in, one facet comes out, and the view direction bounces off it.</p>` },
+    { type: 'widget', title: 'Two random numbers become a facet', caption: 'Left: side view. Green is the eye direction v, violet the sampled facet normal h, orange the bounce direction l = reflect(−v, h). Right: the sampled facet normal seen from above (violet), among 400 other samples (grey). u₁ sets how far the facet tilts, u₂ which way it turns.', setup(el, api) {
+      const st = { u1: 0.5, u2: 0.1, rough: 0.3, tv: 40 };
+      const RNG = L13.rng(77), CLOUD = [];
+      for (let i = 0; i < 400; i++) CLOUD.push([RNG(), RNG()]);
+      const rad = d => d * Math.PI / 180;
+      const V = api.v;
+      function calc() {
+        const a = Math.max(st.rough * st.rough, 1e-3), h = L13.sampleH(a, st.u1, st.u2), v = [Math.sin(rad(st.tv)), Math.cos(rad(st.tv)), 0];
+        const vh = V.dot(v, h), l = [2 * vh * h[0] - v[0], 2 * vh * h[1] - v[1], 2 * vh * h[2] - v[2]];
+        return { a, h, v, l, vh, nl: l[1], nv: v[1], nh: h[1] };
       }
       const f = api.fig(el, (g, W, H) => {
         g.clearRect(0, 0, W, H);
-        const s = Math.min(W / RW, H / RH);
-        g.imageSmoothingEnabled = true;
-        g.drawImage(off, (W - RW * s) / 2, (H - RH * s) / 2, RW * s, RH * s);
-      }, { height: 300 });
+        const mute = api.css('--mute'), lineC = api.css('--line'), ray = api.css('--ray'), ok = api.css('--ok'), vio = api.css('--vio'), nrm = api.css('--nrm');
+        const s = calc(), stack = W < 560;
+        const A = stack ? { x: 0, y: 0, w: W, h: H * 0.5 } : { x: 0, y: 0, w: W * 0.55, h: H };
+        const B = stack ? { x: 0, y: H * 0.5, w: W, h: H * 0.5 } : { x: W * 0.55, y: 0, w: W * 0.45, h: H };
+        const C = [A.x + A.w / 2, A.y + A.h * 0.88], R = Math.min(A.w * 0.42, A.h * 0.76);
+        const P = (d, k) => [C[0] + d[0] * R * k, C[1] - d[1] * R * k];
+        api.line(g, [C[0] - R * 1.1, C[1]], [C[0] + R * 1.1, C[1]], mute, 2);
+        g.beginPath(); g.arc(C[0], C[1], R, Math.PI, 2 * Math.PI); g.strokeStyle = lineC; g.lineWidth = 1; g.stroke();
+        api.line(g, C, P([0, 1], 0.3), nrm, 1, [4, 4]);
+        api.arrow(g, C, P(s.v, 1), ok, 2.5);
+        api.arrow(g, C, P(s.h, 0.6), vio, 2.5);
+        if (s.nl > 0 && s.vh > 0) api.arrow(g, C, P(s.l, 0.95), ray, 2.5);
+        else api.text(g, 'bounce goes below the surface: path lost', C[0], A.y + 14, api.css('--bad'), 'center', 12);
+        api.text(g, 'side view', A.x + 8, A.y + 12, mute, 'left', 11);
+        const cx = B.x + B.w / 2, cy = B.y + B.h / 2, Rm = Math.min(B.w, B.h) * 0.42;
+        for (const t of [30, 60, 90]) { g.beginPath(); g.arc(cx, cy, Rm * Math.sin(rad(t)), 0, 2 * Math.PI); g.strokeStyle = lineC; g.lineWidth = 1; g.stroke(); }
+        g.fillStyle = mute; g.globalAlpha = 0.6;
+        for (const u of CLOUD) { const h = L13.sampleH(s.a, u[0], u[1]); g.fillRect(cx + h[0] * Rm - 1, cy + h[2] * Rm - 1, 2, 2); }
+        g.globalAlpha = 1;
+        api.circle(g, [cx + s.h[0] * Rm, cy + s.h[2] * Rm], 6, null, vio);
+        api.text(g, 'seen from above', B.x + 8, B.y + 12, mute, 'left', 11);
+      }, { height: 340 });
       const ro = api.readout(el);
       function upd() {
-        renderSphere(); f.redraw();
-        const base = COLS[st.col], f0 = base.map(b => 0.04 + (b - 0.04) * st.metal), kd = base.map(b => b * (1 - st.metal));
-        ro.innerHTML = `F0 = (${f0.map(x => x.toFixed(3)).join(', ')}) · diffuse colour = (${kd.map(x => x.toFixed(3)).join(', ')}) · α = ${Math.max(st.rough * st.rough, 1e-3).toFixed(3)}` + (st.metal > 0.05 && st.metal < 0.95 ? '<br>Half metal: physically this means "metal partly covered by something non-metallic". Real materials are 0 or 1.' : '');
+        const s = calc(), a2 = s.a * s.a, ct = s.nh, th = L13.deg(Math.acos(Math.min(1, ct))), t2 = a2 * st.u1 / Math.max(1e-12, 1 - st.u1);
+        let txt = `α = ${s.a.toFixed(3)} · tan²θ = α²·u₁/(1 − u₁) = ${a2.toFixed(4)}·${st.u1.toFixed(2)}/${(1 - st.u1).toFixed(2)} = ${t2.toFixed(4)} → cos θ = √((1 − u₁)/(1 + (α² − 1)·u₁)) = <b>${ct.toFixed(4)}</b>, tilt θ = <b>${th.toFixed(1)}°</b> · φ = 2π·u₂ = ${(360 * st.u2).toFixed(0)}°`;
+        txt += `<br>a share u₁ = ${(100 * st.u1).toFixed(0)}% of all facets is flatter than this one`;
+        if (s.nl > 0 && s.vh > 0) {
+          const G = L13.G1(s.nl, s.a) * L13.G1(s.nv, s.a), D = L13.D(s.nh, s.a), fval = D * G / (4 * s.nl * s.nv);
+          txt += `<br>white metal (F = 1): GGX-sampled weight = G·(v·h)/((n·v)(n·h)) = ${G.toFixed(3)}·${s.vh.toFixed(3)}/(${s.nv.toFixed(3)}·${s.nh.toFixed(3)}) = <b>${(G * s.vh / (s.nv * s.nh)).toFixed(3)}</b> · the same l from cosine sampling would weigh f·π = <b>${(fval * Math.PI).toPrecision(3)}</b>`;
+        } else txt += '<br>n·l or v·h is not positive: weight 0, the path ends';
+        ro.innerHTML = txt;
+        f.redraw();
       }
       const c = api.controls(el);
-      c.select({ label: 'base colour', value: st.col, options: Object.keys(COLS).map(k => [k, k]), onChange: v => { st.col = v; upd(); } });
+      c.slider({ label: 'u₁ (tilt)', min: 0, max: 0.99, step: 0.01, value: st.u1, onInput: v => { st.u1 = v; upd(); } });
+      c.slider({ label: 'u₂ (turn)', min: 0, max: 0.99, step: 0.01, value: st.u2, onInput: v => { st.u2 = v; upd(); } });
       c.slider({ label: '[[roughness]]', min: 0.02, max: 1, step: 0.01, value: st.rough, onInput: v => { st.rough = v; upd(); } });
-      c.slider({ label: 'metallic', min: 0, max: 1, step: 0.01, value: st.metal, onInput: v => { st.metal = v; upd(); } });
+      c.slider({ label: 'eye angle', min: 0, max: 85, step: 1, value: st.tv, format: v => v + '°', onInput: v => { st.tv = v; upd(); } });
       upd();
     } },
-    { type: 'quiz', q: 'An artist sets base colour = gold (1.00, 0.78, 0.34), metallic = 1. What colour is the diffuse part of the BRDF?', options: [
-      { text: 'Gold, the same as the base colour', why: 'That is what happens with metallic = 0 (a yellow plastic). Metals put the base colour into F0 instead.' },
-      'Black: a metal has no diffuse part; all its colour comes from the tinted reflection F0',
-      { text: 'White, because the 4% coating is white', why: 'The 0.04 coating belongs to dielectrics. With metallic = 1, F0 is the base colour.' },
-    ], answer: 1, explain: 'Light that enters a metal is absorbed within a few nanometres, so nothing scatters back out. diffuse = base · (1 − metallic) = 0. Gold looks yellow only because its reflection is yellow.' },
-    { type: 'quiz', q: 'Same sun, same gold. Sphere A has roughness 0.1, sphere B roughness 0.6. Which is true?', options: [
-      { text: 'B reflects much less light in total because it is rough', why: 'Roughness redistributes light rather than absorbing it (apart from the small single-scattering loss at high roughness).' },
-      'A has a small, very bright highlight; B a large, dim one; the total reflected light is about the same',
-      { text: 'A and B have the same highlight; roughness only changes the colour', why: 'Roughness changes D, which is the shape of the highlight. F (the colour) is the same for both.' },
-    ], answer: 1, explain: 'D is normalized: the integral of D(h)(n·h) is always 1. A narrow D has a tall peak, a wide D a low one. Same energy, different spread.' },
-
-    { type: 'h', text: 'Importance sampling GGX' },
-    { type: 'text', html: `<p>For direct sunlight we can evaluate f(l, v) for the one known l. For indirect light the path tracer must <i>choose</i> a random bounce direction. With cosine sampling (lesson 12) a near-mirror is hopeless: almost every random direction lands where f is practically zero, and the rare lucky ones carry huge values. Noise everywhere.</p>
-<p>The cure is [[importance sampling]]: pick directions where the BRDF is large. We cannot sample f exactly, but we can sample the facet normal h in proportion to D(h)(n·h), then reflect the view direction off that facet. The [[pdf]] of h comes from the normalization rule: D(h)(n·h) integrates to 1, so it already <i>is</i> a probability density.</p>` },
+    { type: 'callout', kind: 'try', html: '<p>Set u₁ = 0.5: the tilt is exactly arctan(α), and half the grey dots lie inside it. Then set roughness to 0.05 and slide u₁ and u₂ around: the GGX weight stays near 1, while the cosine-sampling weight for the same direction is in the hundreds or thousands. Cosine sampling would reach such a direction only rarely, and each time with a huge value: that is a firefly. The steps below derive the formulas the readout uses.</p>' },
     { type: 'steps', title: 'Turning two random numbers into a facet', items: [
       { title: 'The cumulative distribution', html: `<p>Integrate D(h)(n·h) over all facets tilted less than θ (do it with the substitution t = tan²θ). The answer is beautifully simple:<br><b>P(tilt < θ) = tan²θ / (tan²θ + α²)</b>.<br>Check: at tan θ = α it is exactly 1/2. Half of all facets are tilted less than arctan(α).</p>` },
       { title: 'Invert it', html: `<p>Set P equal to a uniform random number u₁ and solve for θ: tan²θ = α² u₁ / (1 − u₁). Converting to a cosine:<br><b>cos θ = √( (1 − u₁) / (1 + (α² − 1) u₁) )</b>.</p>` },

@@ -41,6 +41,55 @@ const L14 = {
     };
     return { I, bsdf: Math.max(0, sb - I * I) / 2, light: Math.max(0, sl - I * I) / 2, balance: mis(false), power: mis(true) };
   },
+  noiseWidget(el, api, showMis) {
+    const st = { sigma: 10, w: 3, c: 15 };
+    let V = null, M = null;
+    const f = api.fig(el, (g, W, H) => {
+      g.clearRect(0, 0, W, H);
+      if (!M) return;
+      const mute = api.css('--mute'), lineC = api.css('--line'), ray = api.css('--ray'), nrm = api.css('--nrm'), vio = api.css('--vio'), ok = api.css('--ok'), ink = api.css('--ink');
+      const px = 12, pw = W - 24, t0 = 10, th = H * 0.24;
+      const X = i => px + i / M.N * pw, mx = Math.max(...M.pb, ...M.pl) * 1.05;
+      const curve = (arr, color, fill) => {
+        g.beginPath(); arr.forEach((v, i) => { const y = t0 + th - v / mx * th; i ? g.lineTo(X(i), y) : g.moveTo(X(i), y); });
+        if (fill) { g.lineTo(X(M.N), t0 + th); g.lineTo(X(0), t0 + th); g.closePath(); g.globalAlpha = 0.3; g.fillStyle = color; g.fill(); g.globalAlpha = 1; } else { g.strokeStyle = color; g.lineWidth = 1.8; g.stroke(); }
+      };
+      curve(M.f, vio, true); curve(M.pb, nrm); curve(M.pl, ray);
+      api.line(g, [px, t0 + th], [px + pw, t0 + th], mute, 1);
+      const I = V.I;
+      const items = [['BSDF × 2', V.bsdf, nrm], ['light × 2', V.light, ray]];
+      if (showMis) items.push(['MIS balance', V.balance, vio], ['MIS power', V.power, ok]);
+      const rel = items.map(it => I > 1e-12 ? Math.sqrt(it[1]) / I : NaN);
+      const lo = -3, hi = 2, bx = Math.min(130, W * 0.3), bw = W - bx - 70, top = t0 + th + 30, rowH = (H - top - 26) / items.length;
+      const XB = v => bx + (Math.max(lo, Math.min(hi, Math.log10(Math.max(v, 1e-6)))) - lo) / (hi - lo) * bw;
+      for (let k = lo; k <= hi; k++) { api.line(g, [XB(Math.pow(10, k)), top - 6], [XB(Math.pow(10, k)), H - 22], lineC, 1); api.text(g, k === 0 ? '1' : '1e' + k, XB(Math.pow(10, k)), H - 12, mute, 'center', 10); }
+      const best = Math.min(...rel.filter(isFinite));
+      items.forEach((it, k) => {
+        const y = top + k * rowH;
+        api.text(g, it[0], bx - 8, y + rowH * 0.4, ink, 'right', 12);
+        if (!isFinite(rel[k])) return;
+        g.fillStyle = it[2]; g.globalAlpha = rel[k] === best ? 1 : 0.6; g.fillRect(bx, y + rowH * 0.12, Math.max(2, XB(rel[k]) - bx), rowH * 0.56); g.globalAlpha = 1;
+        api.text(g, rel[k] < 0.001 ? '< 0.001' : rel[k].toPrecision(2), XB(rel[k]) + 6, y + rowH * 0.4, ink, 'left', 12, rel[k] === best ? 700 : 500);
+      });
+      api.text(g, 'noise (std / value), log scale', bx + bw, top - 14, mute, 'right', 11);
+    }, { height: showMis ? 330 : 260 });
+    const ro = api.readout(el);
+    function upd() {
+      M = L14.build(st.sigma * Math.PI / 180, st.c * Math.PI / 180, st.w * Math.PI / 180);
+      V = L14.variances(M);
+      f.redraw();
+      if (V.I < 1e-12) { ro.innerHTML = 'The light is outside the BSDF lobe: the integral is practically zero.'; return; }
+      const r = k => Math.sqrt(V[k]) / V.I, single = Math.min(r('bsdf'), r('light'));
+      let s = `true value ∫f = ${V.I.toPrecision(3)} · BSDF sampling: <b>${r('bsdf').toPrecision(2)}</b> · light sampling: <b>${r('light').toPrecision(2)}</b> · the better one here: <b>${r('bsdf') < r('light') ? 'BSDF' : 'light'}</b>, ${(Math.max(r('bsdf'), r('light')) / single).toPrecision(2)}× less noisy`;
+      if (showMis) s += `<br>MIS power: <b>${r('power').toPrecision(2)}</b> = ${(r('power') / single).toFixed(2)}× the best single one`;
+      ro.innerHTML = s;
+    }
+    const c = api.controls(el);
+    c.slider({ label: 'BSDF lobe width', min: 1, max: 60, step: 0.5, value: st.sigma, format: v => v + '°', onInput: v => { st.sigma = v; upd(); } });
+    c.slider({ label: 'light half-size', min: 0.5, max: 60, step: 0.5, value: st.w, format: v => v + '°', onInput: v => { st.w = v; upd(); } });
+    c.slider({ label: 'light position', min: -70, max: 70, step: 1, value: st.c, format: v => v + '°', onInput: v => { st.c = v; upd(); } });
+    upd();
+  },
 };
 
 const PRE14_CORE = `// ---- camera and geometry (lessons 4-6) ----
@@ -263,14 +312,8 @@ Course.lesson({
   blocks: [
     { type: 'h', text: 'Fireflies: when the light is too small to find' },
     { type: 'text', html: `<p>Your path tracer finds light by luck. A path bounces in a random direction, and if that direction happens to hit a light (or the sky), the path picks up its [[radiance]]. That works beautifully for a big soft sky. It fails for the most important light on Earth.</p>
-<p>The real sun covers a disc only 0.53° across: about 0.001% of the sky dome. To make up for being tiny, it is extremely bright, roughly 200,000 times brighter per [[solid angle|steradian]] than the blue sky beside it. So a random bounce almost never hits it, and when one does, it carries an enormous value. Average a handful of such samples and most pixels miss the sun entirely (too dark), while a few hit it once (far too bright). Those bright specks are [[firefly|fireflies]].</p>` },
-    { type: 'math', formula: `P(cosine-sampled bounce hits the sun) = <span class="hl">sin²δ</span> · cos θ<sub>s</sub>
-
-real sun: δ = 0.27°  →  sin²δ ≈ 0.000022  →  1 bounce in ~46,000`, legend: [
-      ['δ', 'delta, the angular radius of the sun: half its apparent diameter'],
-      ['θ<sub>s</sub>', 'angle between the surface normal and the direction to the sun'],
-      ['sin²δ · cos θ<sub>s</sub>', 'the cosine-weighted share of the hemisphere that the sun disc covers (exact as long as the whole disc is above the horizon)'],
-    ], caption: 'Cosine sampling (lesson 12) picks a direction with pdf cos θ / π. Integrating that over the sun disc gives π sin²δ cos θs / π.' },
+<p>The real sun covers a disc only 0.53° across: about 0.001% of the sky dome. To make up for being tiny, it is extremely bright, roughly 200,000 times brighter per [[solid angle|steradian]] than the blue sky beside it. So a random bounce almost never hits it, and when one does, it carries an enormous value. Average a handful of such samples and most pixels miss the sun entirely (too dark), while a few hit it once (far too bright). Those bright specks are [[firefly|fireflies]].</p>
+<p>See it happen. Below, one point on a white floor bounces random directions the way your path tracer does. Start with a big sun, then shrink it.</p>` },
     { type: 'widget', title: 'Hunting the sun with random bounces', caption: 'Top: a white matte floor point shoots cosine-distributed bounces (grey lines); a bounce that finds the sun flashes yellow. Bottom: 160 pixels, each averaging N such samples. The correct value is the same for all of them, so any variation is pure noise. Shrink the sun and watch the strip turn into black with white sparks; then switch on next event estimation.', setup(el, api) {
       const st = { lg: Math.log10(10), elev: 55, nee: false, spp: 16, seed: 1 };
       const RHO = 0.8, EN = 2, LSKY = 0.15, NPX = 160;
@@ -340,13 +383,21 @@ real sun: δ = 0.27°  →  sin²δ ≈ 0.000022  →  1 bounce in ~46,000`, leg
         api.text(g, `${NPX} pixels × ${st.spp} samples each (correct value = mid grey)`, 10, sy + sh + 12, mute, 'left', 11);
       }, { height: 340 });
       const ro = api.readout(el);
+      const ro2 = api.readout(el);
+      const showCount = () => { ro2.innerHTML = `bounces in the animation: <b>${found}</b> of ${shot.toLocaleString()} found the sun` + (found ? ` (1 in ${Math.round(shot / found).toLocaleString()})` : '') + ` · the long-run average is 1 in <b>${Math.round(1 / geo().P).toLocaleString()}</b>`; };
       function upd() {
         renderStrip();
+        shot = 0; found = 0; rays = []; flashes = [];
         const G = sstat.G;
-        let s = `sun diameter <b>${Math.pow(10, st.lg).toPrecision(2)}°</b> · P(bounce hits sun) = sin²δ·cos θs = <b>${G.P.toExponential(2)}</b> → 1 in <b>${Math.round(1 / G.P).toLocaleString()}</b><br>`;
+        let s = `sun diameter <b>${Math.pow(10, st.lg).toPrecision(2)}°</b>, height ${st.elev}° · chance that one bounce hits it: <b>${G.P.toExponential(2)}</b> = 1 in <b>${Math.round(1 / G.P).toLocaleString()}</b><br>`;
         s += `sun radiance ${(G.Lsun / LSKY).toExponential(1)} × the sky's · pixels where at least one bounce saw the sun: <b>${sstat.lit} / ${NPX}</b><br>`;
         s += `correct value ${G.truth.toFixed(3)} · strip average ${sstat.mean.toFixed(3)} · noise (std / value) <b>${(sstat.sd / G.truth).toFixed(2)}</b> · brightest pixel ${(sstat.mx / G.truth).toFixed(1)}× the correct value`;
+        if (!st.nee) {
+          const sunShare = RHO * EN * Math.cos(G.ts) / Math.PI / G.truth;
+          s += `<br>noise predicted from the hit chance alone: ${sunShare.toFixed(2)} (sun's share of the light) × √((1 − P) / (P · ${st.spp})) = <b>${(sunShare * Math.sqrt((1 - G.P) / (G.P * st.spp))).toFixed(2)}</b>`;
+        }
         ro.innerHTML = s;
+        showCount();
         f.redraw();
       }
       const c = api.controls(el);
@@ -356,9 +407,18 @@ real sun: δ = 0.27°  →  sin²δ ≈ 0.000022  →  1 bounce in ~46,000`, leg
       c.check({ label: '[[next event estimation]]', value: false, onChange: v => { st.nee = v; upd(); } });
       c.button({ label: 'New random numbers', onClick: () => { st.seed++; upd(); } });
       upd();
-      if (reduce) { addRays(70); f.redraw(); }
-      else api.loop(dt => { addRays(3); flashes.forEach(fl => { fl.life -= dt; }); flashes = flashes.filter(fl => fl.life > 0); f.redraw(); });
+      if (reduce) { addRays(70); showCount(); f.redraw(); }
+      else api.loop(dt => { addRays(3); flashes.forEach(fl => { fl.life -= dt; }); flashes = flashes.filter(fl => fl.life > 0); showCount(); f.redraw(); });
     } },
+    { type: 'callout', kind: 'try', html: '<p>Start at a sun 10° across: a hit every hundred or so bounces, a grainy but usable strip. Shrink it to 0.5°: the second readout line counts thousands of bounces without a single hit, and the strip turns black with a few white sparks. Raise the samples per pixel: the sparks get denser, but the strip stays noisy for a long time. Leave next event estimation off for now.</p>' },
+    { type: 'text', html: `<p>The chance in the first readout line is easy to compute. Cosine sampling (lesson 12) favours directions near the normal, so a sun overhead is found more often than a sun near the horizon, and a disc of angular radius δ covers a share of about sin²δ of the hemisphere:</p>` },
+    { type: 'math', formula: `P(cosine-sampled bounce hits the sun) = <span class="hl">sin²δ</span> · cos θ<sub>s</sub>
+
+real sun: δ = 0.27°  →  sin²δ ≈ 0.000022  →  1 bounce in ~46,000`, legend: [
+      ['δ', 'delta, the angular radius of the sun: half its apparent diameter'],
+      ['θ<sub>s</sub>', 'angle between the surface normal and the direction to the sun'],
+      ['sin²δ · cos θ<sub>s</sub>', 'the cosine-weighted share of the hemisphere that the sun disc covers (exact as long as the whole disc is above the horizon)'],
+    ], caption: 'Cosine sampling (lesson 12) picks a direction with pdf cos θ / π. Integrating that over the sun disc gives π sin²δ cos θs / π.' },
     { type: 'callout', kind: 'intuition', title: 'The lottery', html: `<p>A firefly pixel is a lottery winner. The [[estimator]] is fair (it is right on average), but its payout is concentrated in rare, huge wins. With a sun 10° across standing overhead, about 1 bounce in 130 wins; with the real 0.53° sun, 1 in 46,000. More samples help only as 1/√N: to cut the noise of the real sun to 10% you would need around five million samples per pixel.</p>` },
     { type: 'math', formula: `relative noise of one sample = √( (1 − P) / P )  ≈  1/√P`, legend: [
       ['P', 'the chance that one sample hits the light'],
@@ -367,7 +427,50 @@ real sun: δ = 0.27°  →  sin²δ ≈ 0.000022  →  1 bounce in ~46,000`, leg
 
     { type: 'h', text: 'Next event estimation: aim at the light' },
     { type: 'text', html: `<p>We know where the sun is. So why wait for luck? At every bounce, before choosing the next random direction, send one extra ray straight at a random point of the sun. If nothing blocks it (a [[shadow ray]]), add the sun's contribution right away. This is [[next event estimation]] (NEE): we estimate the "next event" of the path, reaching the light, directly.</p>
-<p>It is still Monte Carlo: we pick a random direction inside the sun's disc, so we divide by the [[pdf]] of that choice. The simplest choice is uniform over the cone of directions the sun covers:</p>` },
+<p>It is still Monte Carlo: we pick a random direction inside the sun's disc, so we divide by the [[pdf]] of that choice. The simplest choice is "every direction inside the sun equally likely". That sounds trivial, but the obvious code for it is wrong. Compare two ways below.</p>` },
+    { type: 'widget', title: 'Pick a point on the sun', caption: 'The sun seen face-on, with 600 random directions inside it. The dashed circle is at half the sun\'s radius and holds a quarter of its area. Switch between picking the angle from the centre uniformly and picking its cosine uniformly, and watch where the dots crowd. The orange dot follows the u₁, u₂ sliders.', setup(el, api) {
+      const st = { rad: 10, mode: 'cos', u1: 0.6, u2: 0.2 };
+      const RNG = L14.rng(31), U = [];
+      for (let i = 0; i < 600; i++) U.push([RNG(), RNG()]);
+      const toR = d => d * Math.PI / 180;
+      const pick = (u1, u2) => {
+        const tm = toR(st.rad), cm = Math.cos(tm);
+        const th = st.mode === 'cos' ? Math.acos(1 - u1 * (1 - cm)) : u1 * tm;
+        return { th, ph: 2 * Math.PI * u2 };
+      };
+      const f = api.fig(el, (g, W, H) => {
+        g.clearRect(0, 0, W, H);
+        const mute = api.css('--mute'), ray = api.css('--ray'), ink = api.css('--ink'), lineC = api.css('--line');
+        const cx = W / 2, cy = H / 2, R = Math.min(W, H) * 0.44, tm = toR(st.rad);
+        g.beginPath(); g.arc(cx, cy, R, 0, 2 * Math.PI); g.fillStyle = '#f5b301'; g.globalAlpha = 0.18; g.fill(); g.globalAlpha = 1; g.strokeStyle = '#f5b301'; g.lineWidth = 2; g.stroke();
+        const rOf = th => R * Math.sin(th) / Math.sin(tm);
+        g.setLineDash([5, 4]); g.beginPath(); g.arc(cx, cy, rOf(Math.acos(1 - 0.25 * (1 - Math.cos(tm)))), 0, 2 * Math.PI); g.strokeStyle = mute; g.lineWidth = 1; g.stroke(); g.setLineDash([]);
+        g.fillStyle = ink;
+        for (const u of U) { const p = pick(u[0], u[1]), r = rOf(p.th); g.fillRect(cx + Math.cos(p.ph) * r - 1.2, cy + Math.sin(p.ph) * r - 1.2, 2.4, 2.4); }
+        const p = pick(st.u1, st.u2), r = rOf(p.th);
+        api.circle(g, [cx + Math.cos(p.ph) * r, cy + Math.sin(p.ph) * r], 6, null, ray);
+        api.line(g, [cx, cy], [cx + Math.cos(p.ph) * r, cy + Math.sin(p.ph) * r], ray, 1.5);
+        api.text(g, `sun radius θmax = ${st.rad}°`, 8, 12, mute, 'left', 11);
+      }, { height: 320 });
+      const ro = api.readout(el);
+      function upd() {
+        const tm = toR(st.rad), cm = Math.cos(tm), inner = Math.acos(1 - 0.25 * (1 - cm));
+        const n = U.filter(u => pick(u[0], u[1]).th < inner).length, p = pick(st.u1, st.u2), om = 2 * Math.PI * (1 - cm);
+        let s = `dots inside the dashed circle: <b>${n}</b> of ${U.length} = <b>${(100 * n / U.length).toFixed(0)}%</b> (fair share: 25%)<br>`;
+        s += st.mode === 'cos' ? `this dot: cos θ = 1 − u₁·(1 − cos θmax) = 1 − ${st.u1.toFixed(2)}·${(1 - cm).toFixed(5)} = ${Math.cos(p.th).toFixed(5)} → θ = <b>${(p.th * 180 / Math.PI).toFixed(2)}°</b>` : `this dot: θ = u₁·θmax = ${st.u1.toFixed(2)}·${st.rad}° = <b>${(p.th * 180 / Math.PI).toFixed(2)}°</b>`;
+        s += `, φ = 2π·u₂ = ${(360 * st.u2).toFixed(0)}°<br>the sun covers Ω = 2π·(1 − cos θmax) = <b>${om.toExponential(3)}</b> steradians (≈ π·θmax² = ${(Math.PI * tm * tm).toExponential(3)}) → with fair picking, pdf = 1 / Ω = <b>${(1 / om).toPrecision(4)}</b>`;
+        ro.innerHTML = s;
+        f.redraw();
+      }
+      const c = api.controls(el);
+      c.select({ label: 'pick', value: st.mode, options: [['cos', 'cos θ uniform (correct)'], ['ang', 'angle θ uniform (wrong)']], onChange: v => { st.mode = v; upd(); } });
+      c.slider({ label: 'sun radius θmax', min: 0.25, max: 40, step: 0.25, value: st.rad, format: v => v + '°', onInput: v => { st.rad = v; upd(); } });
+      c.slider({ label: 'u₁', min: 0, max: 0.99, step: 0.01, value: st.u1, onInput: v => { st.u1 = v; upd(); } });
+      c.slider({ label: 'u₂', min: 0, max: 0.99, step: 0.01, value: st.u2, onInput: v => { st.u2 = v; upd(); } });
+      upd();
+    } },
+    { type: 'callout', kind: 'try', html: '<p>With "angle θ uniform", about half of the dots land inside the dashed circle, which holds only a quarter of the sun: the centre is over-sampled, because a ring near the centre is short and a ring near the edge is long, yet both get the same number of dots. With "cos θ uniform" the share drops to the fair 25%. Then shrink the sun to 0.25° and watch Ω: about π·θmax², the area of a tiny disc, in steradians.</p>' },
+    { type: 'text', html: `<p>So: pick cos θ uniformly between cos θmax and 1, and φ uniformly around. Every direction in the sun is then equally likely, and the pdf is one over the sun's [[solid angle]] Ω. A sample's contribution is the usual Monte Carlo recipe: what the integrand is worth in that direction, divided by the pdf.</p>` },
     { type: 'math', formula: `cos θ = 1 − u₁ (1 − cos θ<sub>max</sub>)        φ = 2π u₂
 
 pdf<sub>sun</sub> = 1 / Ω = 1 / ( <span class="hl">2π (1 − cos θ<sub>max</sub>)</span> )
@@ -520,8 +623,11 @@ SUN = keep;`,
 <p>Two kinds of speckle remain. The bright dots scattered over the floor are <b>caustics</b>: sunlight reflected by the mirror, silver and gold spheres onto the floor. To find them, a random floor bounce must hit exactly the right spot on a shiny sphere, which is the firefly problem one bounce later; neither strategy in this lesson fixes that (bidirectional path tracing does). The other is invisible at this size: the sun's tiny reflections in the near-mirror gold and silver spheres are 1–2 pixels that NEE alone estimates very badly. The next sections explain why, and the last exercise measures it.</p>` },
 
     { type: 'h', text: 'Two strategies, each blind somewhere' },
-    { type: 'text', html: `<p>NEE picks directions uniformly inside the sun. That is perfect for a matte surface, whose BRDF is the same across the whole sun disc. But on a glossy surface the BRDF lobe can be <i>narrower than the sun</i>. Then most NEE samples land where the BRDF is nearly zero, and the few that land in the narrow lobe carry big values: fireflies again, now on the highlights. And for a huge light (an overcast sky) aimed at by a near-mirror, it is even worse.</p>
-<p>BSDF sampling is the opposite: on a glossy surface it fires almost every sample into the lobe, so if the sun sits in that lobe, it finds the sun nearly every time. Its blind spot is the matte surface with a small light, where NEE shines.</p>` },
+    { type: 'text', html: `<p>You now have two ways to find the sun from a surface point: sample the light (NEE), or sample the BSDF and hope to fly into the light. Which one is better? Shrink the whole question to one dimension: the angle around a surface point. The BSDF lobe is a bump around the mirror direction, the light is a band of angles, and the light reaching the eye is the overlap of the two.</p>` },
+    { type: 'widget', title: 'Two strategies, one integral', caption: 'Top: the BSDF pdf (blue lobe), the light pdf (orange band) and the integrand f (violet, where both overlap). Bottom: how noisy each strategy is when it spends two samples, computed exactly. Shorter is better; the bar scale is logarithmic.', setup(el, api) { L14.noiseWidget(el, api, false); } },
+    { type: 'callout', kind: 'try', html: '<p>Find a setting where each strategy fails. <b>Matte surface, small light:</b> lobe 60°, light half-size 0.5°. <b>Glossy surface, big light:</b> lobe 2°, light 40°. The losing strategy is often 10 to 100 times noisier than the winner.</p>' },
+    { type: 'text', html: `<p>NEE picks directions uniformly inside the light. That is perfect for a matte surface, whose BRDF is the same across the whole light. But on a glossy surface the BRDF lobe can be <i>narrower than the light</i>. Then most NEE samples land where the BRDF is nearly zero, and the few that land in the narrow lobe carry big values: fireflies again, now on the highlights.</p>
+<p>BSDF sampling is the opposite: on a glossy surface it fires almost every sample into the lobe, so if the light sits in that lobe, it finds it nearly every time. Its blind spot is the matte surface with a small light, where NEE shines.</p>` },
     { type: 'table', head: ['Situation', 'Light sampling (NEE)', 'BSDF sampling'], rows: [
       ['Matte floor, small sun', 'excellent', 'terrible (fireflies)'],
       ['Mirror-like metal, small sun', 'poor (narrow lobe missed)', 'good'],
@@ -530,19 +636,10 @@ SUN = keep;`,
     ], caption: 'Neither strategy wins everywhere. We want the best of both, per sample, automatically.' },
 
     { type: 'h', text: 'Multiple importance sampling' },
-    { type: 'text', html: `<p>The idea of [[multiple importance sampling]] (MIS): take one sample from each strategy, and give each sample a weight that depends on <i>how likely each strategy was to produce that same direction</i>. If a direction is one that BSDF sampling would pick often but light sampling rarely, BSDF sampling is the expert there, so its sample gets most of the weight, and the light sample that happened to land there gets almost none.</p>` },
-    { type: 'math', formula: `F  =  w<sub>light</sub>(x<sub>1</sub>) · f(x<sub>1</sub>) / p<sub>light</sub>(x<sub>1</sub>)  +  w<sub>bsdf</sub>(x<sub>2</sub>) · f(x<sub>2</sub>) / p<sub>bsdf</sub>(x<sub>2</sub>)
-
-balance:  w<sub>i</sub>(x) = <span class="hl">p<sub>i</sub>(x) / (p<sub>light</sub>(x) + p<sub>bsdf</sub>(x))</span>
-power:    w<sub>i</sub>(x) = <span class="hv">p<sub>i</sub>(x)² / (p<sub>light</sub>(x)² + p<sub>bsdf</sub>(x)²)</span>`, legend: [
-      ['x<sub>1</sub>', 'a direction drawn by light sampling (NEE)'],
-      ['x<sub>2</sub>', 'a direction drawn by BSDF sampling'],
-      ['f(x)', 'the integrand: BRDF · light radiance · cosine · visibility'],
-      ['p<sub>light</sub>(x), p<sub>bsdf</sub>(x)', 'the pdf of each strategy for the same direction x: both must be evaluated for every sample'],
-      ['w<sub>i</sub>(x)', 'the MIS weight; for every x the weights of all strategies add up to 1'],
-    ], caption: 'Why it stays correct: the expected value is ∫ w_light f + ∫ w_bsdf f = ∫ (w_light + w_bsdf) f = ∫ f. Any weights that sum to 1 work; good weights also cut the noise.' },
+    { type: 'text', html: `<p>The idea of [[multiple importance sampling]] (MIS): take one sample from each strategy, and give each sample a weight that depends on <i>how likely each strategy was to produce that same direction</i>. If a direction is one that BSDF sampling would pick often but light sampling rarely, BSDF sampling is the expert there, so its sample gets most of the weight, and the light sample that happened to land there gets almost none.</p>
+<p>The simplest rule: a strategy's weight at a direction is its share of the two pdfs there. Drag the probe below and read the shares.</p>` },
     { type: 'widget', title: 'Two pdfs and their weights', caption: 'Top: the BSDF pdf (blue, a glossy lobe around the mirror direction at 0°) and the light pdf (orange, uniform over the light\'s extent). The violet area is the integrand f, nonzero only where the light is. Bottom: the MIS weight each strategy gets at each angle. Drag the probe line, or drag on the top half to move the light.', setup(el, api) {
-      const st = { sigma: 8, w: 15, c: 20, power: true, probe: 12 };
+      const st = { sigma: 8, w: 15, c: 20, power: false, probe: 12 };
       let box = null, M = null;
       const f = api.fig(el, (g, W, H) => {
         g.clearRect(0, 0, W, H);
@@ -583,66 +680,40 @@ power:    w<sub>i</sub>(x) = <span class="hv">p<sub>i</sub>(x)² / (p<sub>light<
       f.canvas.addEventListener('pointermove', e => { if (!(e.buttons & 1) || !dragWhat) return; const r = f.canvas.getBoundingClientRect(); setAt(e.clientX - r.left); });
       const ro = api.readout(el);
       function upd() {
+        M = L14.build(st.sigma * Math.PI / 180, st.c * Math.PI / 180, st.w * Math.PI / 180);
         f.redraw();
-        if (!M) return;
         const i = Math.max(0, Math.min(M.N - 1, Math.floor((st.probe + 90) / 180 * M.N)));
-        const wl = L14.weight(M.pl[i], M.pb[i], st.power);
-        const both = M.pl[i] > 0 || M.pb[i] > 0;
-        ro.innerHTML = `at ${st.probe.toFixed(1)}°: p<sub>light</sub> = <b style="color:var(--ray)">${M.pl[i].toFixed(3)}</b> · p<sub>bsdf</sub> = <b style="color:var(--nrm)">${M.pb[i].toPrecision(3)}</b> → w<sub>light</sub> = <b>${wl.toFixed(3)}</b> · w<sub>bsdf</sub> = <b>${both ? (1 - wl).toFixed(3) : '0.000'}</b> (sum ${both ? '1' : '0: neither strategy can produce this angle'})`;
+        const pl = M.pl[i], pb = M.pb[i], wl = L14.weight(pl, pb, st.power);
+        const both = pl > 0 || pb > 0, sq = st.power ? '²' : '';
+        const a = st.power ? pl * pl : pl, b = st.power ? pb * pb : pb;
+        let s = `at ${st.probe.toFixed(1)}°: p<sub>light</sub> = <b style="color:var(--ray)">${pl.toFixed(3)}</b> · p<sub>bsdf</sub> = <b style="color:var(--nrm)">${pb.toPrecision(3)}</b>`;
+        if (both) s += `<br>w<sub>light</sub> = p<sub>light</sub>${sq} / (p<sub>light</sub>${sq} + p<sub>bsdf</sub>${sq}) = ${a.toPrecision(3)} / (${a.toPrecision(3)} + ${b.toPrecision(3)}) = <b>${wl.toFixed(3)}</b> · w<sub>bsdf</sub> = <b>${(1 - wl).toFixed(3)}</b> · sum 1`;
+        else s += '<br>neither strategy can produce this angle: both weights 0';
+        ro.innerHTML = s;
       }
       const c = api.controls(el);
       c.slider({ label: 'BSDF lobe width (glossy ↔ matte)', min: 1, max: 60, step: 0.5, value: st.sigma, format: v => v + '°', onInput: v => { st.sigma = v; upd(); } });
       c.slider({ label: 'light half-size', min: 1, max: 60, step: 0.5, value: st.w, format: v => v + '°', onInput: v => { st.w = v; upd(); } });
-      c.select({ label: 'heuristic', value: 'power', options: [['balance', 'balance'], ['power', 'power (β = 2)']], onChange: v => { st.power = v === 'power'; upd(); } });
+      c.select({ label: 'weights', value: 'balance', options: [['balance', 'share of the pdfs (balance)'], ['power', 'share of the squared pdfs (power)']], onChange: v => { st.power = v === 'power'; upd(); } });
       upd();
     } },
-    { type: 'callout', kind: 'intuition', title: 'Read the weights', html: `<p>Where the blue lobe towers over the orange box, BSDF sampling gets weight ≈ 1: it is the expert. Where the light pdf dominates (the flanks of the lobe, or everywhere if the lobe is wide), light sampling takes over. Switch to the [[balance heuristic]] and the crossover gets softer. The [[power heuristic]] squares the pdfs before comparing, so the expert wins more decisively, which removes the leftover noise of the bad strategy faster.</p>` },
-    { type: 'widget', title: 'Which estimator is least noisy?', caption: 'The same 1D integral as above: ∫ f over the angle. Each bar is the noise (standard deviation / true value) of an estimator that spends two samples: two BSDF samples, two light samples, or one of each combined with MIS. Computed exactly by numerical integration, not by random trials. Find settings where each single strategy fails, and watch MIS stay close to the best one.', setup(el, api) {
-      const st = { sigma: 10, w: 3, c: 15 };
-      let V = null;
-      const f = api.fig(el, (g, W, H) => {
-        g.clearRect(0, 0, W, H);
-        const mute = api.css('--mute'), lineC = api.css('--line'), ray = api.css('--ray'), nrm = api.css('--nrm'), vio = api.css('--vio'), ok = api.css('--ok'), ink = api.css('--ink');
-        const M = L14.build(st.sigma * Math.PI / 180, st.c * Math.PI / 180, st.w * Math.PI / 180);
-        V = L14.variances(M);
-        const px = 12, pw = W - 24, t0 = 10, th = H * 0.24;
-        const X = i => px + i / M.N * pw, mx = Math.max(...M.pb, ...M.pl) * 1.05;
-        const curve = (arr, color, fill) => {
-          g.beginPath(); arr.forEach((v, i) => { const y = t0 + th - v / mx * th; i ? g.lineTo(X(i), y) : g.moveTo(X(i), y); });
-          if (fill) { g.lineTo(X(M.N), t0 + th); g.lineTo(X(0), t0 + th); g.closePath(); g.globalAlpha = 0.3; g.fillStyle = color; g.fill(); g.globalAlpha = 1; } else { g.strokeStyle = color; g.lineWidth = 1.8; g.stroke(); }
-        };
-        curve(M.f, vio, true); curve(M.pb, nrm); curve(M.pl, ray);
-        api.line(g, [px, t0 + th], [px + pw, t0 + th], mute, 1);
-        const I = V.I;
-        const items = [['BSDF × 2', V.bsdf, nrm], ['light × 2', V.light, ray], ['MIS balance', V.balance, vio], ['MIS power', V.power, ok]];
-        const rel = items.map(it => I > 1e-12 ? Math.sqrt(it[1]) / I : NaN);
-        const lo = -3, hi = 2, bx = Math.min(130, W * 0.3), bw = W - bx - 70, top = t0 + th + 30, rowH = (H - top - 26) / 4;
-        const XB = v => bx + (Math.max(lo, Math.min(hi, Math.log10(Math.max(v, 1e-6)))) - lo) / (hi - lo) * bw;
-        for (let k = lo; k <= hi; k++) { api.line(g, [XB(Math.pow(10, k)), top - 6], [XB(Math.pow(10, k)), H - 22], lineC, 1); api.text(g, k === 0 ? '1' : '1e' + k, XB(Math.pow(10, k)), H - 12, mute, 'center', 10); }
-        const best = Math.min(...rel.filter(isFinite));
-        items.forEach((it, k) => {
-          const y = top + k * rowH;
-          api.text(g, it[0], bx - 8, y + rowH * 0.4, ink, 'right', 12);
-          if (!isFinite(rel[k])) return;
-          g.fillStyle = it[2]; g.globalAlpha = rel[k] === best ? 1 : 0.6; g.fillRect(bx, y + rowH * 0.12, Math.max(2, XB(rel[k]) - bx), rowH * 0.56); g.globalAlpha = 1;
-          api.text(g, rel[k] < 0.001 ? '< 0.001' : rel[k].toPrecision(2), XB(rel[k]) + 6, y + rowH * 0.4, ink, 'left', 12, rel[k] === best ? 700 : 500);
-        });
-        api.text(g, 'noise (std / value), log scale', bx + bw, top - 14, mute, 'right', 11);
-      }, { height: 330 });
-      const ro = api.readout(el);
-      function upd() {
-        f.redraw();
-        if (!V) return;
-        if (V.I < 1e-12) { ro.innerHTML = 'The light is outside the BSDF lobe: the integral is practically zero.'; return; }
-        const r = k => Math.sqrt(V[k]) / V.I, single = Math.min(r('bsdf'), r('light'));
-        ro.innerHTML = `true value ∫f = ${V.I.toPrecision(3)} · best single strategy: <b>${r('bsdf') < r('light') ? 'BSDF' : 'light'}</b> (${single.toPrecision(2)}) · MIS power: <b>${r('power').toPrecision(2)}</b> = ${(r('power') / single).toFixed(2)}× the best single one · worst single: ${Math.max(r('bsdf'), r('light')).toPrecision(2)}`;
-      }
-      const c = api.controls(el);
-      c.slider({ label: 'BSDF lobe width', min: 1, max: 60, step: 0.5, value: st.sigma, format: v => v + '°', onInput: v => { st.sigma = v; upd(); } });
-      c.slider({ label: 'light half-size', min: 0.5, max: 60, step: 0.5, value: st.w, format: v => v + '°', onInput: v => { st.w = v; upd(); } });
-      c.slider({ label: 'light position', min: -70, max: 70, step: 1, value: st.c, format: v => v + '°', onInput: v => { st.c = v; upd(); } });
-      upd();
-    } },
+    { type: 'callout', kind: 'intuition', title: 'Read the weights', html: `<p>Where the blue lobe towers over the orange box, BSDF sampling gets weight ≈ 1: it is the expert. Where the light pdf dominates (the flanks of the lobe, or everywhere if the lobe is wide), light sampling takes over. At every angle the two weights add up to 1, so every bit of light is still counted exactly once. Leave the selector on "balance" for now.</p>` },
+    { type: 'text', html: `<p>Written as a formula: draw one direction x₁ by light sampling and one direction x₂ by BSDF sampling, and add their usual Monte Carlo contributions, each multiplied by its weight. The weight rule you just played with is the [[balance heuristic]].</p>` },
+    { type: 'math', formula: `F  =  w<sub>light</sub>(x<sub>1</sub>) · f(x<sub>1</sub>) / p<sub>light</sub>(x<sub>1</sub>)  +  w<sub>bsdf</sub>(x<sub>2</sub>) · f(x<sub>2</sub>) / p<sub>bsdf</sub>(x<sub>2</sub>)
+
+balance:  w<sub>i</sub>(x) = <span class="hl">p<sub>i</sub>(x) / (p<sub>light</sub>(x) + p<sub>bsdf</sub>(x))</span>`, legend: [
+      ['x<sub>1</sub>', 'a direction drawn by light sampling (NEE)'],
+      ['x<sub>2</sub>', 'a direction drawn by BSDF sampling'],
+      ['f(x)', 'the integrand: BRDF · light radiance · cosine · visibility'],
+      ['p<sub>light</sub>(x), p<sub>bsdf</sub>(x)', 'the pdf of each strategy for the same direction x: both must be evaluated for every sample'],
+      ['w<sub>i</sub>(x)', 'the MIS weight; for every x the weights of all strategies add up to 1'],
+    ], caption: 'Why it stays correct: the expected value is ∫ w_light f + ∫ w_bsdf f = ∫ (w_light + w_bsdf) f = ∫ f. Any weights that sum to 1 work; good weights also cut the noise.' },
+    { type: 'text', html: `<p>One refinement. Switch the selector in the widget above to "power": the crossover between the two weights gets sharper. The [[power heuristic]] squares the pdfs before comparing, so the expert wins more decisively, which removes the leftover noise of the weaker strategy faster. Eric Veach recommended it as the default, and it is what renderers use.</p>` },
+    { type: 'math', formula: `power:  w<sub>i</sub>(x) = <span class="hv">p<sub>i</sub>(x)² / (p<sub>light</sub>(x)² + p<sub>bsdf</sub>(x)²)</span>`, legend: [
+      ['p<sub>i</sub>(x)²', 'the pdf of this sample\'s own strategy, squared'],
+      ['p<sub>light</sub>(x)² + p<sub>bsdf</sub>(x)²', 'the same for both strategies; the weights still add up to 1'],
+    ], caption: 'p_light = 3, p_bsdf = 1: balance gives 3/4 = 0.75, power gives 9/10 = 0.9.' },
+    { type: 'widget', title: 'Which estimator is least noisy?', caption: 'The same 1D integral as before, now with MIS. Each bar is the noise (standard deviation / true value) of an estimator that spends two samples: two BSDF samples, two light samples, or one of each combined with MIS. Computed exactly by numerical integration, not by random trials. Find settings where each single strategy fails, and watch MIS stay close to the best one.', setup(el, api) { L14.noiseWidget(el, api, true); } },
     { type: 'callout', kind: 'try', title: 'Three settings to try', html: `<p><b>Glossy surface, big light:</b> lobe 2°, light half-size 40°, position 0°. Light sampling is awful (2.3: most samples land where the lobe is zero), BSDF sampling is perfect here, and MIS (0.15) is 15 times better than light sampling. It is not quite as good as BSDF alone, because half of its samples were spent on the light strategy and then mostly down-weighted. <b>Matte surface, small light:</b> lobe 60°, light 0.5°. Now BSDF sampling is awful and MIS with the power heuristic follows light sampling almost perfectly. <b>In between:</b> lobe 8°, light 10°, position 8°. Both strategies are fine, and MIS lands close to the better one. That is Veach's guarantee: MIS is never much worse than the best strategy, and you do not need to know in advance which one that will be. In a real image every pixel and every bounce is a different case.</p>` },
     { type: 'callout', kind: 'history', title: 'Eric Veach and an Oscar for a thesis', html: `<p>Multiple importance sampling was introduced by Eric Veach and Leonidas Guibas at SIGGRAPH 1995 ("Optimally combining sampling techniques for Monte Carlo rendering") and became a chapter of Veach's 1997 Stanford PhD thesis, <i>Robust Monte Carlo Methods for Light Transport Simulation</i>. The same thesis contains bidirectional path tracing and Metropolis light transport, and the path-integral way of thinking that underlies modern renderers. Veach proved that the balance heuristic is close to optimal: no other weighting can do much better. In 2014 the Academy of Motion Picture Arts and Sciences gave him a Technical Achievement Award for this work, which is in every major film renderer (Arnold, RenderMan, Cycles, Hyperion, Manuka). By then he had long left graphics for Google, where he became one of the lead engineers of its advertising system.</p>` },
     { type: 'text', html: `<p>In a path tracer with a sun, the two strategies meet exactly at the two places you already have:</p>
