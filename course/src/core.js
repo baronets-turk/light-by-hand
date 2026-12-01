@@ -863,19 +863,20 @@ function widgetAPI(el) {
     let act = null;
     const pos = e => { const r = f.canvas.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
     f.canvas.style.touchAction = 'none';
+    f.canvas.addEventListener('touchstart', e => { if (e.cancelable) e.preventDefault(); }, { passive: false });
     f.canvas.addEventListener('pointerdown', e => {
       const [x, y] = pos(e);
       let best = opt.radius || 30; act = null;
       for (const hd of handles()) { const dd = Math.hypot(hd.x - x, hd.y - y); if (dd < best) { best = dd; act = hd; } }
       if (!act && opt.onEmpty) { opt.onEmpty(x, y); f.redraw(); }
-      if (act) { f.canvas.setPointerCapture(e.pointerId); e.preventDefault(); act.set(x, y); f.redraw(); }
+      if (act) { f.canvas.setPointerCapture(e.pointerId); e.preventDefault(); document.body.classList.add('dragging'); act.set(x, y); f.redraw(); }
     });
     f.canvas.addEventListener('pointermove', e => {
       const [x, y] = pos(e);
       if (!act) { const near = handles().some(hd => Math.hypot(hd.x - x, hd.y - y) < (opt.radius || 30)); f.canvas.style.cursor = near ? 'grab' : ''; return; }
       act.set(x, y); f.redraw();
     });
-    const end = () => { act = null; };
+    const end = () => { act = null; document.body.classList.remove('dragging'); };
     f.canvas.addEventListener('pointerup', end);
     f.canvas.addEventListener('pointercancel', end);
   };
@@ -1117,13 +1118,27 @@ function currentRoute() {
 }
 const routeKey = r => r.kind === 'lesson' ? 'lesson:' + r.id : r.kind;
 const SCROLL_KEY = LS_KEY + '.scroll.';
-function saveScroll() { try { sessionStorage.setItem(SCROLL_KEY + routeKey(currentRoute()), String(Math.round(scrollY))); } catch (e) {} }
-function savedScroll() { try { return +sessionStorage.getItem(SCROLL_KEY + routeKey(currentRoute())) || 0; } catch (e) { return 0; } }
+const pageBlocks = () => mainEl ? [...mainEl.querySelectorAll(':scope > * > *')] : [];
+function saveScroll() {
+  const bl = pageBlocks();
+  const i = bl.findIndex(e => e.getBoundingClientRect().bottom > 0);
+  const pos = { y: Math.round(scrollY), b: i, o: i >= 0 ? Math.round(bl[i].getBoundingClientRect().top) : 0 };
+  try { sessionStorage.setItem(SCROLL_KEY + routeKey(currentRoute()), JSON.stringify(pos)); } catch (e) {}
+}
+function savedScroll() { try { return JSON.parse(sessionStorage.getItem(SCROLL_KEY + routeKey(currentRoute()))) || { y: 0, b: -1 }; } catch (e) { return { y: 0, b: -1 }; } }
 let restoreTimers = [];
 function cancelRestore() { restoreTimers.forEach(clearTimeout); restoreTimers = []; }
-function restoreScroll(y) {
+function restoreScroll(pos) {
   cancelRestore();
-  const go = () => { if (Math.abs(scrollY - y) > 2) window.scrollTo(0, y); };
+  if (!pos.y) return window.scrollTo(0, 0);
+  let mine = null;
+  const go = () => {
+    if (mine !== null && Math.abs(scrollY - mine) > 2) return cancelRestore();
+    const el = pageBlocks()[pos.b];
+    const y = el ? scrollY + el.getBoundingClientRect().top - pos.o : pos.y;
+    if (Math.abs(scrollY - y) > 2) window.scrollTo(0, y);
+    mine = scrollY;
+  };
   go();
   [50, 200, 500, 1000, 2000].forEach(ms => restoreTimers.push(setTimeout(go, ms)));
 }
@@ -1233,7 +1248,7 @@ function showLesson(id) {
   if (heads.length > 2) {
     const toc = h('nav', 'l-toc');
     toc.innerHTML = '<span>On this page</span>' + heads.map(([b, i]) => `<a href="${lessonHref(l.id)}" data-to="s-${l.id}-${i}">${esc(b.text)}</a>`).join('');
-    toc.addEventListener('click', e => { const a = e.target.closest('a[data-to]'); if (!a) return; e.preventDefault(); const t = document.getElementById(a.dataset.to); if (t) t.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
+    toc.addEventListener('click', e => { const a = e.target.closest('a[data-to]'); if (!a) return; e.preventDefault(); cancelRestore(); const t = document.getElementById(a.dataset.to); if (t) t.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
     s.append(toc);
   }
   l.blocks.forEach((b, i) => {
@@ -1308,6 +1323,9 @@ async function boot() {
   addEventListener('scroll', () => { clearTimeout(scrollT); scrollT = setTimeout(saveScroll, 150); }, { passive: true });
   ['wheel', 'touchstart', 'keydown'].forEach(ev => addEventListener(ev, cancelRestore, { passive: true }));
   addEventListener('pagehide', saveScroll);
+  const inInteractive = e => { const t = e.target && (e.target.nodeType === 1 ? e.target : e.target.parentElement); return !!(t && t.closest('.fig, .room, .ctl, .cb-out')); };
+  document.addEventListener('selectstart', e => { if (document.body.classList.contains('dragging') || inInteractive(e)) e.preventDefault(); });
+  document.addEventListener('contextmenu', e => { if (inInteractive(e) && e.target.tagName === 'CANVAS') e.preventDefault(); });
   upgradeLegacyHash();
   route(true);
 }
