@@ -9,6 +9,8 @@ Course.glossary({
   'cosine law': 'Lambert\'s cosine law. The light a surface receives from a direction is proportional to cos θ = n · l, the cosine of the angle between the surface normal and the light direction, because a tilted surface catches a thinner slice of the beam.',
   'right-hand rule': 'Point your right hand\'s fingers along a and curl them towards b: your thumb points along a × b.',
   'orthonormal basis': 'Three unit vectors, each perpendicular to the other two. Like the x, y, z axes, but turned to any orientation, for example lined up with a surface.',
+  'sine': 'sin θ: for an angle θ, the vertical side of a right triangle with hypotenuse 1. sin 0° = 0, sin 30° = 0.5, sin 90° = 1.',
+  'radian': 'The unit JavaScript uses for angles: the length of the arc that the angle cuts out of a circle of radius 1. A full turn is 2π ≈ 6.283 radians = 360°, so degrees = radians · 180 / π.',
 });
 
 const P3 = (V, p) => {
@@ -79,6 +81,7 @@ Course.lesson({
   minutes: 65,
   summary: 'The two vector products every renderer lives on: the dot product (how much two directions agree, and how much light a surface catches) and the cross product (a direction perpendicular to two others).',
   goals: [
+    'read [[cosine|cos θ]] and [[sine|sin θ]] as the two shadows of a point on a circle of radius 1, and convert degrees to [[radian|radians]]',
     'compute a [[dot product]] and read its meaning: [[cosine]] of the angle, [[projection]], facing or not',
     'explain Lambert\'s [[cosine law]] and shade a surface with max(0, n · l)',
     'compute a [[cross product]], predict its direction with the [[right-hand rule]] and its length as an area',
@@ -86,15 +89,49 @@ Course.lesson({
     'render your first shaded 3D-looking sphere',
   ],
   blocks: [
+    { type: 'h', text: 'Angles as shadows' },
+    { type: 'text', html: `<p>This lesson is about angles: how much two arrows agree, and how much light a tilted surface catches. Renderers measure angles with one tool from trigonometry. You do not need any school memories for it: it is just a shadow. Drag the point around the circle.</p>` },
+    { type: 'widget', title: 'Walk around a circle', caption: 'A circle of radius 1. Drag the white knob around it. The green bar is the point\'s horizontal shadow, the violet bar its vertical shadow, the orange arc the distance walked along the circle from the right-hand side.', setup(el, api) {
+      const st = { th: 60 };
+      let ro, geo = null;
+      const f = api.fig(el, (g, W, H) => {
+        g.clearRect(0, 0, W, H);
+        const R = Math.min(W * 0.34, H * 0.38), C = [W / 2, H / 2 + 4];
+        geo = { R, C };
+        const ink = api.css('--ink'), mute = api.css('--mute'), ray = api.css('--ray'), ok = api.css('--ok'), bad = api.css('--bad'), vio = api.css('--vio'), line = api.css('--line');
+        api.line(g, [C[0] - R - 20, C[1]], [C[0] + R + 20, C[1]], mute, 1);
+        api.line(g, [C[0], C[1] - R - 20], [C[0], C[1] + R + 20], mute, 1);
+        api.circle(g, C, R, line, null, 1.5);
+        api.text(g, '1', C[0] + R + 6, C[1] + 12, mute, 'left', 11);
+        api.text(g, '−1', C[0] - R - 6, C[1] + 12, mute, 'right', 11);
+        const a = st.th * Math.PI / 180, cs = Math.cos(a), sn = Math.sin(a);
+        g.strokeStyle = ray; g.lineWidth = 5; g.beginPath(); g.arc(C[0], C[1], R, 0, -a, true); g.stroke();
+        g.strokeStyle = ink; g.lineWidth = 1.2; g.beginPath(); g.arc(C[0], C[1], Math.min(26, R * 0.25), 0, -a, true); g.stroke();
+        const P = [C[0] + R * cs, C[1] - R * sn], F = [P[0], C[1]];
+        api.line(g, C, P, mute, 1.5);
+        api.line(g, C, F, cs >= 0 ? ok : bad, 6);
+        api.line(g, F, P, vio, 4);
+        api.text(g, 'cos θ = ' + cs.toFixed(2), (C[0] + F[0]) / 2, C[1] + (sn >= 0 ? 18 : -14), cs >= 0 ? ok : bad, 'center', 12, 700);
+        api.text(g, 'sin θ = ' + sn.toFixed(2), F[0] + (cs >= 0 ? 10 : -10), (C[1] + P[1]) / 2, vio, cs >= 0 ? 'left' : 'right', 12, 700);
+        api.text(g, 'θ', C[0] + Math.cos(a / 2) * 38, C[1] - Math.sin(a / 2) * 38, ink, 'center', 12, 700);
+        api.knob(g, P, '#fff');
+        const rad = a;
+        if (ro) ro.innerHTML = `θ = <b>${st.th}°</b> = ${st.th} · π / 180 = <b>${rad.toFixed(3)} radians</b> <span style="color:var(--mute)">(the length of the orange arc)</span><br>horizontal shadow: cos θ = <b>${cs.toFixed(3)}</b> · vertical shadow: sin θ = <b>${sn.toFixed(3)}</b><br><span style="color:var(--mute)">cos² θ + sin² θ = ${(cs * cs).toFixed(3)} + ${(sn * sn).toFixed(3)} = ${(cs * cs + sn * sn).toFixed(3)}: the two shadows and the radius form a right triangle, so Pythagoras holds</span>`;
+      }, { height: 320 });
+      api.drag(f, () => geo ? [{ x: geo.C[0] + geo.R * Math.cos(st.th * Math.PI / 180), y: geo.C[1] - geo.R * Math.sin(st.th * Math.PI / 180), set(x, y) { let d = Math.round(Math.atan2(geo.C[1] - y, x - geo.C[0]) * 180 / Math.PI); if (d < 0) d += 360; st.th = d; } }] : []);
+      const c = api.controls(el);
+      [0, 60, 90, 120, 180].forEach(d => c.button({ label: d + '°', onClick: () => { st.th = d; f.redraw(); } }));
+      ro = api.readout(el);
+      f.redraw();
+    } },
+    { type: 'text', html: `<p>Those two shadows have names. For a point at angle θ on a circle of radius 1:</p>
+<ul><li>the horizontal shadow is the [[cosine]], <code>cos θ</code>: 1 at 0°, 0.5 at 60°, 0 at 90°, −1 at 180°. It says how much the direction agrees with the right-hand axis;</li>
+<li>the vertical shadow is the [[sine]], <code>sin θ</code>: 0 at 0°, 1 at 90°.</li></ul>
+<p>JavaScript measures angles in [[radian|radians]]: the length of the orange arc. A full turn is 2π ≈ 6.283, so <code>degrees = radians · 180 / π</code>. <code>Math.cos(θ)</code> takes radians; <code>Math.acos(c)</code> goes the other way, from a shadow back to the angle.</p>` },
+
     { type: 'h', text: 'Multiply, then add' },
     { type: 'text', html: `<p>Adding vectors was component by component. Multiplying is more interesting, because there are two useful ways to do it, and each answers a different geometric question.</p>
-<p>The first is the [[dot product]]. Its recipe is almost too simple: multiply matching components, then add the results. Two vectors go in; a single number comes out.</p>` },
-    { type: 'math', formula: `a · b = <span class="hl">a<sub>x</sub>b<sub>x</sub></span> + <span class="hb">a<sub>y</sub>b<sub>y</sub></span> + <span class="hv">a<sub>z</sub>b<sub>z</sub></span>`, legend: [
-      ['a, b', 'two vectors'],
-      ['a<sub>x</sub>b<sub>x</sub>', 'x component of a times x component of b, and the same for y and z'],
-      ['a · b', 'the dot product, a single number (a [[scalar]])'],
-    ], caption: 'Example: (1, 2, 3) · (4, −5, 6) = 4 − 10 + 18 = 12. And notice: v · v = x² + y² + z² = |v|², so length is √(v · v).' },
-    { type: 'text', html: `<p>That number looks arbitrary. It is not. Drag the arrows below and watch it: it is large when the arrows point the same way, zero when they are at a right angle, negative when they point apart.</p>` },
+<p>The first is the [[dot product]]. Its recipe is almost too simple: multiply matching components, then add the results. Two vectors go in; a single number comes out. That number looks arbitrary. It is not. Drag the arrows below and watch it: it is large when the arrows point the same way, zero when they are at a right angle, negative when they point apart.</p>` },
     { type: 'widget', title: 'What the dot product measures', caption: 'Drag the tips of a (blue) and b (violet). The green or red segment is b\'s shadow on the line of a: its projection. Tick "a is a unit vector" and the dot product becomes exactly the length of that shadow.', setup(el, api) {
       const st = { a: [3, 0.6], b: [1.4, 2.2], unit: false };
       let ro, geo = null;
@@ -148,19 +185,21 @@ Course.lesson({
       f.redraw();
     } },
 
+    { type: 'text', html: `<p>The first line of the readout is the recipe. As a formula:</p>` },
+    { type: 'math', formula: `a · b = <span class="hl">a<sub>x</sub>b<sub>x</sub></span> + <span class="hb">a<sub>y</sub>b<sub>y</sub></span> + <span class="hv">a<sub>z</sub>b<sub>z</sub></span>`, legend: [
+      ['a, b', 'two vectors'],
+      ['a<sub>x</sub>b<sub>x</sub>', 'x component of a times x component of b, and the same for y and z'],
+      ['a · b', 'the dot product, a single number (a [[scalar]])'],
+    ], caption: 'Example: (1, 2, 3) · (4, −5, 6) = 4 − 10 + 18 = 12. And notice: v · v = x² + y² + z² = |v|², so length is √(v · v).' },
+
     { type: 'h', text: 'Why it measures angles' },
-    { type: 'text', html: `<p>The readout showed two different formulas giving the same number every time. The second one is the geometric meaning of the dot product:</p>` },
+    { type: 'text', html: `<p>The readout showed two different formulas giving the same number every time. Tick "a is a unit vector": the dot product becomes the length of b's shadow on a, and a shadow is exactly what a cosine measured on the circle. That is the geometric meaning of the dot product:</p>` },
     { type: 'math', formula: `a · b = |a| |b| <span class="hl">cos θ</span>`, legend: [
       ['|a|, |b|', 'the lengths of the two vectors'],
       ['θ', 'the angle between them (0° to 180°)'],
       ['cos θ', 'its [[cosine]]: 1 at 0°, 0.5 at 60°, 0 at 90°, −1 at 180°'],
     ], caption: 'For unit vectors the lengths are 1, so the dot product IS the cosine of the angle. That is why renderers normalize everything.' },
-    { type: 'steps', title: 'Why "multiply and add" equals |a| |b| cos θ', items: [
-      { title: 'A triangle', html: '<p>Draw a and b from the same point. The third side of the triangle goes from the tip of b to the tip of a: it is the vector a − b.</p>' },
-      { title: 'The law of cosines', html: '<p>School trigonometry says, for any triangle with sides |a|, |b| and angle θ between them, the third side satisfies <code>|a − b|² = |a|² + |b|² − 2 |a| |b| cos θ</code>. (When θ = 90°, cos θ = 0 and this is Pythagoras.)</p>' },
-      { title: 'Expand the same length with components', html: '<p>The squared length of any vector is the vector dotted with itself. So <code>|a − b|² = (a − b) · (a − b) = a · a − 2 a · b + b · b = |a|² − 2 a · b + |b|²</code>. (The dot product distributes like ordinary multiplication; check it on the components.)</p>' },
-      { title: 'Compare', html: '<p>Both lines describe the same number. Cancel |a|² and |b|² on both sides: <code>−2 a · b = −2 |a| |b| cos θ</code>, so <b>a · b = |a| |b| cos θ</b>. The boring algebra and the geometric angle are the same thing.</p>' },
-    ] },
+    { type: 'callout', kind: 'nerd', title: 'A proof that "multiply and add" equals |a| |b| cos θ', html: `<p>Draw a and b from the same point. The third side of that triangle is the vector a − b. The <i>law of cosines</i> from school trigonometry says <code>|a − b|² = |a|² + |b|² − 2 |a| |b| cos θ</code> (at θ = 90° it is Pythagoras). Now expand the same length with components: the squared length of a vector is the vector dotted with itself, and the dot product distributes like ordinary multiplication, so <code>|a − b|² = (a − b) · (a − b) = |a|² − 2 a · b + |b|²</code>. Both lines describe the same number; cancel |a|² and |b|² and you get <b>a · b = |a| |b| cos θ</b>.</p>` },
     { type: 'text', html: `<p>Turn the formula around and you can measure any angle with three dot products: divide by the lengths and take the arc cosine (<code>Math.acos</code>).</p>` },
     { type: 'math', formula: `θ = arccos( a · b / (|a| |b|) )        b · â = |b| cos θ  (the <span class="hb">projection</span>)`, legend: [
       ['arccos', 'the inverse of cosine: given the cosine, returns the angle (<code>Math.acos</code>, in radians; multiply by 180/π for degrees)'],
@@ -290,14 +329,8 @@ expect(near(self, 0, 1e-4), 'the angle between a vector and itself is 0, not NaN
     ], answer: 2, explain: 'A negative dot product means the angle is more than 90°: the light is behind the surface (for example, the dark side of the moon). Clamping with max(0, …) is part of the law.' },
 
     { type: 'h', text: 'The cross product: a perpendicular out of two arrows' },
-    { type: 'text', html: `<p>The second product takes two 3D vectors and returns a <b>vector</b>. The [[cross product]] a × b is [[perpendicular]] to both a and b. That is exactly what we need to find the direction a surface faces from two edges lying in it (the normal of a triangle), or to build a camera's "right" direction from its "forward" and "up" in the next lesson.</p>` },
-    { type: 'math', formula: `a × b = ( a<sub>y</sub>b<sub>z</sub> − a<sub>z</sub>b<sub>y</sub>,
-          a<sub>z</sub>b<sub>x</sub> − a<sub>x</sub>b<sub>z</sub>,
-          a<sub>x</sub>b<sub>y</sub> − a<sub>y</sub>b<sub>x</sub> )`, legend: [
-      ['a × b', '"a cross b": a new vector perpendicular to both'],
-      ['first line', 'the x component uses only y and z; the y component only z and x; the z component only x and y'],
-    ], caption: 'Example: (1, 0, 0) × (0, 1, 0) = (0·0 − 0·1, 0·0 − 1·0, 1·1 − 0·0) = (0, 0, 1). x cross y is z.' },
-    { type: 'callout', kind: 'tip', title: 'Remembering the formula', html: `<p>Each component skips its own letter and uses the next two in the cycle x → y → z → x. For the x component: "y z minus z y". For y: "z x minus x z". For z: "x y minus y x". Some people remember it as <b>xyzzy</b>: x = <b>yz</b> − <b>zy</b>, and then shift every letter.</p>` },
+    { type: 'text', html: `<p>The second product takes two 3D vectors and returns a <b>vector</b>. The [[cross product]] a × b is [[perpendicular]] to both a and b. That is exactly what we need to find the direction a surface faces from two edges lying in it (the normal of a triangle), or to build a camera's "right" direction from its "forward" and "up" in the next lesson.</p>
+<p>See it first. Drag the two arrows and watch the orange one: whatever you do, it stands at a right angle to both.</p>` },
     { type: 'widget', title: 'a × b in 3D', caption: 'a (blue) and b (violet) lie on the floor; drag their tips. The slider lifts b off the floor. Orange is a × b, always perpendicular to both; its length equals the shaded area. Drag empty space to orbit.', setup(el, api) {
       const V = { yaw: -0.55, pitch: 0.5, cx: 0, cy: 0, s: 1 };
       const st = { a: [1.6, 0, 0.3], b: [0.3, 0, -1.3], swap: false };
@@ -325,7 +358,8 @@ expect(near(self, 0, 1e-4), 'the angle between a vector and itself is 0, not NaN
         api.text(g, st.swap ? 'b × a' : 'a × b', tip[0] + 10, tip[1] - 10, ray, 'left', 14, 700);
         const la = api.v.length(A), lb = api.v.length(B), lc = api.v.length(c);
         const th = Math.acos(Math.max(-1, Math.min(1, api.v.dot(A, B) / (la * lb || 1))));
-        if (ro) ro.innerHTML = `${st.swap ? 'b × a' : 'a × b'} = ${v3s(A)} × ${v3s(B)} = <b>${v3s(c)}</b><br>length ${f3(lc)} = |a| |b| sin θ = ${f3(la)} · ${f3(lb)} · sin ${(th * 180 / Math.PI).toFixed(1)}° = ${f3(la * lb * Math.sin(th))} = the shaded area<br><span style="color:var(--mute)">check perpendicular: (a × b) · a = ${f3(api.v.dot(c, A))}, (a × b) · b = ${f3(api.v.dot(c, B))}</span>`;
+        const comp = [['x', 1, 2], ['y', 2, 0], ['z', 0, 1]].map(([n, i, j], k) => `${n}: ${f2(A[i])}·${f2(B[j])} − ${f2(A[j])}·${f2(B[i])} = <b>${f3(c[k])}</b>`).join(' · ');
+        if (ro) ro.innerHTML = `${st.swap ? 'b × a' : 'a × b'} = ${v3s(A)} × ${v3s(B)} = <b>${v3s(c)}</b><br><span style="color:var(--mute)">${comp}</span><br>length ${f3(lc)} = |a| |b| sin θ = ${f3(la)} · ${f3(lb)} · sin ${(th * 180 / Math.PI).toFixed(1)}° = ${f3(la * lb * Math.sin(th))} = the shaded area<br><span style="color:var(--mute)">check perpendicular: (a × b) · a = ${f3(api.v.dot(c, A))}, (a × b) · b = ${f3(api.v.dot(c, B))}</span>`;
       }, { height: 380 });
       const lim = p => { const l = Math.hypot(p[0], p[2]); return l > 2 ? [p[0] * 2 / l, p[1], p[2] * 2 / l] : p; };
       orbit3(f, V, () => [
@@ -339,6 +373,15 @@ expect(near(self, 0, 1e-4), 'the angle between a vector and itself is 0, not NaN
       ro = api.readout(el);
       f.redraw();
     } },
+    { type: 'text', html: `<p>The second line of the readout is how each component was computed. Written out:</p>` },
+    { type: 'math', formula: `a × b = ( a<sub>y</sub>b<sub>z</sub> − a<sub>z</sub>b<sub>y</sub>,
+          a<sub>z</sub>b<sub>x</sub> − a<sub>x</sub>b<sub>z</sub>,
+          a<sub>x</sub>b<sub>y</sub> − a<sub>y</sub>b<sub>x</sub> )`, legend: [
+      ['a × b', '"a cross b": a new vector perpendicular to both'],
+      ['first line', 'the x component uses only y and z; the y component only z and x; the z component only x and y'],
+    ], caption: 'Example: (1, 0, 0) × (0, 1, 0) = (0·0 − 0·1, 0·0 − 1·0, 1·1 − 0·0) = (0, 0, 1). x cross y is z.' },
+    { type: 'callout', kind: 'tip', title: 'Remembering the formula', html: `<p>Each component skips its own letter and uses the next two in the cycle x → y → z → x. For the x component: "y z minus z y". For y: "z x minus x z". For z: "x y minus y x". Some people remember it as <b>xyzzy</b>: x = <b>yz</b> − <b>zy</b>, and then shift every letter.</p>` },
+    { type: 'text', html: `<p>The third line of the readout gave the length. Like the dot product had a cosine, the cross product has a sine: the vertical shadow from the circle at the start of this lesson.</p>` },
     { type: 'math', formula: `|a × b| = |a| |b| <span class="hl">sin θ</span>         b × a = −(a × b)         a × a = 0`, legend: [
       ['sin θ', 'the sine of the angle between a and b: 0 when parallel, 1 when perpendicular'],
       ['|a × b|', 'equals the area of the parallelogram with sides a and b'],
@@ -402,15 +445,7 @@ expect(near(length(cross([2, 0, 0], [1, 3, 0])), 6) && near(cross([1, 2, 3], [2,
 
     { type: 'h', text: 'A private coordinate frame for every surface point' },
     { type: 'text', html: `<p>Later in the course, at each surface point, the path tracer will pick a random direction to bounce light into, for example "30° away from the normal, towards the north-east". Such directions are easy to write in a <i>local</i> frame where the normal is the z axis. To use them, we need two more axes lying flat on the surface: a tangent t and a bitangent b, so that (t, b, n) is an [[orthonormal basis]], a tiny private x, y, z for that point.</p>
-<p>Given only n, how do we find t and b? Cross products, twice:</p>` },
-    { type: 'math', formula: `helper = (1, 0, 0), or (0, 1, 0) if |n<sub>x</sub>| > 0.9
-<span class="hl">t</span> = normalize( helper × n )
-<span class="hb">b</span> = n × <span class="hl">t</span>`, legend: [
-      ['n', 'the normal, a unit vector'],
-      ['helper', 'any vector not parallel to n; we pick an axis that is far from n'],
-      ['t', 'tangent: perpendicular to n (and to the helper), normalized'],
-      ['b', 'bitangent: perpendicular to both n and t; already unit length since n ⟂ t and both have length 1'],
-    ], caption: 'Then cross(t, b) = n: the frame is right-handed, like x, y, z. Any local direction (x, y, z) becomes x·t + y·b + z·n in the world.' },
+<p>Given only n, how do we find t and b? Cross products, twice. Take any helper arrow that does not point along n. Its cross product with n is perpendicular to n: that is t. Then n × t is perpendicular to both n and t: that is b. Steer n below and watch the frame follow.</p>` },
     { type: 'widget', title: 'Build a frame around n', caption: 'Steer the normal n (blue) with the sliders. Red is t, green is b; the square is the tangent plane they span. Switch to the naive helper and point n straight up to see the frame collapse. Drag to orbit.', setup(el, api) {
       const V = { yaw: -0.6, pitch: 0.4, cx: 0, cy: 0, s: 1 };
       const st = { az: 30, el: 40, naive: false };
@@ -449,6 +484,15 @@ expect(near(length(cross([2, 0, 0], [1, 3, 0])), 6) && near(cross([1, 2, 3], [2,
       ro = api.readout(el);
       f.redraw();
     } },
+    { type: 'text', html: `<p>The naive helper failed when n pointed along it: crossing two parallel arrows gives the zero vector, and normalizing zero gives NaN. So pick the helper depending on n. The whole recipe:</p>` },
+    { type: 'math', formula: `helper = (1, 0, 0), or (0, 1, 0) if |n<sub>x</sub>| > 0.9
+<span class="hl">t</span> = normalize( helper × n )
+<span class="hb">b</span> = n × <span class="hl">t</span>`, legend: [
+      ['n', 'the normal, a unit vector'],
+      ['helper', 'any vector not parallel to n; we pick an axis that is far from n'],
+      ['t', 'tangent: perpendicular to n (and to the helper), normalized'],
+      ['b', 'bitangent: perpendicular to both n and t; already unit length since n ⟂ t and both have length 1'],
+    ], caption: 'Then cross(t, b) = n: the frame is right-handed, like x, y, z. The readout of the widget checks all of this with live numbers.' },
     { type: 'code', id: 'onb', title: 'onb(n): a frame from one vector', canvas: [320, 180],
       prelude: DC3,
       task: `<p>Write <code>onb(n)</code>: given a unit normal <code>n</code>, return <code>[t, b]</code> such that t, b and n are all unit length, all mutually perpendicular, and <code>cross(t, b)</code> equals <code>n</code> (right-handed). It must work for <b>every</b> n, including straight up, straight down and <code>(0, 0, −1)</code>. This exact function comes back later in the course, when the path tracer samples bounce directions around a normal.</p>
@@ -525,8 +569,48 @@ expect(!b1.length, 'the frame is right-handed: cross(t, b) = n' + (b1.length ? '
     ], answer: 1, explain: 'The cross product of parallel vectors is the zero vector (sin 0° = 0). For a floor, n = (0, 1, 0), the naive helper gives t = 0 / 0 = NaN, and every bounce off the floor would turn into NaN pixels.' },
 
     { type: 'h', text: 'Your first 3D-looking image' },
-    { type: 'text', html: `<p>Time to put it together. Look at a sphere of radius 1 from far away down the −z axis. Each pixel inside its outline sees one point of its front half. If the pixel sits at position (u, v) relative to the outline's centre (scaled so the outline has radius 1), that point is at <code>(u, v, z)</code> with <code>u² + v² + z² = 1</code>, so <code>z = √(1 − u² − v²)</code>, positive because the front faces the camera, which is towards +z.</p>
-<p>For a sphere of radius 1 centred at the origin, the normal at a surface point is that point itself: it sticks straight out from the centre. So the normal is free, and Lambert does the rest.</p>` },
+    { type: 'text', html: `<p>Time to put it together. Look at a sphere of radius 1 from far away down the −z axis. On screen you see a disc; each pixel inside it sees one point of the sphere's front half. Which point, and which way does it face? Cut the sphere in half and look from the side.</p>` },
+    { type: 'widget', title: 'A slice through the sphere', caption: 'Side view of the sphere cut through its middle. The camera is at the top, looking down. Move the pixel\'s ray across with the slider or drag the knob; blue is the normal at the point the ray hits.', setup(el, api) {
+      const st = { u: 0.6 };
+      let ro, geo = null;
+      const f = api.fig(el, (g, W, H) => {
+        g.clearRect(0, 0, W, H);
+        const R = Math.min(W * 0.32, H * 0.34), C = [W / 2, H * 0.64];
+        geo = { R, C };
+        const ink = api.css('--ink'), mute = api.css('--mute'), ray = api.css('--ray'), nrm = api.css('--nrm'), ok = api.css('--ok'), line = api.css('--line');
+        api.line(g, [C[0] - R * 1.4, C[1]], [C[0] + R * 1.4, C[1]], mute, 1);
+        api.text(g, 'u →', C[0] + R * 1.4, C[1] + 14, mute, 'right', 11);
+        api.text(g, 'z ↑ (towards the camera)', C[0] + 6, 14, mute, 'left', 11);
+        api.line(g, [C[0], C[1] + R * 0.5], [C[0], 22], mute, 1, [2, 4]);
+        g.strokeStyle = ink; g.lineWidth = 2; g.beginPath(); g.arc(C[0], C[1], R, Math.PI, 2 * Math.PI); g.stroke();
+        g.setLineDash([4, 5]); g.strokeStyle = line; g.beginPath(); g.arc(C[0], C[1], R, 0, Math.PI); g.stroke(); g.setLineDash([]);
+        api.text(g, 'front half', C[0] - R * 0.72, C[1] - R * 0.86, ink, 'right', 11, 600);
+        const u = st.u, x = C[0] + u * R, r2 = u * u;
+        if (r2 <= 1) {
+          const z = Math.sqrt(1 - r2), P = [x, C[1] - z * R];
+          api.line(g, [x, 22], P, ray, 2.5);
+          api.line(g, C, P, mute, 1.5, [4, 4]);
+          api.line(g, [x, C[1]], P, ok, 3);
+          api.text(g, 'z = ' + z.toFixed(2), x + (u >= 0 ? 8 : -8), C[1] - z * R / 2, ok, u >= 0 ? 'left' : 'right', 12, 700);
+          api.arrow(g, P, [P[0] + u * R * 0.5, P[1] - z * R * 0.5], nrm, 3);
+          api.text(g, 'n', P[0] + u * R * 0.55 + 6, P[1] - z * R * 0.55, nrm, 'left', 14, 700);
+          api.knob(g, P, ray);
+          if (ro) ro.innerHTML = `the pixel sits at u = <b>${u.toFixed(2)}</b> across the disc · every point of the sphere is 1 from its centre, so u² + z² = 1<br>z = √(1 − u²) = √(1 − ${r2.toFixed(3)}) = √${(1 - r2).toFixed(3)} = <b>${z.toFixed(3)}</b> <span style="color:var(--mute)">(how far the surface bulges towards the camera)</span><br>normal n = the hit point itself = (${u.toFixed(2)}, 0, ${z.toFixed(2)}), length ${Math.hypot(u, z).toFixed(3)} <span style="color:var(--mute)">(this slice is the row v = 0)</span>`;
+        } else {
+          api.line(g, [x, 22], [x, H - 8], ray, 2, [5, 4]);
+          api.knob(g, [x, C[1]], ray);
+          if (ro) ro.innerHTML = `u = <b>${u.toFixed(2)}</b> → u² = ${r2.toFixed(3)} &gt; 1 → 1 − u² = ${(1 - r2).toFixed(3)} is negative and has no square root: <b>the ray passes beside the sphere</b>`;
+        }
+      }, { height: 320 });
+      let sl;
+      api.drag(f, () => geo ? [{ x: geo.C[0] + st.u * geo.R, y: st.u * st.u <= 1 ? geo.C[1] - Math.sqrt(1 - st.u * st.u) * geo.R : geo.C[1], set(x) { st.u = Math.max(-1.3, Math.min(1.3, Math.round((x - geo.C[0]) / geo.R * 100) / 100)); if (sl) sl.set(st.u); } }] : []);
+      const c = api.controls(el);
+      sl = c.slider({ label: 'pixel position u', min: -1.3, max: 1.3, step: 0.01, value: st.u, format: v => v.toFixed(2), onInput: v => { st.u = v; f.redraw(); } });
+      ro = api.readout(el);
+      f.redraw();
+    } },
+    { type: 'text', html: `<p>The same works in both screen directions. If the pixel sits at position (u, v) relative to the disc's centre (scaled so the disc has radius 1), the point it sees is at <code>(u, v, z)</code> with <code>u² + v² + z² = 1</code>, so <code>z = √(1 − u² − v²)</code>, positive because the front faces the camera, which is towards +z.</p>
+<p>And the normal is free: for a sphere of radius 1 centred at the origin, the normal at a surface point is that point itself, sticking straight out from the centre. Lambert does the rest.</p>` },
     { type: 'math', formula: `n = ( <span class="hl">u</span>, <span class="hb">v</span>, √(1 − u² − v²) )         brightness = max(0, n · l̂)`, legend: [
       ['u, v', 'pixel position relative to the disc centre, divided by the disc radius; v grows upwards'],
       ['√(1 − u² − v²)', 'how far the surface bulges towards the camera at that pixel (1 at the centre, 0 at the rim)'],
@@ -604,7 +688,7 @@ expect(!b1.length, 'the frame is right-handed: cross(t, b) = n' + (b1.length ? '
       prelude: DC3,
       task: `<p>Write two functions:</p>
 <ul><li><code>sphereNormal(u, v)</code>: if <code>u² + v² &gt; 1</code> return <code>null</code> (miss); otherwise return the normal <code>[u, v, √(1 − u² − v²)]</code>;</li>
-<li><code>lambert(n, l)</code>: <code>max(0, n · l̂)</code>, where l̂ is <code>l</code> normalized (so the learner, that is you, can write any light direction).</li></ul>
+<li><code>lambert(n, l)</code>: <code>max(0, n · l̂)</code>, where l̂ is <code>l</code> normalized (so <code>LIGHT</code> can have any length).</li></ul>
 <p>The starter turns pixels into (u, v) (flipping y, because 3D y points up) and colours the sphere. Then change <code>LIGHT</code>: try <code>[-1, 0.3, 0.4]</code>, <code>[0, 0, 1]</code> (light from the camera: no shadow side) and <code>[0.3, 0.2, -1]</code> (from behind: a thin crescent).</p>`,
       starter: `const LIGHT = [1, 1, 1];            // direction TOWARDS the light
 const COLOR = [1.0, 0.45, 0.2];
@@ -664,6 +748,7 @@ expect(lambert([0, 0, 1], [0.2, 0.1, -1]) === 0, 'light from behind: brightness 
     { type: 'callout', kind: 'try', title: 'Two suns and a rim', html: `<p>Add a second, blue light from the other side: <code>k2 = lambert(n, [-1, -0.2, 0.3])</code> and add <code>[0.1 * k2, 0.2 * k2, 0.5 * k2]</code> to the colour. Light adds. For a "rim light" effect, add <code>0.4 * Math.pow(1 - n[2], 3)</code>: it brightens the edge where the surface turns away from the camera.</p>` },
 
     { type: 'recap', items: [
+      'On a circle of radius 1, a point at angle θ casts a horizontal shadow [[cosine|cos θ]] and a vertical shadow [[sine|sin θ]]. JavaScript angles are [[radian|radians]]: degrees = radians · 180 / π.',
       'The [[dot product]] a · b = a<sub>x</sub>b<sub>x</sub> + a<sub>y</sub>b<sub>y</sub> + a<sub>z</sub>b<sub>z</sub> = |a| |b| cos θ. For unit vectors it is the cosine of the angle.',
       'Its sign tells facing: positive = same side, 0 = [[perpendicular]], negative = apart. b · â is the [[projection]] of b on a.',
       'Angles: θ = arccos(a · b / (|a| |b|)), always clamp to [−1, 1] first.',

@@ -89,14 +89,6 @@ Course.lesson({
 <ul><li>a <b>[[point]]</b>: a place, "3 metres right, 1 up, 5 forward from the [[origin]]";</li>
 <li>a <b>direction</b> (or displacement): a move, "go 3 right and 1 up", wherever you start. Drawn as an arrow; only its length and direction matter, not where you draw it.</li></ul>
 <p>A [[ray]] uses both: a starting point and a direction.</p>` },
-    { type: 'table', head: ['Operation', 'Result', 'Makes sense?'], rows: [
-      ['point − point', 'direction (the arrow from the second to the first)', 'Yes: "how do I get from the eye to the lamp?"'],
-      ['point + direction', 'point (where you land)', 'Yes: "start at the eye and walk along the ray"'],
-      ['direction + direction', 'direction', 'Yes: two moves in a row'],
-      ['number · direction', 'direction (longer, shorter or reversed)', 'Yes'],
-      ['point + point', 'nothing meaningful', 'No (except inside an average: (p + q) / 2 is the midpoint)'],
-    ], caption: 'The computer cannot tell points from directions; they are all arrays. Keeping track of which is which is your job, and most geometry bugs are a mix-up here.' },
-    { type: 'callout', kind: 'nerd', title: 'How graphics hardware tells them apart', html: `<p>GPUs often use 4 numbers: <code>[x, y, z, w]</code> with <code>w = 1</code> for points and <code>w = 0</code> for directions. Then point − point automatically gives w = 0 (a direction), point + direction gives w = 1 (a point), and point + point gives w = 2, an obvious "this is wrong". These are called homogeneous coordinates; they also make moving objects around (translation) work for points but not for directions, which is exactly right.</p>` },
 
     { type: 'h', text: 'Where is everything? Our 3D coordinates' },
     { type: 'text', html: `<p>To write positions as numbers we must agree on three axes. This course uses the convention of OpenGL and most ray tracing texts:</p>
@@ -216,9 +208,19 @@ a − b = ( a<sub>x</sub> − b<sub>x</sub>,  a<sub>y</sub> − b<sub>y</sub>,  
       ['s', 'a [[scalar]]: a single number that stretches (|s| > 1), shrinks (|s| < 1) or flips (s < 0) the arrow'],
     ], caption: 'Example: (1, 2, 3) + (4, 5, 6) = (5, 7, 9). And 2 · (1, −2, 3) = (2, −4, 6).' },
     { type: 'callout', kind: 'intuition', title: 'Subtraction is "from here to there"', html: `<p>The single most useful vector habit in rendering: <b>to get the arrow from point A to point B, compute B − A</b> ("target minus start"). From a surface point to the lamp: <code>sub(lamp, p)</code>. From the eye to a pixel on the screen: <code>sub(pixel, eye)</code>. Swap the order and the arrow points backwards; that bug makes surfaces lit from the wrong side.</p>` },
+    { type: 'text', html: `<p>Now that you have added, subtracted and stretched arrows, here is which combinations make sense for points and for directions:</p>` },
+    { type: 'table', head: ['Operation', 'Result', 'Makes sense?'], rows: [
+      ['point − point', 'direction (the arrow from the second to the first)', 'Yes: "how do I get from the eye to the lamp?"'],
+      ['point + direction', 'point (where you land)', 'Yes: "start at the eye and walk along the ray"'],
+      ['direction + direction', 'direction', 'Yes: two moves in a row'],
+      ['number · direction', 'direction (longer, shorter or reversed)', 'Yes'],
+      ['point + point', 'nothing meaningful', 'No (except inside an average: (p + q) / 2 is the midpoint)'],
+    ], caption: 'The computer cannot tell points from directions; they are all arrays. Keeping track of which is which is your job, and most geometry bugs are a mix-up here.' },
+    { type: 'callout', kind: 'nerd', title: 'How graphics hardware tells them apart', html: `<p>GPUs often use 4 numbers: <code>[x, y, z, w]</code> with <code>w = 1</code> for points and <code>w = 0</code> for directions. Then point − point automatically gives w = 0 (a direction), point + direction gives w = 1 (a point), and point + point gives w = 2, an obvious "this is wrong". These are called homogeneous coordinates; they also make moving objects around (translation) work for points but not for directions, which is exactly right.</p>` },
 
     { type: 'h', text: 'How long is an arrow? Pythagoras' },
-    { type: 'text', html: `<p>The length (or [[magnitude]]) of a vector is written <code>|v|</code>. In 2D, the arrow from the origin to (x, y) is the long side of a right triangle whose other two sides are x and y. Pythagoras (or rather, ancient Babylonian surveyors a thousand years before him) tells us the squares of the two short sides add up to the square of the long side.</p>` },
+    { type: 'text', html: `<p>The length (or [[magnitude]]) of a vector is written <code>|v|</code>. You already measured one: in lesson 1's "How far is this pixel?" you took the across step dx and the down step dy and got the distance as <code>√(dx² + dy²)</code>. A vector (x, y) is exactly such a pair of steps. Its arrow is the long side of a right triangle whose short sides are x and y.</p>
+<p>The new part is <i>why</i> Pythagoras works (or rather ancient Babylonian surveyors, a thousand years before him). Drag the tip of v below and watch the coloured squares: the areas of the two small squares always add up to the area of the big one.</p>` },
     { type: 'widget', title: 'The triangle hiding in every arrow', caption: 'Drag the tip of v. The dashed legs are its x and y components; the squares show x² + y² = |v|². The orange arrow is v̂, v shrunk to length 1: it always ends on the dashed unit circle.', setup(el, api) {
       const st = { v: [3, 2], sq: true };
       let ro, geo = null;
@@ -272,13 +274,7 @@ a − b = ( a<sub>x</sub> − b<sub>x</sub>,  a<sub>y</sub> − b<sub>y</sub>,  
       ['x, y', 'its two components, the short sides of the right triangle'],
       ['√', 'square root (<code>Math.sqrt</code>)'],
     ], caption: 'The classic: (3, 4) has length √(9 + 16) = √25 = 5.' },
-    { type: 'text', html: `<p>In 3D there is one more component. The trick is to use Pythagoras twice: first across the floor, then up.</p>` },
-    { type: 'steps', title: 'Length in 3D, in two triangles', items: [
-      { title: 'Across the floor', html: '<p>Ignore height for a moment. The shadow of v on the floor goes x along one axis and z along the other. That is a 2D right triangle, so the floor diagonal has length <code>f = √(x² + z²)</code>.</p>' },
-      { title: 'Straight up', html: '<p>Now stand at the end of the floor diagonal and go up by y. The floor is horizontal and "up" is vertical, so they meet at a right angle: another right triangle, with short sides f and y.</p>' },
-      { title: 'Combine', html: '<p>The full length is <code>√(f² + y²)</code>. But <code>f² = x² + z²</code>, so the square root inside disappears: <code>|v| = √(x² + y² + z²)</code>. Just add the third square.</p>' },
-      { title: 'Check with numbers', html: '<p>v = (2, 3, 6): f = √(4 + 36) = √40 ≈ 6.325, then √(40 + 9) = √49 = <b>7</b>. Directly: √(4 + 9 + 36) = √49 = 7. Same answer, no detour needed.</p>' },
-    ] },
+    { type: 'text', html: `<p>In 3D there is one more component. The trick is to use Pythagoras twice: first across the floor, then up. Move the sliders and compare the three lines of the readout.</p>` },
     { type: 'widget', title: 'The diagonal of a box', caption: 'The vector v = (x, y, z) is the diagonal of a box. Blue: the floor diagonal (first triangle). Green: the height. Orange: v itself (second triangle). Drag to orbit.', setup(el, api) {
       const V = { yaw: -0.65, pitch: 0.38, cx: 0, cy: 0, s: 1 };
       const st = { v: [2, 1.5, -1.5] };
@@ -311,6 +307,12 @@ a − b = ( a<sub>x</sub> − b<sub>x</sub>,  a<sub>y</sub> − b<sub>y</sub>,  
       ro = api.readout(el);
       f.redraw();
     } },
+    { type: 'steps', title: 'Length in 3D, in two triangles', items: [
+      { title: 'Across the floor', html: '<p>Ignore height for a moment. The shadow of v on the floor goes x along one axis and z along the other. That is a 2D right triangle (blue in the widget), so the floor diagonal has length <code>f = √(x² + z²)</code>.</p>' },
+      { title: 'Straight up', html: '<p>Now stand at the end of the floor diagonal and go up by y (green). The floor is horizontal and "up" is vertical, so they meet at a right angle: another right triangle, with short sides f and y.</p>' },
+      { title: 'Combine', html: '<p>The full length is <code>√(f² + y²)</code>. But <code>f² = x² + z²</code>, so the square root inside disappears: <code>|v| = √(x² + y² + z²)</code>. Just add the third square. That is why the last two lines of the readout always agree.</p>' },
+      { title: 'Check with numbers', html: '<p>v = (2, 3, 6): f = √(4 + 36) = √40 ≈ 6.325, then √(40 + 9) = √49 = <b>7</b>. Directly: √(4 + 9 + 36) = √49 = 7. Same answer, no detour needed.</p>' },
+    ] },
     { type: 'math', formula: `|v| = √( <span class="hl">x</span>² + <span class="hb">y</span>² + <span class="hv">z</span>² )`, legend: [
       ['x, y, z', 'the three components of v'],
       ['|v|', 'its length; also the distance between two points A and B is |B − A|'],
@@ -422,7 +424,49 @@ expect(near(keep, [1, 2, 3]), 'the input arrays are not modified');`,
     ], answer: 2, explain: 'The length is √(0 + 9 + 16) = 5, so the unit vector is (0, 3/5, 4/5) = (0, 0.6, 0.8). Check: 0.36 + 0.64 = 1.' },
 
     { type: 'h', text: 'Distances make pictures' },
-    { type: 'text', html: `<p>With <code>length</code> and <code>sub</code> you can measure the distance from any pixel to any point: <code>length(sub(p, c))</code>. Distance alone is enough to paint surprisingly beautiful things. Treat each pixel centre as a 3D point <code>[x + 0.5, y + 0.5, 0]</code> lying on the image plane.</p>` },
+    { type: 'text', html: `<p>With <code>length</code> and <code>sub</code> you can measure the distance from any pixel to any point: <code>length(sub(p, c))</code>. Distance alone is enough to paint surprisingly beautiful things. Treat each pixel centre as a 3D point <code>[x + 0.5, y + 0.5, 0]</code> lying on the image plane.</p>
+<p>A soft glow is bright at its centre and fades with distance. How fast should it fade? Drag the marker away from the centre and change the glow's radius r.</p>` },
+    { type: 'widget', title: 'How a glow fades', caption: 'Top: a slice through the glow, from its centre (left) outwards. Bottom: the same brightness as a curve. Drag the marker to change the distance d; the dashed green line marks d = r.', setup(el, api) {
+      const DMAX = 120, COL = [1, 0.55, 0.2];
+      const st = { r: 20, d: 30 };
+      let ro, geo = null;
+      const bright = d => 1 / (1 + (d / st.r) * (d / st.r));
+      const f = api.fig(el, (g, W, H) => {
+        g.clearRect(0, 0, W, H);
+        const ink = api.css('--ink'), mute = api.css('--mute'), nrm = api.css('--nrm'), ray = api.css('--ray'), ok = api.css('--ok'), line = api.css('--line');
+        const x0 = 40, x1 = W - 16, sh = 44, sy = 22, yc0 = sy + sh + 30, yc1 = H - 28;
+        const X = d => x0 + d / DMAX * (x1 - x0), Y = b => yc1 - b * (yc1 - yc0);
+        geo = { x0, x1, X, Y };
+        for (let i = 0; i <= x1 - x0; i++) {
+          const b = bright(i / (x1 - x0) * DMAX), s = COL.map(c => Math.round(255 * api.v.toSRGB(c * b)));
+          g.fillStyle = `rgb(${s[0]},${s[1]},${s[2]})`; g.fillRect(x0 + i, sy, 1.5, sh);
+        }
+        g.strokeStyle = line; g.lineWidth = 1; g.strokeRect(x0, sy, x1 - x0, sh);
+        api.text(g, 'centre', x0, sy - 10, mute, 'left', 11);
+        api.line(g, [x0, yc1], [x1, yc1], mute, 1); api.line(g, [x0, yc1], [x0, yc0], mute, 1);
+        [0, 0.5, 1].forEach(b => { api.line(g, [x0 - 4, Y(b)], [x0, Y(b)], mute, 1); api.text(g, String(b), x0 - 7, Y(b), mute, 'right', 11); });
+        api.line(g, [x0, Y(0.5)], [x1, Y(0.5)], line, 1, [3, 4]);
+        [0, 30, 60, 90, 120].forEach(d => api.text(g, String(d), X(d), yc1 + 13, mute, 'center', 11));
+        api.text(g, 'd (pixels) →', x1, yc1 - 10, mute, 'right', 11);
+        if (st.r <= DMAX) { api.line(g, [X(st.r), sy], [X(st.r), yc1], ok, 1.5, [5, 4]); api.text(g, 'd = r', X(st.r) + 5, yc0 + 4, ok, 'left', 11, 700); }
+        g.strokeStyle = nrm; g.lineWidth = 2.5; g.beginPath();
+        for (let i = 0; i <= 240; i++) { const d = i / 240 * DMAX; i ? g.lineTo(X(d), Y(bright(d))) : g.moveTo(X(d), Y(bright(d))); }
+        g.stroke();
+        const b = bright(st.d);
+        api.line(g, [X(st.d), sy - 4], [X(st.d), sy + sh + 4], ink, 2);
+        api.line(g, [X(st.d), Y(b)], [X(st.d), yc1], ray, 1.5, [3, 3]);
+        api.knob(g, [X(st.d), Y(b)], ray);
+        const q = st.d / st.r, sw = COL.map(c => Math.round(255 * api.v.toSRGB(c * b)));
+        if (ro) ro.innerHTML = `d = <b>${st.d.toFixed(1)}</b> px, r = <b>${st.r}</b> → d / r = ${q.toFixed(2)} → (d / r)² = ${(q * q).toFixed(2)} → brightness = 1 / (1 + ${(q * q).toFixed(2)}) = <b>${b.toFixed(3)}</b> <span style="display:inline-block;width:14px;height:14px;border-radius:3px;vertical-align:-2px;border:1px solid var(--line);background:rgb(${sw.join(',')})"></span><br><span style="color:var(--mute)">at d = 0 it is 1; at d = r it is exactly 1 / (1 + 1) = 0.5; at d = 2r it is 1 / (1 + 4) = 0.2</span>`;
+      }, { height: 300 });
+      const set = x => { if (!geo) return; st.d = Math.max(0, Math.min(DMAX, (x - geo.x0) / (geo.x1 - geo.x0) * DMAX)); };
+      api.drag(f, () => geo ? [{ x: geo.X(st.d), y: geo.Y(bright(st.d)), set: x => set(x) }] : [], { onEmpty: x => { set(x); f.redraw(); } });
+      const c = api.controls(el);
+      c.slider({ label: 'glow radius r', min: 5, max: 60, step: 1, value: st.r, format: v => v + ' px', onInput: v => { st.r = v; f.redraw(); } });
+      ro = api.readout(el);
+      f.redraw();
+    } },
+    { type: 'text', html: `<p>The rule you just played with, written as a formula:</p>` },
     { type: 'math', formula: `brightness = 1 / ( 1 + (<span class="hl">d</span> / r)² )`, legend: [
       ['d', 'distance from the pixel centre to the glow\'s centre, in pixels'],
       ['r', 'the glow radius: at d = r the brightness has dropped to exactly 1/2'],
@@ -462,7 +506,47 @@ expect(near(glow(X, Y + 20)[0], g20[0], 0.03), 'the glow is round: 20 px down is
 expect(glow(X + 150, Y)[0] < 0.02, '150 pixels away it is almost dark');`,
     },
     { type: 'callout', kind: 'try', title: 'Three lamps again', html: `<p>Remember the additive lamps from lesson 1? Add three glows: <code>return add(add(scale([1, 0, 0], b1), scale([0, 1, 0], b2)), scale([0, 0, 1], b3));</code> with three different centres. Where they overlap you get yellow, cyan, magenta and white, and since you are working in linear light with <code>gamma: true</code>, the mixing is physically right.</p>` },
-    { type: 'text', html: `<p>Now turn distance into a [[signed distance]]: the distance to the <i>edge</i> of a circle, negative inside. For a circle with centre c and radius r it is simply <code>|p − c| − r</code>. This tiny function describes the whole shape: its sign says inside or outside, its size says how far from the edge. The same formula with 3D points describes a sphere, and later in the course you will see sphere tracing and SDF modelling build entire scenes this way.</p>` },
+    { type: 'text', html: `<p>One more twist on distance. Instead of "how far from the centre", ask "how far from the <i>edge</i> of a circle, and am I inside or outside?" Drag the point p in and out of the circle and watch the last number of the readout.</p>` },
+    { type: 'widget', title: 'Inside or outside?', caption: 'Drag p (orange) and the centre c (blue); change the radius. The orange part of the line is the distance from the edge to p.', setup(el, api) {
+      const st = { c: [-0.5, 0], p: [2.5, 1], r: 2 };
+      let ro, geo = null;
+      const snap = v => Math.round(v * 10) / 10;
+      const f = api.fig(el, (g, W, H) => {
+        g.clearRect(0, 0, W, H);
+        const u = Math.min(W / 11, H / 7.5), O = [W / 2, H / 2];
+        geo = { u, O };
+        const S = p => [O[0] + p[0] * u, O[1] - p[1] * u];
+        const line = api.css('--line'), mute = api.css('--mute'), nrm = api.css('--nrm'), ray = api.css('--ray'), ok = api.css('--ok'), ink = api.css('--ink');
+        for (let i = -12; i <= 12; i++) { api.line(g, S([i, -8]), S([i, 8]), line, 1); api.line(g, S([-12, i]), S([12, i]), line, 1); }
+        const { c, p, r } = st;
+        api.circle(g, S(c), r * u, nrm, null, 2);
+        g.fillStyle = nrm; g.globalAlpha = 0.12; g.beginPath(); g.arc(S(c)[0], S(c)[1], r * u, 0, 2 * Math.PI); g.fill(); g.globalAlpha = 1;
+        const dx = p[0] - c[0], dy = p[1] - c[1], L = Math.hypot(dx, dy), sd = L - r;
+        const e = L > 1e-9 ? [c[0] + dx / L * r, c[1] + dy / L * r] : [c[0] + r, c[1]];
+        api.line(g, S(c), S(p), mute, 1.5, [4, 4]);
+        api.line(g, S(e), S(p), sd < 0 ? nrm : ray, 4);
+        api.circle(g, S(e), 4, null, ok);
+        api.knob(g, S(c), nrm); api.knob(g, S(p), ray);
+        api.text(g, 'c', S(c)[0] - 12, S(c)[1] + 14, nrm, 'right', 14, 700);
+        api.text(g, 'p', S(p)[0] + 12, S(p)[1] - 12, ray, 'left', 14, 700);
+        api.text(g, 'sd = ' + (sd >= 0 ? '+' : '') + sd.toFixed(2), S(p)[0] + 12, S(p)[1] + 14, ink, 'left', 13, 700);
+        const verdict = Math.abs(sd) < 0.05 ? '<b>on the edge</b>' : sd < 0 ? `negative: <b>inside</b>, ${(-sd).toFixed(2)} from the edge` : `positive: <b>outside</b>, ${sd.toFixed(2)} from the edge`;
+        if (ro) ro.innerHTML = `p − c = (${fmt2(p[0])} − ${fmt2(c[0])}, ${fmt2(p[1])} − ${fmt2(c[1])}) = ${vs2([dx, dy])}<br>|p − c| = √(${fmt2(dx)}² + ${fmt2(dy)}²) = <b>${L.toFixed(2)}</b> (distance to the centre)<br>|p − c| − r = ${L.toFixed(2)} − ${fmt2(r)} = <b>${(sd >= 0 ? '+' : '') + sd.toFixed(2)}</b> → ${verdict}`;
+      }, { height: 320 });
+      api.drag(f, () => {
+        if (!geo) return [];
+        const { u, O } = geo, S = p => [O[0] + p[0] * u, O[1] - p[1] * u], Wd = (x, y) => [snap((x - O[0]) / u), snap((O[1] - y) / u)];
+        return [
+          { x: S(st.p)[0], y: S(st.p)[1], set(x, y) { st.p = Wd(x, y); } },
+          { x: S(st.c)[0], y: S(st.c)[1], set(x, y) { st.c = Wd(x, y); } },
+        ];
+      });
+      const c = api.controls(el);
+      c.slider({ label: 'radius r', min: 0.5, max: 3.5, step: 0.1, value: st.r, format: v => v.toFixed(1), onInput: v => { st.r = v; f.redraw(); } });
+      ro = api.readout(el);
+      f.redraw();
+    } },
+    { type: 'text', html: `<p>That number is a [[signed distance]]: the distance to the <i>edge</i> of a circle, negative inside. For a circle with centre c and radius r it is simply <code>|p − c| − r</code>. This tiny function describes the whole shape: its sign says inside or outside, its size says how far from the edge. The same formula with 3D points describes a sphere, and later in the course you will see sphere tracing and SDF modelling build entire scenes this way.</p>` },
     { type: 'math', formula: `sd(p) = |<span class="hl">p</span> − c| − r`, legend: [
       ['p', 'the point being tested (a pixel centre, or any 3D point)'],
       ['c, r', 'centre and radius of the circle (or sphere)'],
@@ -510,13 +594,7 @@ expect(near(sdCircle([11, 12, 10], [10, 10, 8], 1), 2), 'works in 3D and with an
     { type: 'callout', kind: 'nerd', title: 'Combining shapes is one line', html: `<p>Signed distances compose beautifully. The union of two circles is <code>Math.min(d1, d2)</code>; their intersection is <code>Math.max(d1, d2)</code>; cutting one out of the other is <code>Math.max(d1, -d2)</code>. Try it in the exercise. Inigo Quilez, a co-creator of Shadertoy, has built entire animated landscapes and characters from formulas like these.</p>` },
 
     { type: 'h', text: 'Walking along a ray' },
-    { type: 'text', html: `<p>Here is the formula the whole course stands on. A [[ray]] starts at a point <b>o</b> (the origin of the ray) and travels in a unit direction <b>d</b>. After travelling a distance <b>t</b> it is at:</p>` },
-    { type: 'math', formula: `p(<span class="hl">t</span>) = <span class="hb">o</span> + <span class="hl">t</span> · <span class="hv">d</span>`, legend: [
-      ['o', 'the ray\'s starting point (for camera rays: the eye)'],
-      ['d', 'the ray\'s direction, a unit vector'],
-      ['t', 'how far along the ray, a number ≥ 0; with unit d it is the distance travelled'],
-      ['p(t)', 'the point reached'],
-    ], caption: 'point + number · direction = point. Every ray–object test in this course answers one question: for which t does p(t) land on the object?' },
+    { type: 'text', html: `<p>Now the idea the whole course stands on. A [[ray]] starts at a point <b>o</b> (the origin of the ray) and travels in a unit direction <b>d</b>. Where is it after travelling a distance <b>t</b>? Ride it: slide t and watch the point move one unit per step of t.</p>` },
     { type: 'widget', title: 'Ride the ray', caption: 'Drag the start point o, and drag the small handle to aim d (it is always normalized). Slide t or press play. The dots mark t = 1, 2, 3…, one unit apart. The ray reports where it crosses the wall x = 3.', setup(el, api) {
       const st = { o: [-4, -1.5], d: api.v.normalize([1, 0.45, 0]).slice(0, 2), t: 3, playing: false };
       let ro, geo = null, tsl;
@@ -563,7 +641,61 @@ expect(near(sdCircle([11, 12, 10], [10, 10, 8], 1), 2), 'works in 3D and with an
       ro = api.readout(el);
       f.redraw();
     } },
-    { type: 'text', html: `<p>Look at how the widget found the wall: it wrote the ray's x component, <code>o<sub>x</sub> + t·d<sub>x</sub></code>, set it equal to 3, and solved for t. That is the entire recipe for ray tracing a flat surface. Let us do it for a floor, the horizontal plane <code>y = −1</code>, one unit below the eye.</p>` },
+    { type: 'text', html: `<p>Each unit of t moves you by one copy of d, so after t units you have moved by t · d. Start at o, add that move: the first line of the readout. As a formula:</p>` },
+    { type: 'math', formula: `p(<span class="hl">t</span>) = <span class="hb">o</span> + <span class="hl">t</span> · <span class="hv">d</span>`, legend: [
+      ['o', 'the ray\'s starting point (for camera rays: the eye)'],
+      ['d', 'the ray\'s direction, a unit vector'],
+      ['t', 'how far along the ray, a number ≥ 0; with unit d it is the distance travelled'],
+      ['p(t)', 'the point reached'],
+    ], caption: 'point + number · direction = point. Every ray–object test in this course answers one question: for which t does p(t) land on the object?' },
+    { type: 'text', html: `<p>Look at how the widget found the wall: it wrote the ray's x component, <code>o<sub>x</sub> + t·d<sub>x</sub></code>, set it equal to 3, and solved for t. That is the entire recipe for ray tracing a flat surface. Let us do it for a floor, the horizontal plane <code>y = −1</code>, one unit below the eye.</p>
+<p>Picture an imaginary screen hanging 1 unit in front of the eye. Each pixel sends a ray from the eye through its own spot on that screen. Below is the view from the side: the slider moves the spot up and down the screen, and the readout solves for the floor with live numbers.</p>` },
+    { type: 'widget', title: 'Aim a ray at the floor', caption: 'Side view: the eye on the left looks to the right (down −z). The violet bar is the imaginary screen, the orange ray passes through the pixel spot on it. Faint rays show evenly spaced pixel rows: watch where they land.', setup(el, api) {
+      const ZV = 12, YTOP = 2.5, YBOT = -1.5;
+      const st = { v: -0.25, eye: 0, fan: true };
+      let ro;
+      const dirOf = v => { const l = Math.hypot(v, 1); return [v / l, -1 / l]; };
+      const f = api.fig(el, (g, W, H) => {
+        g.clearRect(0, 0, W, H);
+        const ink = api.css('--ink'), mute = api.css('--mute'), ray = api.css('--ray'), ok = api.css('--ok'), vio = api.css('--vio'), nrm = api.css('--nrm'), line = api.css('--line');
+        const L = 30, k = Math.min((W - L - 16) / ZV, (H - 40) / (YTOP - YBOT)), oy = (H - (YTOP - YBOT) * k) / 2;
+        const S = (fwd, y) => [L + fwd * k, oy + (YTOP - y) * k];
+        for (let i = 0; i < ZV; i++) { g.fillStyle = i % 2 ? line : mute; g.globalAlpha = 0.35; const a = S(i, -1), b = S(i + 1, YBOT); g.fillRect(a[0], a[1], b[0] - a[0], b[1] - a[1]); g.globalAlpha = 1; }
+        api.line(g, S(0, -1), S(ZV, -1), nrm, 2.5);
+        for (let i = 2; i <= ZV; i += 2) api.text(g, 'z = −' + i, S(i, -1)[0], S(i, -1)[1] + 14, mute, 'center', 10);
+        api.text(g, 'floor y = −1', S(ZV, -1)[0], S(ZV, -1)[1] - 10, nrm, 'right', 11, 700);
+        const E = S(0, st.eye);
+        api.line(g, S(1, st.eye - 0.5), S(1, st.eye + 0.5), vio, 4);
+        api.text(g, 'screen', S(1, st.eye + 0.5)[0], S(1, st.eye + 0.5)[1] - 10, vio, 'center', 11, 600);
+        const hitT = v => { const d = dirOf(v); return d[0] < 0 ? (-1 - st.eye) / d[0] : Infinity; };
+        if (st.fan) for (let i = 1; i <= 10; i++) {
+          const v = -i * 0.05, d = dirOf(v), t = hitT(v), tt = Math.min(t, 60);
+          api.line(g, E, S(-d[1] * tt, st.eye + d[0] * tt), line, 1);
+          if (t < Infinity && -d[1] * t <= ZV) api.circle(g, S(-d[1] * t, -1), 3, null, mute);
+        }
+        const d = dirOf(st.v), t = hitT(st.v), tt = Math.min(t, 60);
+        api.line(g, E, S(-d[1] * tt, st.eye + d[0] * tt), ray, 2.5);
+        api.circle(g, S(1, st.eye + st.v), 5, null, ray);
+        api.circle(g, E, 6, null, ink);
+        api.text(g, 'eye', E[0] - 2, E[1] - 12, ink, 'center', 11, 700);
+        const n3 = x => (Math.abs(x) < 0.0005 ? 0 : x).toFixed(3);
+        let txt = `pixel spot v = <b>${st.v.toFixed(2)}</b> → d = normalize(0, ${st.v.toFixed(2)}, −1) = (0, ${n3(d[0])}, ${n3(d[1])})<br>`;
+        if (t < Infinity) {
+          const fwd = -d[1] * t;
+          api.circle(g, S(Math.min(fwd, ZV), -1), 7, ok, null, 2.5);
+          if (fwd > ZV) api.text(g, '→ lands at z = −' + fwd.toFixed(1), S(ZV, -1)[0], S(ZV, -1)[1] - 26, ok, 'right', 12, 700);
+          txt += `solve o.y + t · d.y = −1 → t = (−1 − ${st.eye.toFixed(1)}) / ${n3(d[0])} = <b>${t.toFixed(2)}</b><br>p = o + t · d = (0, −1, ${n3(d[1] * t)}): the ray lands <b>${fwd.toFixed(2)}</b> units in front`;
+        } else txt += `<span style="color:var(--bad)">d.y = ${n3(d[0])} is not negative: the ray goes level or up and never reaches the floor → sky (t = Infinity)</span>`;
+        if (ro) ro.innerHTML = txt;
+      }, { height: 300 });
+      const c = api.controls(el);
+      c.slider({ label: 'pixel spot on the screen v', min: -0.5, max: 0.5, step: 0.01, value: st.v, format: v => v.toFixed(2), onInput: v => { st.v = v; f.redraw(); } });
+      c.slider({ label: 'eye height o.y', min: 0, max: 2, step: 0.1, value: st.eye, format: v => v.toFixed(1), onInput: v => { st.eye = v; f.redraw(); } });
+      c.check({ label: 'show evenly spaced pixel rows', value: true, onChange: v => { st.fan = v; f.redraw(); } });
+      ro = api.readout(el);
+      f.redraw();
+    } },
+    { type: 'text', html: `<p>Move v from −0.5 towards 0. The landing spot runs away faster and faster: the faint rays are evenly spaced on the screen, but their landing dots spread out more and more. Now the same steps in words.</p>` },
     { type: 'steps', title: 'Where does a ray reach the floor y = −1?', items: [
       { title: 'Only the height matters', html: '<p>The floor is the set of all points with y = −1, whatever their x and z. So we only need the y component of the ray: <code>p(t).y = o.y + t · d.y</code>.</p>' },
       { title: 'Set it equal', html: '<p><code>o.y + t · d.y = −1</code>.</p>' },
@@ -576,7 +708,7 @@ expect(near(sdCircle([11, 12, 10], [10, 10, 8], 1), 2), 'works in 3D and with an
       task: `<p>Write two functions:</p>
 <ul><li><code>pointAt(o, d, t)</code>: the point <code>o + t · d</code>;</li>
 <li><code>hitFloor(o, d)</code>: the distance <code>t</code> at which the ray reaches the floor <code>y = −1</code>, or <code>Infinity</code> if it never does (d.y is 0, or t would not be positive).</li></ul>
-<p>The starter shoots one ray per pixel from the origin, with a quick direction <code>[u, v, −1]</code> (the camera looks down −z; lesson 4 builds a proper camera). When your functions work you will see your checkerboard from lesson 1 lying on the ground, stretching to the horizon.</p>`,
+<p>The starter shoots one ray per pixel from the origin through the imaginary screen of the widget above: direction <code>[u, v, −1]</code> (the camera looks down −z; lesson 4 builds a proper camera). Careful: these <code>u</code> and <code>v</code> are not the 0…1 shares of lesson 0. They are the pixel's spot on that screen: 0 in the middle, negative to the left and down, both divided by <code>height</code> so the squares stay square. When your functions work you will see your checkerboard from lesson 1 lying on the ground, stretching to the horizon.</p>`,
       starter: `function pointAt(o, d, t) {
   return o;            // TODO: o + t * d   (use add and scale)
 }

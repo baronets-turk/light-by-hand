@@ -103,14 +103,7 @@ Course.lesson({
 
     { type: 'h', text: 'An image is one long list of numbers' },
     { type: 'text', html: `<p>Each channel is usually stored as one byte: an integer from 0 (lamp off) to 255 (full power). That gives 256 × 256 × 256 ≈ 16.7 million colours. Most formats add a fourth byte, <b>alpha</b>, for transparency, so one pixel is 4 bytes: <code>R, G, B, A</code>.</p>
-<p>Memory has no rows or columns, only addresses. So the picture is flattened into one long array, the [[framebuffer]]: the first row of pixels from left to right, then the second row, and so on. The pixel at column <code>x</code>, row <code>y</code> (row 0 is the <b>top</b>) starts at:</p>` },
-    { type: 'math', formula: `i = (<span class="hl">y</span> · width + <span class="hb">x</span>) · 4`, legend: [
-      ['i', 'index of the pixel\'s red byte in the array; green is at i + 1, blue at i + 2, alpha at i + 3'],
-      ['y', 'row number, counting from 0 at the top'],
-      ['width', 'how many pixels one row has'],
-      ['x', 'column number, counting from 0 at the left'],
-      ['4', 'bytes per pixel (R, G, B, A)'],
-    ], caption: '<code>y · width</code> skips all the full rows above; <code>+ x</code> walks along the current row.' },
+<p>Memory has no rows or columns, only addresses. So the picture is flattened into one long array, the [[framebuffer]]: the first row of pixels from left to right, then the second row, and so on. You met this in lesson 0: the pixel at column <code>x</code>, row <code>y</code> (row 0 is the <b>top</b>) is pixel number <code>y · width + x</code>. The new part is that each pixel now takes 4 bytes. Click pixels below and watch where their bytes sit.</p>` },
     { type: 'widget', title: 'Zoom into an image', caption: 'A 32 × 20 picture of a sunset. Zoom in until you see the numbers, click any pixel (or use the arrow buttons), and watch where it lives in the flat array.', setup(el, api) {
       const IW = 32, IH = 20;
       const data = new Uint8ClampedArray(IW * IH * 4);
@@ -174,7 +167,7 @@ Course.lesson({
           const s = String(data[j]);
           parts.push(j >= i && j < i + 4 ? `<b style="color:var(--ray)">${s}</b>` : s);
         }
-        if (ro) ro.innerHTML = `pixel x = <b>${x}</b>, y = <b>${y}</b> → i = (${y} · ${IW} + ${x}) · 4 = <b>${i}</b><br>data[${i} … ${i + 3}] = R ${data[i]}, G ${data[i + 1]}, B ${data[i + 2]}, A ${data[i + 3]} ${swatch1([data[i] / 255, data[i + 1] / 255, data[i + 2] / 255])}<br><span style="color:var(--mute)">the array around it:</span> <code>… ${parts.join(' ')} …</code><br><span style="color:var(--mute)">whole image: ${IW} × ${IH} = ${IW * IH} pixels = ${IW * IH * 4} bytes</span>`;
+        if (ro) ro.innerHTML = `pixel x = <b>${x}</b>, y = <b>${y}</b> → pixel number y · width + x = ${y} · ${IW} + ${x} = <b>${y * IW + x}</b> → × 4 bytes per pixel → byte index i = <b>${i}</b><br>data[${i} … ${i + 3}] = R ${data[i]}, G ${data[i + 1]}, B ${data[i + 2]}, A ${data[i + 3]} ${swatch1([data[i] / 255, data[i + 1] / 255, data[i + 2] / 255])}<br><span style="color:var(--mute)">the array around it:</span> <code>… ${parts.join(' ')} …</code><br><span style="color:var(--mute)">whole image: ${IW} × ${IH} = ${IW * IH} pixels = ${IW * IH * 4} bytes</span>`;
       }, { height: 320 });
       const pick = (mx, my) => {
         if (!geo) return;
@@ -194,6 +187,14 @@ Course.lesson({
       f.redraw();
     } },
     { type: 'callout', kind: 'try', title: 'Feel the formula', html: `<p>Select a pixel and press → once: the index grows by 4. Press ↓ once: it grows by 32 · 4 = 128, one whole row. That jump size, <code>width · 4</code>, is called the <b>stride</b> of the image. Off-by-one stride bugs produce the classic "slanted, sheared image" glitch.</p>` },
+    { type: 'text', html: `<p>Written as one formula, the start of a pixel's bytes is:</p>` },
+    { type: 'math', formula: `i = (<span class="hl">y</span> · width + <span class="hb">x</span>) · 4`, legend: [
+      ['i', 'index of the pixel\'s red byte in the array; green is at i + 1, blue at i + 2, alpha at i + 3'],
+      ['y', 'row number, counting from 0 at the top'],
+      ['width', 'how many pixels one row has'],
+      ['x', 'column number, counting from 0 at the left'],
+      ['4', 'bytes per pixel (R, G, B, A)'],
+    ], caption: '<code>y · width</code> skips all the full rows above; <code>+ x</code> walks along the current row; <code>· 4</code> turns a pixel number into a byte number.' },
     { type: 'callout', kind: 'nerd', title: 'Bytes on screen, floats in the renderer', html: `<p>Bytes are fine for <i>storing</i> a finished picture, but terrible for computing light: 256 steps is too coarse, and nothing can go above 255. Our renderer works with ordinary floating-point numbers from start to finish, and only converts to bytes at the very last moment, when it writes the image. In the editor, <code>render()</code> does that conversion for you: you return floats from 0 to 1, it multiplies by 255.</p>` },
     { type: 'quiz', q: 'An image is 10 pixels wide, stored as RGBA bytes. At which array index does the pixel at x = 3, y = 2 start?', options: [
       { text: '23', why: '23 is the pixel number (2 · 10 + 3). Each pixel takes 4 bytes, so multiply by 4.' },
@@ -204,8 +205,57 @@ Course.lesson({
 
     { type: 'h', text: 'Resolution, coordinates and your first shapes' },
     { type: 'text', html: `<p>The [[resolution]] is the size of the grid: a 320 × 180 canvas has 57,600 pixels. Its [[aspect ratio]] is 320 / 180 = 16 : 9. In the editor, <code>width</code> and <code>height</code> hold these sizes.</p>
-<p>Two conventions to remember. First, <b><code>y</code> grows downwards</b>: row 0 is the top. (In 3D we will flip this: there, y points up.) Second, a pixel is a small square, not a point. Pixel (0, 0) covers the square from 0 to 1 in both directions, so its <b>centre</b> is at (0.5, 0.5). When we ask "is this pixel inside a circle?", we test its centre.</p>
-<p>To draw a disc, measure how far each pixel centre is from the disc's centre, using Pythagoras (more on him in the next lesson):</p>` },
+<p>Remember that <b><code>y</code> grows downwards</b>: row 0 is the top. (In 3D we will flip this: there, y points up.)</p>
+<p>How do you draw a disc? Every pixel asks one question: "how far am I from the disc's centre?" Closer than the radius means inside. Try it on a tiny screen before any formula.</p>` },
+    { type: 'widget', title: 'How far is this pixel?', caption: 'Hover or tap a pixel to measure it. Drag the white knob to move the disc\'s centre, and change the radius. Orange pixels passed the test "distance < radius".', setup(el, api) {
+      const GW = 16, GH = 10;
+      const st = { c: [8, 5], R: 3.6, sel: [11, 3], corner: false };
+      let ro, geo = null;
+      const pc = (x, y) => st.corner ? [x, y] : [x + 0.5, y + 0.5];
+      const f = api.fig(el, (g, W, H) => {
+        g.clearRect(0, 0, W, H);
+        const ink = api.css('--ink'), mute = api.css('--mute'), ray = api.css('--ray'), nrm = api.css('--nrm'), ok = api.css('--ok'), bad = api.css('--bad'), line = api.css('--line'), card = api.css('--card');
+        const cs = Math.min((W - 24) / GW, (H - 24) / GH), ox = (W - cs * GW) / 2, oy = (H - cs * GH) / 2;
+        geo = { cs, ox, oy };
+        const S = p => [ox + p[0] * cs, oy + p[1] * cs];
+        for (let y = 0; y < GH; y++) for (let x = 0; x < GW; x++) {
+          const p = pc(x, y), d = Math.hypot(p[0] - st.c[0], p[1] - st.c[1]);
+          g.fillStyle = d < st.R ? ray : card;
+          g.globalAlpha = d < st.R ? 0.75 : 1;
+          g.fillRect(ox + x * cs + 1, oy + y * cs + 1, cs - 2, cs - 2);
+          g.globalAlpha = 1;
+          g.strokeStyle = line; g.lineWidth = 1; g.strokeRect(ox + x * cs + 1, oy + y * cs + 1, cs - 2, cs - 2);
+        }
+        api.circle(g, S(st.c), st.R * cs, mute, null, 1.2);
+        const [sx, sy] = st.sel, p = pc(sx, sy);
+        g.strokeStyle = ink; g.lineWidth = 2.5; g.strokeRect(ox + sx * cs, oy + sy * cs, cs, cs);
+        const C = S(st.c), P = S(p), K = S([p[0], st.c[1]]);
+        api.line(g, C, K, bad, 2.5, [5, 4]);
+        api.line(g, K, P, ok, 2.5, [5, 4]);
+        api.line(g, C, P, nrm, 3);
+        api.circle(g, P, 4, null, ink);
+        api.knob(g, C, '#fff');
+        const dx = p[0] - st.c[0], dy = p[1] - st.c[1], d = Math.hypot(dx, dy);
+        if (Math.abs(dx) * cs > 26) api.text(g, 'dx', (C[0] + K[0]) / 2, K[1] + (dy >= 0 ? -10 : 12), bad, 'center', 12, 700);
+        if (Math.abs(dy) * cs > 26) api.text(g, 'dy', K[0] + (dx >= 0 ? 12 : -12), (K[1] + P[1]) / 2, ok, dx >= 0 ? 'left' : 'right', 12, 700);
+        const n = v => (+v.toFixed(2)).toString();
+        if (ro) ro.innerHTML = `pixel (${sx}, ${sy}) is measured from ${st.corner ? 'its <b>corner</b>' : 'its <b>centre</b>'} (${n(p[0])}, ${n(p[1])}); the disc's centre is (${n(st.c[0])}, ${n(st.c[1])})<br>` +
+          `across: dx = ${n(p[0])} − ${n(st.c[0])} = <b>${n(dx)}</b> · down: dy = ${n(p[1])} − ${n(st.c[1])} = <b>${n(dy)}</b><br>` +
+          `distance d = √(dx² + dy²) = √(${n(dx * dx)} + ${n(dy * dy)}) = √${n(dx * dx + dy * dy)} = <b>${d.toFixed(2)}</b><br>` +
+          `d ${d < st.R ? '&lt;' : '≥'} R = ${n(st.R)} → <b>${d < st.R ? 'inside: orange' : 'outside'}</b>`;
+      }, { height: 320 });
+      const toCell = (x, y) => geo ? [Math.floor((x - geo.ox) / geo.cs), Math.floor((y - geo.oy) / geo.cs)] : null;
+      const pick = (x, y) => { const q = toCell(x, y); if (q && q[0] >= 0 && q[1] >= 0 && q[0] < GW && q[1] < GH && (q[0] !== st.sel[0] || q[1] !== st.sel[1])) { st.sel = q; f.redraw(); } };
+      api.drag(f, () => geo ? [{ x: geo.ox + st.c[0] * geo.cs, y: geo.oy + st.c[1] * geo.cs, set(x, y) { st.c = [Math.max(0, Math.min(GW, Math.round((x - geo.ox) / geo.cs * 2) / 2)), Math.max(0, Math.min(GH, Math.round((y - geo.oy) / geo.cs * 2) / 2))]; } }] : [], { onEmpty: pick });
+      f.canvas.addEventListener('pointermove', e => { if (e.buttons & 1) return; const r = f.canvas.getBoundingClientRect(); pick(e.clientX - r.left, e.clientY - r.top); });
+      const c = api.controls(el);
+      c.slider({ label: 'radius R', min: 1, max: 6, step: 0.1, value: st.R, format: v => v.toFixed(1), onInput: v => { st.R = v; f.redraw(); } });
+      c.check({ label: 'measure from the pixel\'s corner instead of its centre', value: false, onChange: v => { st.corner = v; f.redraw(); } });
+      ro = api.readout(el);
+      f.redraw();
+    } },
+    { type: 'text', html: `<p>Look at the coloured lines. The red leg goes straight across (dx), the green leg goes straight down (dy), and the blue line is the distance. They form a <b>right triangle</b>, and for right triangles Pythagoras says: the squares of the two short sides add up to the square of the long side, <code>d² = dx² + dy²</code>. Take the square root and you have d. The next lesson shows why it works.</p>
+<p>One more detail: which point of a pixel do we measure from? A pixel is a small square, not a point. Pixel (0, 0) covers the square from 0 to 1 in both directions, so its <b>centre</b> is at (0.5, 0.5). Tick the checkbox to measure from corners instead: the whole disc slides half a pixel up and left. Measuring from the centre keeps the shape where you put it.</p>` },
     { type: 'math', formula: `d = √( (<span class="hl">p<sub>x</sub></span> − c<sub>x</sub>)² + (<span class="hl">p<sub>y</sub></span> − c<sub>y</sub>)² )        inside if  d &lt; R`, legend: [
       ['p<sub>x</sub>, p<sub>y</sub>', 'the pixel centre: x + 0.5, y + 0.5'],
       ['c<sub>x</sub>, c<sub>y</sub>', 'centre of the disc, in pixels'],
@@ -247,8 +297,45 @@ expect(near(disc(X, Math.floor(height / 2 - 0.3 * height)), [1, 0.5, 0.1], 0.05)
 expect(near(disc(Math.floor(width / 2 + 0.45 * height), Y), [0.05, 0.05, 0.15], 0.05), 'a pixel 0.45 × height right of the centre is outside (dark blue)');
 expect(near(disc(0, 0), [0.05, 0.05, 0.15], 0.05), 'the top-left corner is outside (dark blue)');`,
     },
-    { type: 'callout', kind: 'try', title: 'Make it glow', html: `<p>The edge of your disc is jagged: each pixel is either fully in or fully out. Replace the <code>if</code> with a soft blend: <code>const t = smoothstep(R + 1, R - 1, d); return mix([0.05, 0.05, 0.15], [1, 0.5, 0.1], t);</code>. <code>smoothstep(a, b, x)</code> goes smoothly from 0 to 1 as <code>x</code> moves from <code>a</code> to <code>b</code>. Now try <code>R + 40</code> instead of <code>R + 1</code>: a sun with a halo.</p>` },
-    { type: 'text', html: `<p>Next, a pattern made of squares. <code>Math.floor(x / S)</code> tells you <i>which</i> square of size <code>S</code> the pixel is in: for <code>S = 20</code>, pixels 0–19 give 0, pixels 20–39 give 1, and so on. Add the column number and the row number: neighbours always differ by one, so the sum switches between even and odd from square to square.</p>` },
+    { type: 'callout', kind: 'try', title: 'Make it glow', html: `<p>The edge of your disc is jagged: each pixel is either fully in or fully out. Replace the <code>if</code> with a soft blend: <code>const t = smoothstep(R + 1, R - 1, d); return mix([0.05, 0.05, 0.15], [1, 0.5, 0.1], t);</code>. <code>smoothstep(a, b, x)</code> goes smoothly from 0 to 1 as <code>x</code> moves from <code>a</code> to <code>b</code>. <code>mix(a, b, t)</code> blends two colours: t = 0 gives a, t = 1 gives b, t = 0.5 the half-way colour. Now try <code>R + 40</code> instead of <code>R + 1</code>: a sun with a halo.</p>` },
+    { type: 'text', html: `<p>Next, a pattern made of squares. The question each pixel asks now is "which square am I in?" Hover the tiny screen below and change the square size.</p>` },
+    { type: 'widget', title: 'Which square is this pixel in?', caption: 'Each thick-bordered block is one square of S × S pixels. Hover or tap a pixel; the readout shows the column and row of its square and whether their sum is even.', setup(el, api) {
+      const GW = 24, GH = 12;
+      const st = { S: 4, sel: [13, 6] };
+      let ro, geo = null;
+      const f = api.fig(el, (g, W, H) => {
+        g.clearRect(0, 0, W, H);
+        const ink = api.css('--ink'), mute = api.css('--mute'), ray = api.css('--ray'), nrm = api.css('--nrm'), line = api.css('--line');
+        const padT = 30, padL = 34;
+        const cs = Math.min((W - padL - 12) / GW, (H - padT - 12) / GH), ox = padL + (W - padL - 12 - cs * GW) / 2, oy = padT;
+        geo = { cs, ox, oy };
+        const S = st.S;
+        for (let y = 0; y < GH; y++) for (let x = 0; x < GW; x++) {
+          const even = (Math.floor(x / S) + Math.floor(y / S)) % 2 === 0;
+          const v = byte1(even ? 0.85 : 0.15);
+          g.fillStyle = `rgb(${v},${v},${v})`;
+          g.fillRect(ox + x * cs, oy + y * cs, cs, cs);
+          g.strokeStyle = 'rgba(128,128,128,.35)'; g.lineWidth = 0.5; g.strokeRect(ox + x * cs, oy + y * cs, cs, cs);
+        }
+        for (let k = 0; k <= GW; k += S) api.line(g, [ox + k * cs, oy], [ox + k * cs, oy + GH * cs], nrm, 2);
+        for (let k = 0; k <= GH; k += S) api.line(g, [ox, oy + k * cs], [ox + GW * cs, oy + k * cs], nrm, 2);
+        for (let k = 0; k * S < GW; k++) api.text(g, 'col ' + k, ox + (Math.min(GW, (k + 0.5) * S)) * cs, oy - 12, mute, 'center', cs * S > 44 ? 11 : 9);
+        for (let k = 0; k * S < GH; k++) api.text(g, String(k), ox - 8, oy + Math.min(GH, (k + 0.5) * S) * cs, mute, 'right', 11);
+        const [sx, sy] = st.sel;
+        g.strokeStyle = ray; g.lineWidth = 3; g.strokeRect(ox + sx * cs, oy + sy * cs, cs, cs);
+        const col = Math.floor(sx / S), row = Math.floor(sy / S), sum = col + row;
+        if (ro) ro.innerHTML = `pixel x = <b>${sx}</b> → col = Math.floor(${sx} / ${S}) = Math.floor(${(sx / S).toFixed(2)}) = <b>${col}</b><br>pixel y = <b>${sy}</b> → row = Math.floor(${sy} / ${S}) = Math.floor(${(sy / S).toFixed(2)}) = <b>${row}</b><br>col + row = ${col} + ${row} = <b>${sum}</b> → ${sum % 2 === 0 ? 'even → <b>light</b>' : 'odd → <b>dark</b>'} <span style="color:var(--mute)">(${sum} % 2 = ${sum % 2})</span>`;
+      }, { height: 300 });
+      const pick = (x, y) => { if (!geo) return; const q = [Math.floor((x - geo.ox) / geo.cs), Math.floor((y - geo.oy) / geo.cs)]; if (q[0] >= 0 && q[1] >= 0 && q[0] < GW && q[1] < GH && (q[0] !== st.sel[0] || q[1] !== st.sel[1])) { st.sel = q; f.redraw(); } };
+      const ev = e => { const r = f.canvas.getBoundingClientRect(); pick(e.clientX - r.left, e.clientY - r.top); };
+      f.canvas.addEventListener('pointermove', ev);
+      f.canvas.addEventListener('pointerdown', ev);
+      const c = api.controls(el);
+      c.slider({ label: 'square size S', min: 2, max: 8, step: 1, value: st.S, format: v => v + ' px', onInput: v => { st.S = v; f.redraw(); } });
+      ro = api.readout(el);
+      f.redraw();
+    } },
+    { type: 'text', html: `<p>So <code>Math.floor(x / S)</code> tells you <i>which</i> square of size <code>S</code> the pixel is in: for <code>S = 20</code>, pixels 0–19 give 0, pixels 20–39 give 1, and so on. Moving to a neighbouring square changes either the column or the row by one, so <code>col + row</code> flips between even and odd: that is the checkerboard.</p>` },
     { type: 'code', id: 'checker', title: 'A checkerboard with Math.floor', canvas: [320, 180],
       task: `<p>Complete <code>checker(x, y)</code> with squares of size <code>S = 20</code> pixels. Compute <code>col = Math.floor(x / S)</code> and <code>row = Math.floor(y / S)</code>. When <code>col + row</code> is even, return the number <code>0.85</code> (light grey), otherwise <code>0.15</code> (dark grey). Returning a single number from <code>render</code> means a grey.</p>`,
       starter: `const S = 20;   // size of one square in pixels
@@ -283,11 +370,44 @@ expect(near(g(checker(25, 45)), 0.15, 0.01) && near(g(checker(45, 45)), 0.85, 0.
     { type: 'callout', kind: 'tip', title: 'You will see this checkerboard again', html: `<p>Use the same <code>Math.floor</code> trick on the <i>3D position</i> where a ray hits the ground, and you get the endless checkered floor of every classic ray tracing picture. You will build it at the end of the next lesson.</p>` },
 
     { type: 'h', text: 'The screen is not a ruler for light' },
-    { type: 'text', html: `<p>Here is the surprise of this lesson. Send the number 0.5 (byte 128) to a screen. How much light comes out, compared with 1.0? Not half. <b>About 21%</b>.</p>
+    { type: 'text', html: `<p>Here is the surprise of this lesson. Send the number 0.5 (byte 128) to a screen. How much light comes out, compared with 1.0? Half, surely? Test it with your own eyes before reading on.</p>` },
+    { type: 'widget', title: 'Find the real 50% grey', caption: 'The left patch is made of alternating black and white lines, one screen pixel each, so on average it emits exactly 50% of white\'s light. Step back from the screen (or squint) and move the slider until the solid patch looks just as bright.', setup(el, api) {
+      const st = { b: 128, reveal: false };
+      const half = byte1(enc1(0.5));
+      let ro;
+      const f = api.fig(el, (g, W, H) => {
+        g.clearRect(0, 0, W, H);
+        const d = f.canvas.width / W;
+        const ax = Math.round(0.06 * W * d), aw = Math.round(0.4 * W * d), ay = Math.round(0.1 * H * d), ah = Math.round(0.68 * H * d);
+        const img = g.createImageData(aw, ah);
+        for (let y = 0; y < ah; y++) { const v = ((ay + y) % 2) ? 255 : 0; for (let x = 0; x < aw; x++) { const k = (y * aw + x) * 4; img.data[k] = img.data[k + 1] = img.data[k + 2] = v; img.data[k + 3] = 255; } }
+        g.putImageData(img, ax, ay);
+        g.fillStyle = `rgb(${st.b},${st.b},${st.b})`;
+        g.fillRect(0.54 * W, 0.1 * H, 0.4 * W, 0.68 * H);
+        const ink = api.css('--ink');
+        api.text(g, 'lines: exactly 50% light', 0.26 * W, 0.88 * H, ink, 'center', 12);
+        api.text(g, `solid: byte ${st.b}`, 0.74 * W, 0.88 * H, ink, 'center', 12);
+        if (st.reveal) {
+          g.fillStyle = `rgb(${half},${half},${half})`;
+          g.fillRect(0.54 * W, 0.1 * H, 0.4 * W, 0.12 * H);
+          api.text(g, 'byte ' + half, 0.74 * W, 0.16 * H, '#000', 'center', 11, 600);
+        }
+        const s = st.b / 255;
+        if (ro) ro.innerHTML = `solid patch: byte <b>${st.b}</b> = stored ${s.toFixed(3)}` + (st.reveal ? ` → emits <b>${(dec1(s) * 100).toFixed(1)}%</b> of white's light<br>physics answer: 50% light = stored ${enc1(0.5).toFixed(3)} = <b>byte ${half}</b>. Byte 128 (the "obvious" half) emits only ${(dec1(128 / 255) * 100).toFixed(1)}%.` : '');
+      }, { height: 220 });
+      const c = api.controls(el);
+      c.slider({ label: 'solid grey (byte)', min: 0, max: 255, step: 1, value: 128, format: v => String(v), onInput: v => { st.b = v; f.redraw(); } });
+      c.check({ label: 'show the physics answer', value: false, onChange: v => { st.reveal = v; f.redraw(); } });
+      ro = api.readout(el);
+      f.redraw();
+    } },
+    { type: 'callout', kind: 'warn', title: 'If the lines look grey and blurry', html: `<p>The experiment needs one line per real screen pixel. With browser zoom other than 100%, or some display scaling settings, lines get smeared and the result shifts. Reset zoom (⌘/Ctrl + 0) and try again. On a screen that follows sRGB closely, the match lands near byte 188, far above 128.</p>` },
+    { type: 'text', html: `<p>Most people land near byte 188, not 128. Byte 128 emits only <b>about 21%</b> of white's light, not half.</p>
 <p>Screens and image files use [[srgb|sRGB]] encoding. The stored number is bent by a curve, informally called [[gamma]]: light ≈ number<sup>2.2</sup>. The reason is your eye. You are far more sensitive to differences between dark shades than between bright ones. If bytes were proportional to light, most of the 256 steps would be wasted on bright shades you cannot tell apart, and the dark shades would show visible bands. The curve spends more codes on darks, roughly matching how bright things <i>look</i>.</p>
 <p>So there are two different "brightness numbers": <b>light</b> (physical, [[linear rgb|linear]], what a renderer computes) and the <b>stored number</b> (perceptual, what the screen expects).</p>` },
     { type: 'widget', title: 'Two ramps from black to white', caption: 'Top: the stored number goes up in equal steps. Bottom: the light goes up in equal steps. Move the slider: the same grey sits at very different places on the two ramps. The chart is the sRGB curve that links them.', setup(el, api) {
-      const st = { L: 0.18, steps: false };
+      const st = { L: 0.18, steps: false, zoom: false };
+      const KNEE = 0.0031308;
       let ro;
       const f = api.fig(el, (g, W, H) => {
         g.clearRect(0, 0, W, H);
@@ -311,30 +431,45 @@ expect(near(g(checker(25, 45)), 0.15, 0.01) && near(g(checker(45, 45)), 0.85, 0.
         g.beginPath(); g.moveTo(pa[0], pa[1] + 1); g.lineTo(pa[0] - 6, pa[1] + 9); g.lineTo(pa[0] + 6, pa[1] + 9); g.fill();
         g.beginPath(); g.moveTo(pb[0], pb[1] - 1); g.lineTo(pb[0] - 6, pb[1] - 9); g.lineTo(pb[0] + 6, pb[1] - 9); g.fill();
         const gy0 = yB + rh + 22, gy1 = H - 26, gx0 = x0 + 34, gx1 = Math.min(x1, gx0 + (gy1 - gy0) * 1.9);
-        const X = u => gx0 + u * (gx1 - gx0), Y = v => gy1 - v * (gy1 - gy0);
-        api.line(g, [X(0), Y(0)], [X(1), Y(0)], mute, 1); api.line(g, [X(0), Y(0)], [X(0), Y(1)], mute, 1);
-        api.line(g, [X(0), Y(0)], [X(1), Y(1)], line, 1.5, [5, 5]);
+        const xmax = st.zoom ? 0.01 : 1, ymax = st.zoom ? Math.pow(xmax, 1 / 2.2) * 1.05 : 1;
+        const X = u => gx0 + Math.min(u, xmax) / xmax * (gx1 - gx0), Y = v => gy1 - Math.min(v, ymax) / ymax * (gy1 - gy0);
+        api.line(g, [X(0), Y(0)], [X(xmax), Y(0)], mute, 1); api.line(g, [X(0), Y(0)], [X(0), Y(ymax)], mute, 1);
+        if (st.zoom) {
+          g.strokeStyle = mute; g.lineWidth = 1.5; g.setLineDash([4, 4]); g.beginPath();
+          for (let i = 0; i <= 200; i++) { const u = i / 200 * xmax, w = Math.pow(u, 1 / 2.2); i ? g.lineTo(X(u), Y(w)) : g.moveTo(X(u), Y(w)); }
+          g.stroke(); g.setLineDash([]);
+          api.text(g, 'pure power L^(1/2.2): vertical at 0', X(0.04 * xmax) + 6, Y(Math.pow(0.04 * xmax, 1 / 2.2)) - 8, mute, 'left', 11);
+          api.line(g, [X(KNEE), Y(0)], [X(KNEE), Y(ymax)], api.css('--ok'), 1.2, [2, 3]);
+          api.text(g, 'straight part ends', X(KNEE) + 4, Y(ymax * 0.12), api.css('--ok'), 'left', 11, 600);
+        } else api.line(g, [X(0), Y(0)], [X(1), Y(1)], line, 1.5, [5, 5]);
         g.strokeStyle = nrm; g.lineWidth = 2.5; g.beginPath();
-        for (let i = 0; i <= 200; i++) { const u = i / 200; i ? g.lineTo(X(u), Y(enc1(u))) : g.moveTo(X(u), Y(enc1(u))); }
+        for (let i = 0; i <= 200; i++) { const u = i / 200 * xmax; i ? g.lineTo(X(u), Y(enc1(u))) : g.moveTo(X(u), Y(enc1(u))); }
         g.stroke();
-        api.line(g, [X(st.L), Y(0)], [X(st.L), Y(s)], ray, 1.5, [3, 3]);
-        api.line(g, [X(0), Y(s)], [X(st.L), Y(s)], ray, 1.5, [3, 3]);
-        api.circle(g, [X(st.L), Y(s)], 5, null, ray);
-        api.text(g, 'light →', X(1), Y(0) + 13, mute, 'right', 11);
-        api.text(g, 'stored', X(0) - 4, Y(1) + 2, mute, 'right', 11);
-        api.text(g, '1', X(0) - 6, Y(1) + 14, mute, 'right', 11);
+        if (st.L <= xmax) {
+          api.line(g, [X(st.L), Y(0)], [X(st.L), Y(s)], ray, 1.5, [3, 3]);
+          api.line(g, [X(0), Y(s)], [X(st.L), Y(s)], ray, 1.5, [3, 3]);
+          api.circle(g, [X(st.L), Y(s)], 5, null, ray);
+        }
+        api.text(g, 'light → ' + xmax, X(xmax), Y(0) + 13, mute, 'right', 11);
+        api.text(g, 'stored', X(0) - 4, Y(ymax) + 2, mute, 'right', 11);
+        api.text(g, String(+ymax.toFixed(2)), X(0) - 6, Y(ymax) + 14, mute, 'right', 11);
         api.text(g, '0', X(0) - 6, Y(0), mute, 'right', 11);
-        api.text(g, 'sRGB curve', X(0.55), Y(enc1(0.55)) - 14, nrm, 'left', 12, 600);
-        api.text(g, 'no curve', X(0.72), Y(0.72) + 14, mute, 'left', 11);
-        if (ro) ro.innerHTML = `light <b>${st.L.toFixed(3)}</b> (${(st.L * 100).toFixed(1)}% of white) → stored number <b>${s.toFixed(3)}</b> = byte <b>${byte1(s)}</b> ${swatch1([s, s, s])}<br><span style="color:var(--mute)">This grey sits ${(st.L * 100).toFixed(0)}% along the bottom ramp and ${(s * 100).toFixed(0)}% along the top one. The stored-number ramp looks evenly spaced; the light ramp rushes to bright.</span>`;
+        api.text(g, 'sRGB curve', X(0.55 * xmax), Y(enc1(0.55 * xmax)) + (st.zoom ? 16 : -14), nrm, 'left', 12, 600);
+        if (!st.zoom) api.text(g, 'no curve', X(0.72), Y(0.72) + 14, mute, 'left', 11);
+        const Ls = +st.L.toFixed(4);
+        const branch = st.L <= KNEE
+          ? `L = ${Ls} ≤ ${KNEE}: <b>straight part</b>, s = 12.92 · ${Ls} = ${s.toFixed(4)}`
+          : `L = ${Ls} &gt; ${KNEE}: <b>curved part</b>, s = 1.055 · ${Ls}<sup>1/2.4</sup> − 0.055 = ${s.toFixed(4)}`;
+        if (ro) ro.innerHTML = `light <b>${Ls}</b> (${(st.L * 100).toFixed(2)}% of white) → stored number <b>${s.toFixed(3)}</b> = byte <b>${byte1(s)}</b> ${swatch1([s, s, s])}<br>${branch}` + (st.zoom && st.L > xmax ? ' <span style="color:var(--mute)">(move the light slider below 0.01 to see it on the zoomed chart)</span>' : '') + `<br><span style="color:var(--mute)">This grey sits ${(st.L * 100).toFixed(0)}% along the bottom ramp and ${(s * 100).toFixed(0)}% along the top one. The stored-number ramp looks evenly spaced; the light ramp rushes to bright.</span>`;
       }, { height: 360 });
       const c = api.controls(el);
-      c.slider({ label: 'light (linear)', min: 0, max: 1, step: 0.005, value: st.L, format: v => v.toFixed(3), onInput: v => { st.L = v; f.redraw(); } });
+      c.slider({ label: 'light (linear)', min: 0, max: 1, step: 0.0005, value: st.L, format: v => v.toFixed(4), onInput: v => { st.L = v; f.redraw(); } });
       c.check({ label: 'show 11 steps instead of a smooth ramp', value: false, onChange: v => { st.steps = v; f.redraw(); } });
+      c.check({ label: 'zoom the chart into the darkest 1%', value: false, onChange: v => { st.zoom = v; f.redraw(); } });
       ro = api.readout(el);
       f.redraw();
     } },
-    { type: 'text', html: `<p>The exact sRGB curve is a short straight line near black (to avoid an infinitely steep start) followed by a power curve. Going from light to stored number is called <b>encoding</b>:</p>` },
+    { type: 'text', html: `<p>Tick the zoom box above and look near black. A pure power curve stands vertical at 0: tiny changes of light would jump to big changes of the stored number. So the exact sRGB curve starts with a short straight line and switches to a power curve after it. The readout already showed you both branches. Going from light to stored number is called <b>encoding</b>:</p>` },
     { type: 'math', formula: `s = 12.92 · <span class="hl">L</span>                          if L ≤ 0.0031308
 s = 1.055 · <span class="hl">L</span><sup>1/2.4</sup> − 0.055       otherwise`, legend: [
       ['L', 'linear light, 0 (none) to 1 (the screen\'s white)'],
@@ -348,36 +483,6 @@ L = ( (<span class="hb">s</span> + 0.055) / 1.055 )<sup>2.4</sup>        otherwi
       ['L', 'linear light, 0 to 1'],
       ['0.04045', 'where the straight part ends: 12.92 · 0.0031308 ≈ 0.04045'],
     ], caption: 'Example: s = 0.5 gives L = 0.214. Byte 128 really emits only about 21% of the light of byte 255.' },
-    { type: 'widget', title: 'Find the real 50% grey', caption: 'The left patch is made of alternating black and white lines, one screen pixel each, so on average it emits exactly 50% of white\'s light. Step back from the screen (or squint) and move the slider until the solid patch looks just as bright.', setup(el, api) {
-      const st = { b: 128, reveal: false };
-      let ro;
-      const f = api.fig(el, (g, W, H) => {
-        g.clearRect(0, 0, W, H);
-        const d = f.canvas.width / W;
-        const ax = Math.round(0.06 * W * d), aw = Math.round(0.4 * W * d), ay = Math.round(0.1 * H * d), ah = Math.round(0.68 * H * d);
-        const img = g.createImageData(aw, ah);
-        for (let y = 0; y < ah; y++) { const v = ((ay + y) % 2) ? 255 : 0; for (let x = 0; x < aw; x++) { const k = (y * aw + x) * 4; img.data[k] = img.data[k + 1] = img.data[k + 2] = v; img.data[k + 3] = 255; } }
-        g.putImageData(img, ax, ay);
-        g.fillStyle = `rgb(${st.b},${st.b},${st.b})`;
-        g.fillRect(0.54 * W, 0.1 * H, 0.4 * W, 0.68 * H);
-        const ink = api.css('--ink');
-        api.text(g, 'lines: exactly 50% light', 0.26 * W, 0.88 * H, ink, 'center', 12);
-        api.text(g, `solid: byte ${st.b}`, 0.74 * W, 0.88 * H, ink, 'center', 12);
-        if (st.reveal) {
-          g.fillStyle = 'rgb(188,188,188)';
-          g.fillRect(0.54 * W, 0.1 * H, 0.4 * W, 0.12 * H);
-          api.text(g, 'byte 188', 0.74 * W, 0.16 * H, '#000', 'center', 11, 600);
-        }
-        const s = st.b / 255;
-        if (ro) ro.innerHTML = `solid patch: byte <b>${st.b}</b> = stored ${s.toFixed(3)} → emits <b>${(dec1(s) * 100).toFixed(1)}%</b> of white's light` + (st.reveal ? `<br>physics answer: 50% light = stored 0.735 = <b>byte 188</b>. Byte 128 (the "obvious" half) emits only 21.6%.` : '');
-      }, { height: 220 });
-      const c = api.controls(el);
-      c.slider({ label: 'solid grey (byte)', min: 0, max: 255, step: 1, value: 128, format: v => String(v), onInput: v => { st.b = v; f.redraw(); } });
-      c.check({ label: 'show the physics answer', value: false, onChange: v => { st.reveal = v; f.redraw(); } });
-      ro = api.readout(el);
-      f.redraw();
-    } },
-    { type: 'callout', kind: 'warn', title: 'If the lines look grey and blurry', html: `<p>The experiment needs one line per real screen pixel. With browser zoom other than 100%, or some display scaling settings, lines get smeared and the result shifts. Reset zoom (⌘/Ctrl + 0) and try again. On a screen that follows sRGB closely, the match lands near byte 188, far above 128.</p>` },
     { type: 'callout', kind: 'history', title: 'Where gamma came from', html: `<p>Old CRT televisions turned voltage into light with a natural power curve, light ≈ voltage<sup>2.2</sup> to 2.5. Instead of fixing every TV, cameras applied the inverse curve before broadcasting. By luck, that same curve also matches human perception, so it was kept when flat screens arrived. In 1996 HP and Microsoft wrote it down as <b>sRGB</b> (standardised as IEC 61966-2-1 in 1999). It is still the default for the web, JPEG and PNG files, and almost every monitor.</p>` },
     { type: 'code', id: 'ramps', title: 'Encode light for the screen', canvas: [320, 120],
       task: `<p>Write <code>toScreen(v)</code>: the sRGB encoding from the formula above, for one number. The starter then draws two ramps: the <b>top</b> one sends the light value raw, the <b>bottom</b> one through your <code>toScreen</code>. (Do not use the built-in <code>toSRGB</code>; the check compares against it.)</p>
@@ -423,13 +528,7 @@ expect(near(toScreen(0.7), toSRGB(0.7)), 'matches the built-in toSRGB at 0.7');`
 
     { type: 'h', text: 'Mixing colours: do it in light' },
     { type: 'text', html: `<p>Physical mixing means <b>adding or averaging light</b>. Blur, anti-aliasing, resizing a photo, motion blur, averaging many random samples in a path tracer: all of them are averages of light. If your colours are stored as sRGB numbers, averaging those numbers directly is wrong, because the numbers are not proportional to light.</p>
-<p>The worst case is a red/green edge. Halfway, you want half of the red light plus half of the green light. Averaging the stored numbers gives (0.5, 0.5, 0) which decodes to only 21% red and 21% green light: a dark muddy band that does not exist in reality.</p>` },
-    { type: 'math', formula: `mix<sub>correct</sub>(a, b, t) = encode( (1 − <span class="hl">t</span>) · decode(a) + <span class="hl">t</span> · decode(b) )`, legend: [
-      ['a, b', 'two colours as stored sRGB numbers (0..1 per channel)'],
-      ['t', 'how much of b: 0 gives a, 1 gives b, 0.5 the average'],
-      ['decode', 'sRGB number → linear light (the second formula above)'],
-      ['encode', 'linear light → sRGB number (the first formula above)'],
-    ], caption: 'Decode, do the math on light, encode back. The same recipe applies to every lighting computation in this course.' },
+<p>The worst case is a red/green edge. Halfway, you want half of the red light plus half of the green light. Averaging the stored numbers gives (0.5, 0.5, 0) which decodes to only 21% red and 21% green light: a dark muddy band that does not exist in reality. See it below: move the marker into the middle of the blur.</p>` },
     { type: 'widget', title: 'Blur an edge two ways', caption: 'Both strips blur the same hard edge. The top strip averages the stored numbers; the bottom strip averages the light. Drag the white marker to read the values, change the blur width and the colour pair.', setup(el, api) {
       const pairs = { rg: [[1, 0, 0], [0, 1, 0]], by: [[0, 0, 1], [1, 1, 0]], bw: [[0, 0, 0], [1, 1, 1]], mg: [[1, 0, 1], [0, 1, 0]] };
       const st = { pair: 'rg', r: 0.2, probe: 0.5 };
@@ -459,7 +558,10 @@ expect(near(toScreen(0.7), toSRGB(0.7)), 'matches the built-in toSRGB at 0.7');`
         api.knob(g, [px, (yA + sh + yB) / 2], '#fff');
         const r = at(st.probe);
         const lumN = api.v.luminance(r.naive.map(dec1)), lumC = api.v.luminance(r.correct.map(dec1));
-        if (ro) ro.innerHTML = `mix amount t = <b>${r.w.toFixed(2)}</b><br>wrong: stored (${r.naive.map(v => v.toFixed(2)).join(', ')}) ${swatch1(r.naive)} → brightness (light) <b>${lumN.toFixed(3)}</b><br>right: stored (${r.correct.map(v => v.toFixed(2)).join(', ')}) ${swatch1(r.correct)} → brightness (light) <b>${lumC.toFixed(3)}</b>` + (lumC > 0.001 ? ` <span style="color:var(--mute)">· the wrong one lost ${Math.max(0, (1 - lumN / lumC) * 100).toFixed(0)}% of the light</span>` : '');
+        const [A, B] = pairs[st.pair], la = A.map(dec1), lb = B.map(dec1), lm = la.map((a, i) => (1 - r.w) * a + r.w * lb[i]);
+        const t3 = v => '(' + v.map(x => x.toFixed(2)).join(', ') + ')';
+        if (ro) ro.innerHTML = `mix amount t = <b>${r.w.toFixed(2)}</b><br>wrong: stored (${r.naive.map(v => v.toFixed(2)).join(', ')}) ${swatch1(r.naive)} → brightness (light) <b>${lumN.toFixed(3)}</b><br>right: stored (${r.correct.map(v => v.toFixed(2)).join(', ')}) ${swatch1(r.correct)} → brightness (light) <b>${lumC.toFixed(3)}</b>` + (lumC > 0.001 ? ` <span style="color:var(--mute)">· the wrong one lost ${Math.max(0, (1 - lumN / lumC) * 100).toFixed(0)}% of the light</span>` : '') +
+          `<br><span style="color:var(--mute)">the right one, step by step: decode → light ${t3(la)} and ${t3(lb)} → (1 − ${r.w.toFixed(2)}) · first + ${r.w.toFixed(2)} · second = ${t3(lm)} → encode → stored ${t3(r.correct)}</span>`;
       }, { height: 250 });
       api.drag(f, () => geo ? [{ x: geo.x0 + st.probe * geo.sw, y: (geo.yA + geo.sh + geo.yB) / 2, set(x) { st.probe = Math.min(1, Math.max(0, (x - geo.x0) / geo.sw)); } }] : [], { radius: 40 });
       const c = api.controls(el);
@@ -468,6 +570,13 @@ expect(near(toScreen(0.7), toSRGB(0.7)), 'matches the built-in toSRGB at 0.7');`
       ro = api.readout(el);
       f.redraw();
     } },
+    { type: 'text', html: `<p>The last line of the readout is the whole recipe. Written as a formula:</p>` },
+    { type: 'math', formula: `mix<sub>correct</sub>(a, b, t) = encode( (1 − <span class="hl">t</span>) · decode(a) + <span class="hl">t</span> · decode(b) )`, legend: [
+      ['a, b', 'two colours as stored sRGB numbers (0..1 per channel)'],
+      ['t', 'how much of b: 0 gives a, 1 gives b, 0.5 the average'],
+      ['decode', 'sRGB number → linear light (the second formula above)'],
+      ['encode', 'linear light → sRGB number (the first formula above)'],
+    ], caption: 'Decode, do the math on light, encode back. The same recipe applies to every lighting computation in this course.' },
     { type: 'callout', kind: 'history', title: 'A bug in almost every image program', html: `<p>In 2007 Eric Brasseur published "Gamma error in picture scaling", showing that nearly every popular image editor and browser shrank photos by averaging sRGB numbers directly. His test images turned into flat grey or completely different pictures when scaled down. Many programs have since added a "linear" option; many still have not. Font rendering, gradients in CSS and blur filters have had the same problem.</p>` },
     { type: 'code', id: 'mix', title: 'Mix two colours correctly', canvas: [320, 140],
       prelude: `// your toScreen from the previous exercise
