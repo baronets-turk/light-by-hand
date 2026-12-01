@@ -535,6 +535,13 @@ progressive((x, y) => {
         'Next ray: <code>const wi = sampleHemisphere(hit.n); const cos = dot(wi, hit.n); const Li = radiance(scene, add(hit.p, mul(hit.n, 1e-4)), wi, depth + 1);</code>',
         'Return <code>mul(hit.obj.material.color, mul(Li, 2 * cos))</code>. The 2 is (1/π) / (1/2π): the Lambert BRDF divided by the uniform pdf.',
       ],
+      slots: [
+        { find: `  // TODO: bounce limit`, options: ['if (depth >= scene.maxDepth) return [0, 0, 0];', 'if (depth >= scene.maxDepth) return background(scene, d);', 'if (depth <= scene.maxDepth) return [0, 0, 0];', 'if (depth >= scene.maxDepth) return hit.obj.material.color;'] },
+        { find: `  // TODO: pick a random direction wi on the hemisphere around hit.n`, options: ['const wi = sampleHemisphere(hit.n);', 'const wi = sampleHemisphere(d);', 'const wi = sampleHemisphere(mul(hit.n, -1));', 'const wi = hit.n;'] },
+        { find: `  // TODO: Li = radiance from that direction (start slightly above the surface)`, options: ['const Li = radiance(scene, add(hit.p, mul(hit.n, 1e-4)), wi, depth + 1);', 'const Li = radiance(scene, add(hit.p, mul(hit.n, 1e-4)), d, depth + 1);', 'const Li = radiance(scene, add(hit.p, mul(hit.n, 1e-4)), wi, depth);', 'const Li = background(scene, wi);'] },
+        { find: `  // TODO: return albedo * Li * 2 * cos
+  return [0, 0, 0];`, options: ['return mul(hit.obj.material.color, mul(Li, 2 * dot(wi, hit.n)));', 'return mul(hit.obj.material.color, mul(Li, dot(wi, hit.n)));', 'return mul(hit.obj.material.color, mul(Li, 2));', 'return add(hit.obj.material.color, mul(Li, 2 * dot(wi, hit.n)));'] },
+      ],
       check: PT_CHECK_BASE,
     },
     { type: 'callout', kind: 'warn', title: 'Bugs everybody writes once', html: `<ul><li><b>Image twice too dark:</b> forgot the factor 2 (you divided by π but not by the pdf). A white floor under a white sky must look exactly as bright as the sky.</li><li><b>Speckled black dots ("acne"):</b> the bounce ray starts exactly on the surface and hits it again at t ≈ 0. Offset the origin along the normal, or require t &gt; 1e-4 (the prelude does both).</li><li><b>Light leaking through the floor:</b> the random direction must be on the same side as <code>hit.n</code>, and <code>hit.n</code> must face the incoming ray. Both are handled in the prelude, but check this first in your own code later.</li><li><b>Magenta pixels:</b> a NaN somewhere, usually normalizing a zero vector.</li></ul>` },
@@ -638,6 +645,17 @@ progressive((x, y) => {
         'Bounce: <code>const wi = sampleHemisphere(hit.n); T = mul(T, mul(hit.obj.material.color, 2 * dot(wi, hit.n)));</code>',
         'Then <code>o = add(hit.p, mul(hit.n, 1e-4)); d = wi;</code> and let the loop continue (no return at the end of the loop body).',
       ],
+      slots: [
+        { find: `    // TODO: miss -> return T * background`, options: ['if (!hit) return mul(T, background(scene, d));', 'if (!hit) return background(scene, d);', 'if (!hit) return add(T, background(scene, d));', 'if (!hit) return T;'] },
+        { find: `    // TODO: bounce limit`, options: ['if (depth >= scene.maxDepth) return [0, 0, 0];', 'if (depth >= scene.maxDepth) return T;', 'if (depth <= scene.maxDepth) return [0, 0, 0];', 'if (depth >= scene.maxDepth) return mul(T, background(scene, d));'] },
+        { find: `    // TODO: random direction, update T, o and d
+    return [0, 0, 0];`, options: [
+          'const wi = sampleHemisphere(hit.n);\nT = mul(T, mul(hit.obj.material.color, 2 * dot(wi, hit.n)));\no = add(hit.p, mul(hit.n, 1e-4));\nd = wi;',
+          'const wi = sampleHemisphere(hit.n);\nT = mul(T, mul(hit.obj.material.color, dot(wi, hit.n)));\no = add(hit.p, mul(hit.n, 1e-4));\nd = wi;',
+          'const wi = sampleHemisphere(hit.n);\nT = mul(T, mul(hit.obj.material.color, 2 * dot(wi, d)));\no = add(hit.p, mul(hit.n, 1e-4));\nd = wi;',
+          'const wi = sampleHemisphere(d);\nT = mul(T, mul(hit.obj.material.color, 2 * dot(wi, hit.n)));\no = add(hit.p, mul(hit.n, 1e-4));\nd = wi;',
+        ] },
+      ],
       check: PT_CHECK_BASE,
     },
 
@@ -726,6 +744,15 @@ progressive((x, y) => {
         'Loop N times: <code>const d = sampleHemisphere([0, 1, 0]);</code> and <code>if (dot(d, SUN_DIR) &gt; SUN_COS) hits++;</code>',
         'Return the share, not the count: <code>return hits / N;</code>',
       ],
+      slots: [
+        { find: `  // TODO: N uniform directions around [0, 1, 0]; count those with dot(d, SUN_DIR) > SUN_COS
+  return 0;`, options: [
+          'for (let i = 0; i < N; i++) {\n  const d = sampleHemisphere([0, 1, 0]);\n  if (dot(d, SUN_DIR) > SUN_COS) hits++;\n}\nreturn hits / N;',
+          'for (let i = 0; i < N; i++) {\n  const d = sampleHemisphere([0, 1, 0]);\n  if (dot(d, SUN_DIR) < SUN_COS) hits++;\n}\nreturn hits / N;',
+          'for (let i = 0; i < N; i++) {\n  const d = sampleHemisphere([0, 1, 0]);\n  if (dot(d, SUN_DIR) > SUN_COS) hits++;\n}\nreturn hits / (2 * PI * N);',
+          'for (let i = 0; i < N; i++) {\n  const d = sampleHemisphere([0, 1, 0]);\n  if (dot(d, SUN_DIR) > SUN_COS) hits++;\n}\nreturn hits;',
+        ] },
+      ],
       check: `const pred = 1 - SUN_COS;
 const sh = sunHitShare(400000);
 expect(Math.abs(sh - pred) < 0.0005, 'About ' + (100 * pred).toFixed(2) + '% of uniform bounces find the sun (Ω / 2π = 1 − cos 5°): you got ' + (100 * sh).toFixed(3) + '%');
@@ -809,6 +836,22 @@ for (const k of [0, 1, 2, 3, 4, 8]) {
       hints: [
         '<code>bouncesFor</code>: two <code>if</code>s comparing <code>x</code> with <code>width / 3</code> and <code>2 * width / 3</code>.',
         '<code>averageRadiance</code>: start with <code>let sum = [0, 0, 0]</code>, add <code>radiance(sc, o, d)</code> N times with <code>add</code>, return <code>div(sum, N)</code>.',
+      ],
+      slots: [
+        { find: `  // TODO: 1, 2 or 8 depending on which third of the canvas x is in
+  return 1;`, options: [
+          'if (x < width / 3) return 1;\nif (x < 2 * width / 3) return 2;\nreturn 8;',
+          'if (x < 2 * width / 3) return 2;\nif (x < width / 3) return 1;\nreturn 8;',
+          'if (x < width / 3) return 1;\nif (x < width / 2) return 2;\nreturn 8;',
+          'if (x > width / 3) return 1;\nif (x > 2 * width / 3) return 2;\nreturn 8;',
+        ] },
+        { find: `  // TODO: average N calls of radiance(sc, o, d)
+  return [0, 0, 0];`, options: [
+          'let sum = [0, 0, 0];\nfor (let i = 0; i < N; i++) {\n  sum = add(sum, radiance(sc, o, d));\n}\nreturn div(sum, N);',
+          'let sum = [0, 0, 0];\nfor (let i = 0; i < N; i++) {\n  sum = add(sum, radiance(sc, o, d));\n}\nreturn sum;',
+          'let sum = [0, 0, 0];\nfor (let i = 0; i < N; i++) {\n  sum = radiance(sc, o, d);\n}\nreturn div(sum, N);',
+          'let sum = [0, 0, 0];\nfor (let i = 0; i < N; i++) {\n  sum = add(sum, radiance(scene, o, d));\n}\nreturn div(sum, N);',
+        ] },
       ],
       check: `expect(bouncesFor(0) === 1 && bouncesFor(width / 3 - 1) === 1, 'Left third: 1 bounce');
 expect(bouncesFor(width / 2) === 2, 'Middle third: 2 bounces');

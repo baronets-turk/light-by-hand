@@ -303,6 +303,10 @@ draw((ctx, w, h) => {
   }
 });`,
       hints: ['Inside the loop: <code>const x = random(), y = random();</code> then <code>if (x * x + y * y &lt;= 1) inside++;</code>', 'Return <code>4 * inside / N</code>.'],
+      slots: [
+        { find: `    // TODO: one dart`, options: ['const x = random(), y = random();\nif (x * x + y * y <= 1) inside++;', 'const x = random(), y = random();\nif (x + y <= 1) inside++;', 'const x = random();\nif (x * x + x * x <= 1) inside++;', 'const x = random(), y = random();\nif (x * x + y * y <= 1) inside += 4;'] },
+        { find: `  return 0;`, options: ['return 4 * inside / N;', 'return inside / N;', 'return 4 * N / inside;', 'return 4 * inside;'] },
+      ],
       check: `const e = estimatePi(400000);
 expect(Math.abs(e - PI) < 0.015, 'With 400,000 darts the estimate is within 0.015 of π (got ' + e.toFixed(4) + ')');
 let s = 0, s2 = 0; const R = 200;
@@ -408,6 +412,15 @@ for (const N of [10, 30, 100, 300, 1000, 3000, 10000, 30000]) {
 }
 chart({ lines: [{ points: errSq, label: 'x²' }, { points: errSin, label: 'sin' }, { points: ref, label: '1/√N', dash: true, color: '#888' }], logx: true, logy: true, xlabel: 'N', ylabel: 'mean |error|' });`,
       hints: ['Loop N times: <code>sum += f(a + (b - a) * random());</code>', 'Return the width times the average: <code>(b - a) * sum / N</code>.'],
+      slots: [
+        { find: `  // TODO
+  return 0;`, options: [
+          'for (let i = 0; i < N; i++) {\n  sum += f(a + (b - a) * random());\n}\nreturn (b - a) * sum / N;',
+          'for (let i = 0; i < N; i++) {\n  sum += f(a + (b - a) * random());\n}\nreturn sum / N;',
+          'for (let i = 0; i < N; i++) {\n  sum += f(a + b * random());\n}\nreturn (b - a) * sum / N;',
+          'for (let i = 0; i < N; i++) {\n  sum += f(a + (b - a) * random());\n}\nreturn sum / (N * (b - a));',
+        ] },
+      ],
       check: `expect(near(mcIntegrate(x => x * x, 0, 1, 200000), 1 / 3, 0.006), '∫₀¹ x² dx ≈ 1/3');
 expect(near(mcIntegrate(Math.sin, 0, PI, 200000), 2, 0.02), '∫₀^π sin x dx ≈ 2');
 expect(near(mcIntegrate(x => 1, 2, 5, 10), 3, 1e-9), 'A constant 1 on [2, 5] gives exactly the width, 3, with zero noise');
@@ -602,6 +615,10 @@ const hist = [];
 bins.forEach((c, k) => { const d = c / N * 20; hist.push([k / 20, d], [(k + 1) / 20, d]); });
 chart({ lines: [{ points: hist, label: 'histogram' }, { points: [[0, 0], [1, 2]], label: 'p(x) = 2x', dash: true }], xlabel: 'x', ylabel: 'density', ymin: 0, ymax: 2.2 });`,
       hints: ['The CDF of 2x is <code>P(x) = x²</code> (the area of a triangle with base x and height 2x).', 'Solve <code>x² = u</code>: <code>return Math.sqrt(random());</code>'],
+      slots: [
+        { find: `  // TODO: invert the CDF P(x) = x²
+  return random();`, options: ['return Math.sqrt(random());', 'return random() * random();', 'return 1 - Math.sqrt(random());', 'return 2 * random();'] },
+      ],
       check: `const S = []; for (let i = 0; i < 100000; i++) S.push(sample2x());
 expect(S.every(x => x >= 0 && x <= 1), 'All samples are in [0, 1]');
 const m = S.reduce((a, b) => a + b, 0) / S.length;
@@ -754,6 +771,22 @@ draw((ctx, w, h) => {
       hints: [
         '<code>const z = random(); const r = Math.sqrt(1 - z * z); const phi = 2 * PI * random();</code> then return <code>[r * Math.cos(phi), r * Math.sin(phi), z]</code>.',
         'The estimator: average <code>d[2] * 2 * PI</code> over N samples (z is cos θ, and dividing by the pdf 1/(2π) multiplies by 2π).',
+      ],
+      slots: [
+        { find: `  // TODO: z = cos(theta) is uniform in [0, 1]; phi is uniform in [0, 2π]
+  return [0, 0, 1];`, options: [
+          'const z = random();\nconst r = Math.sqrt(1 - z * z);\nconst phi = 2 * PI * random();\nreturn [r * Math.cos(phi), r * Math.sin(phi), z];',
+          'const z = Math.cos(PI / 2 * random());\nconst r = Math.sqrt(1 - z * z);\nconst phi = 2 * PI * random();\nreturn [r * Math.cos(phi), r * Math.sin(phi), z];',
+          'const z = random();\nconst r = Math.sqrt(1 - z * z);\nconst phi = PI * random();\nreturn [r * Math.cos(phi), r * Math.sin(phi), z];',
+          'const z = random();\nconst r = Math.sqrt(1 - z);\nconst phi = 2 * PI * random();\nreturn [r * Math.cos(phi), r * Math.sin(phi), z];',
+        ] },
+        { find: `  // TODO: average of cos(theta) / pdf
+  return 0;`, options: [
+          'let sum = 0;\nfor (let i = 0; i < N; i++) {\n  const d = sampleUniformHemisphere();\n  sum += d[2] * 2 * PI;\n}\nreturn sum / N;',
+          'let sum = 0;\nfor (let i = 0; i < N; i++) {\n  const d = sampleUniformHemisphere();\n  sum += d[2] / (2 * PI);\n}\nreturn sum / N;',
+          'let sum = 0;\nfor (let i = 0; i < N; i++) {\n  const d = sampleUniformHemisphere();\n  sum += d[2] * PI;\n}\nreturn sum / N;',
+          'let sum = 0;\nfor (let i = 0; i < N; i++) {\n  const d = sampleUniformHemisphere();\n  sum += d[0] * 2 * PI;\n}\nreturn sum / N;',
+        ] },
       ],
       check: `const S = []; for (let i = 0; i < 50000; i++) S.push(sampleUniformHemisphere());
 expect(S.every(d => Math.abs(length(d) - 1) < 1e-6), 'Every direction has length 1');

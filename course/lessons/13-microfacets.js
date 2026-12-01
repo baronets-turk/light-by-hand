@@ -613,6 +613,15 @@ chart({ lines, logy: true, ymin: 1e-3, ymax: 1e4, xlabel: 'angle between n and h
         'The denominator is <code>PI * d * d</code> with <code>d = NoH * NoH * (a2 - 1) + 1</code>. At NoH = 1, d equals a2.',
         '<code>const a2 = alpha * alpha; const d = NoH * NoH * (a2 - 1) + 1; return a2 / (PI * d * d);</code>',
       ],
+      slots: [
+        { find: `  // TODO: alpha² / (π · ((n·h)² · (alpha² − 1) + 1)²)
+  return 0;`, options: [
+          'const a2 = alpha * alpha;\nconst d = NoH * NoH * (a2 - 1) + 1;\nreturn a2 / (PI * d * d);',
+          'const a2 = alpha * alpha;\nconst d = NoH * NoH * (a2 - 1) + 1;\nreturn a2 / (PI * d);',
+          'const a2 = alpha;\nconst d = NoH * NoH * (a2 - 1) + 1;\nreturn a2 / (PI * d * d);',
+          'const a2 = alpha * alpha;\nconst d = NoH * (a2 - 1) + 1;\nreturn a2 / (PI * d * d);',
+        ] },
+      ],
       check: `expect(near(D_ggx(1, 0.5), 1 / (PI * 0.25), 1e-4), 'D_ggx(1, 0.5) = 1/(π·0.25) ≈ 1.2732: facing straight up, the peak is 1/(πα²)');
 expect(near(D_ggx(Math.cos(PI / 6), 0.5), 0.415752, 1e-4), 'D_ggx(cos 30°, 0.5) ≈ 0.4158');
 const integ = a => { let s = 0; const N = 6000; for (let i = 0; i < N; i++) { const t = (i + 0.5) / N * PI / 2; s += D_ggx(Math.cos(t), a) * Math.cos(t) * Math.sin(t); } return s * 2 * PI * (PI / 2) / N; };
@@ -746,6 +755,22 @@ chart({ lines, ymin: 0, ymax: 1.05, xlabel: 'angle between n and x (degrees)', y
         'Compute <code>a2 = alpha * alpha</code>, then the square root <code>Math.sqrt(a2 + (1 - a2) * NoX * NoX)</code>.',
         'At NoX = 1 the square root is 1, so G1 = 2 / (1 + 1) = 1. Use that to test your formula.',
         '<code>G_smith</code> is one line: <code>return G1(NoL, alpha) * G1(NoV, alpha);</code>',
+      ],
+      slots: [
+        { find: `  // TODO: 2·(n·x) / ((n·x) + √(alpha² + (1 − alpha²)·(n·x)²))
+  return 1;`, options: [
+          'const a2 = alpha * alpha;\nreturn 2 * NoX / (NoX + Math.sqrt(a2 + (1 - a2) * NoX * NoX));',
+          'const a2 = alpha * alpha;\nreturn NoX / (NoX + Math.sqrt(a2 + (1 - a2) * NoX * NoX));',
+          'const a2 = alpha * alpha;\nreturn 2 * NoX / (NoX + (a2 + (1 - a2) * NoX * NoX));',
+          'const a2 = alpha * alpha;\nreturn 2 * NoX / (NoX + Math.sqrt(a2 + (1 + a2) * NoX * NoX));',
+        ] },
+        { find: `  // TODO: light side times view side
+  return 1;`, options: [
+          'return G1(NoL, alpha) * G1(NoV, alpha);',
+          'return G1(NoL, alpha) + G1(NoV, alpha);',
+          'return G1(NoL, alpha) * G1(NoL, alpha);',
+          'return G1(NoL * NoV, alpha);',
+        ] },
       ],
       check: `expect(near(G1(1, 0.7), 1, 1e-6), 'G1 = 1 when looking straight down: nothing can hide anything');
 expect(near(G1(0.1, 1), 0.2 / 1.1, 1e-4), 'G1(0.1, 1) = 0.2 / 1.1 ≈ 0.1818: at grazing angles on a rough surface most facets are hidden');
@@ -1084,6 +1109,28 @@ render((x, y) => {
         'In <code>brdf</code>: <code>h = normalize(add(l, v))</code>, <code>F = F_schlick(F0, dot(v, h))</code>, and the specular colour is <code>mul(F, D_ggx(dot(n, h), alpha) * G_smith(nl, nv, alpha) / (4 * nl * nv))</code>.',
         'Diffuse for plastic: <code>div(mul(mat.color, sub(1, F)), PI)</code>. <code>sub(1, F)</code> gives [1 − F.r, 1 − F.g, 1 − F.b]. Add it to the specular part.',
       ],
+      slots: [
+        { find: `  // TODO: F0 + (1 − F0)·(1 − c)^5, for each of r, g, b
+  return F0;`, options: [
+          'const k = Math.pow(1 - clamp(c, 0, 1), 5);\nreturn [\n  F0[0] + (1 - F0[0]) * k,\n  F0[1] + (1 - F0[1]) * k,\n  F0[2] + (1 - F0[2]) * k,\n];',
+          'const k = Math.pow(clamp(c, 0, 1), 5);\nreturn [\n  F0[0] + (1 - F0[0]) * k,\n  F0[1] + (1 - F0[1]) * k,\n  F0[2] + (1 - F0[2]) * k,\n];',
+          'const k = Math.pow(1 - clamp(c, 0, 1), 5);\nreturn [\n  (1 - F0[0]) + F0[0] * k,\n  (1 - F0[1]) + F0[1] * k,\n  (1 - F0[2]) + F0[2] * k,\n];',
+          'const k = Math.pow(1 - clamp(c, 0, 1), 5);\nreturn [\n  F0[0] + (1 - F0[0]) * (1 - k),\n  F0[1] + (1 - F0[1]) * (1 - k),\n  F0[2] + (1 - F0[2]) * (1 - k),\n];',
+        ] },
+        { find: `  // TODO: half vector, alpha, F0, then D·G·F / (4·nl·nv)`, options: [
+          'const h = normalize(add(l, v));\nconst alpha = Math.max(mat.rough * mat.rough, 1e-3);\nconst F0 = mat.metal ? mat.color : [0.04, 0.04, 0.04];\nconst F = F_schlick(F0, dot(v, h));\nconst D = D_ggx(dot(n, h), alpha);\nconst G = G_smith(nl, nv, alpha);\nconst spec = mul(F, D * G / (4 * nl * nv));',
+          'const h = normalize(sub(l, v));\nconst alpha = Math.max(mat.rough * mat.rough, 1e-3);\nconst F0 = mat.metal ? mat.color : [0.04, 0.04, 0.04];\nconst F = F_schlick(F0, dot(v, h));\nconst D = D_ggx(dot(n, h), alpha);\nconst G = G_smith(nl, nv, alpha);\nconst spec = mul(F, D * G / (4 * nl * nv));',
+          'const h = normalize(add(l, v));\nconst alpha = Math.max(mat.rough, 1e-3);\nconst F0 = mat.metal ? mat.color : [0.04, 0.04, 0.04];\nconst F = F_schlick(F0, dot(v, h));\nconst D = D_ggx(dot(n, h), alpha);\nconst G = G_smith(nl, nv, alpha);\nconst spec = mul(F, D * G / (4 * nl * nv));',
+          'const h = normalize(add(l, v));\nconst alpha = Math.max(mat.rough * mat.rough, 1e-3);\nconst F0 = mat.metal ? mat.color : [0.04, 0.04, 0.04];\nconst F = F_schlick(F0, dot(v, h));\nconst D = D_ggx(dot(n, h), alpha);\nconst G = G_smith(nl, nv, alpha);\nconst spec = mul(F, D * G / (nl * nv));',
+        ] },
+        { find: `  // TODO: non-metals also get diffuse: color/π · (1 − F)
+  return div(mat.color, PI);`, options: [
+          'if (mat.metal) return spec;\nconst diffuse = div(mul(mat.color, sub(1, F)), PI);\nreturn add(spec, diffuse);',
+          'if (!mat.metal) return spec;\nconst diffuse = div(mul(mat.color, sub(1, F)), PI);\nreturn add(spec, diffuse);',
+          'if (mat.metal) return spec;\nconst diffuse = div(mul(mat.color, F), PI);\nreturn add(spec, diffuse);',
+          'if (mat.metal) return spec;\nconst diffuse = mul(mul(mat.color, sub(1, F)), PI);\nreturn add(spec, diffuse);',
+        ] },
+      ],
       check: `expect(near(F_schlick([0.04, 0.04, 0.04], 1), [0.04, 0.04, 0.04], 1e-6), 'Looking straight on (cos θ = 1), F = F0');
 expect(near(F_schlick([0.04, 0.5, 1], 0), [1, 1, 1], 1e-6), 'At 90° (cos θ = 0), every material reflects everything: F = 1');
 expect(near(F_schlick([1, 0.78, 0.34], 0.5), [1, 0.78 + 0.22 / 32, 0.34 + 0.66 / 32], 1e-5), 'Gold at 60°: F = F0 + (1 − F0)·0.5⁵');
@@ -1228,6 +1275,29 @@ progressive((x, y) => {
         'Sampling: <code>cosT = Math.sqrt((1 - u1) / (1 + (alpha*alpha - 1) * u1))</code>, <code>sinT = Math.sqrt(1 - cosT*cosT)</code>, <code>phi = 2*PI*u2</code>.',
         'With <code>const [t, b] = onb(n)</code>: <code>h = t·sinT·cos(phi) + b·sinT·sin(phi) + n·cosT</code>. Use <code>add</code> and <code>mul</code>.',
         'Weight: compute <code>nl, nv, vh, nh</code> with <code>dot</code>; bail out with <code>[0, 0, 0]</code> if any is ≤ 0; then <code>mul(F_schlick(m.color, vh), G_smith(nl, nv, alpha) * vh / (nv * nh))</code> with alpha = max(rough², 0.001).',
+      ],
+      slots: [
+        { find: `  // TODO: cos θ from u1 (see the steps above), φ = 2π·u2`, options: [
+          'const a2 = alpha * alpha;\nconst cosT = Math.sqrt((1 - u1) / (1 + (a2 - 1) * u1));\nconst sinT = Math.sqrt(Math.max(0, 1 - cosT * cosT));\nconst phi = 2 * PI * u2;',
+          'const a2 = alpha * alpha;\nconst cosT = (1 - u1) / (1 + (a2 - 1) * u1);\nconst sinT = Math.sqrt(Math.max(0, 1 - cosT * cosT));\nconst phi = 2 * PI * u2;',
+          'const a2 = alpha;\nconst cosT = Math.sqrt((1 - u1) / (1 + (a2 - 1) * u1));\nconst sinT = Math.sqrt(Math.max(0, 1 - cosT * cosT));\nconst phi = 2 * PI * u2;',
+          'const a2 = alpha * alpha;\nconst cosT = Math.sqrt((1 - u1) / (1 + (a2 - 1) * u1));\nconst sinT = Math.sqrt(Math.max(0, 1 - cosT));\nconst phi = 2 * PI * u2;',
+        ] },
+        { find: `  // TODO: build h from the tangent frame onb(n) = [t, b]
+  return n;`, options: [
+          'const [t, b] = onb(n);\nconst x = mul(t, sinT * Math.cos(phi));\nconst y = mul(b, sinT * Math.sin(phi));\nreturn normalize(add(add(x, y), mul(n, cosT)));',
+          'const [t, b] = onb(n);\nconst x = mul(t, cosT * Math.cos(phi));\nconst y = mul(b, cosT * Math.sin(phi));\nreturn normalize(add(add(x, y), mul(n, sinT)));',
+          'const [t, b] = onb(n);\nconst x = mul(t, sinT * Math.cos(phi));\nconst y = mul(b, sinT * Math.cos(phi));\nreturn normalize(add(add(x, y), mul(n, cosT)));',
+          'const [t, b] = onb(n);\nconst x = mul([1, 0, 0], sinT * Math.cos(phi));\nconst y = mul([0, 0, 1], sinT * Math.sin(phi));\nreturn normalize(add(add(x, y), mul([0, 1, 0], cosT)));',
+        ] },
+        { find: `  // TODO: return F · G · (v·h) / ((n·v)(n·h)) as [r, g, b]
+  // (or [0, 0, 0] if n·l, n·v, v·h or n·h is not positive)
+  return [0, 0, 0];`, options: [
+          'const nl = dot(n, l), nv = dot(n, v);\nconst vh = dot(v, h), nh = dot(n, h);\nif (nl <= 0 || nv <= 0 || vh <= 0 || nh <= 0) return [0, 0, 0];\nconst alpha = Math.max(m.rough * m.rough, 1e-3);\nconst F = F_schlick(m.color, vh);\nreturn mul(F, G_smith(nl, nv, alpha) * vh / (nv * nh));',
+          'const nl = dot(n, l), nv = dot(n, v);\nconst vh = dot(v, h), nh = dot(n, h);\nif (nl <= 0 || nv <= 0 || vh <= 0 || nh <= 0) return [0, 0, 0];\nconst alpha = Math.max(m.rough * m.rough, 1e-3);\nconst F = F_schlick(m.color, vh);\nreturn mul(F, G_smith(nl, nv, alpha) * vh / (nl * nh));',
+          'const nl = dot(n, l), nv = dot(n, v);\nconst vh = dot(v, h), nh = dot(n, h);\nif (nl <= 0 || nv <= 0 || vh <= 0 || nh <= 0) return [0, 0, 0];\nconst alpha = Math.max(m.rough, 1e-3);\nconst F = F_schlick(m.color, vh);\nreturn mul(F, G_smith(nl, nv, alpha) * vh / (nv * nh));',
+          'const nl = dot(n, l), nv = dot(n, v);\nconst vh = dot(v, h), nh = dot(n, h);\nif (nl <= 0 || nv <= 0 || vh <= 0 || nh <= 0) return [0, 0, 0];\nconst alpha = Math.max(m.rough * m.rough, 1e-3);\nconst F = F_schlick(m.color, vh);\nreturn mul(F, G_smith(nl, nv, alpha) * nh / (nv * vh));',
+        ] },
       ],
       check: `const up = [0, 1, 0];
 let unit = true, below = 0, half = 0;

@@ -65,8 +65,13 @@ All `html`/`task`/`q`/`explain`/`caption`/legend/option strings are HTML and sup
   pixelated: true,                     // optional; default true when width <= 200
   optional: true,                      // optional; not required for completion, no check needed
   autorun: true,                       // optional; runs once when the lesson opens (good for demos)
+  slots: [                             // Assemble mode (tap-to-pick lines instead of typing); one entry per TODO place
+    { find: `  // TODO: ...\n  const d = 0;`, options: ['right line', 'typical mistake', 'typical mistake', 'typical mistake'] },
+  ],
 }
 ```
+
+**Assemble mode.** Every required exercise with TODOs has `slots`. The block then shows a ⌨️ Write / 🧩 Assemble switch (Assemble is the default on touch screens). `find` is an exact substring of `starter` (with its indentation, the TODO comment and the placeholder line), unique, in starter order; the chosen option replaces it, indented like `find`'s first line. `options[0]` is right; the UI shuffles them. 3–4 options. Wrong options are believable mistakes of the same shape (flipped sign, swapped operands, missing normalize or square, wrong factor), never mathematically equivalent to the right one, and must fail the check: verify.mjs assembles the right options (must pass) and each wrong one (must fail). GLSL options are not run by verify; run `node tools/asmtest.mjs ../.playwright-mcp/asm.js <lesson ids> - 1` and execute that file with Playwright's run-code tool.
 
 ### JS runtime (what learner code can use)
 

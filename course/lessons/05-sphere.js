@@ -369,6 +369,22 @@ render((x, y) => {
         'After <code>if (h &lt; 0) return Infinity;</code> compute <code>const s = Math.sqrt(h);</code>, then <code>let t = -b - s; if (t &gt; 1e-4) return t;</code>',
         'Then the same with <code>t = -b + s</code>, and finally <code>return Infinity</code>.',
       ],
+      slots: [
+        { find: `  // TODO: b, c and the discriminant h  (d is unit length, so a = 1)`, options: [
+          'const b = dot(oc, d);\nconst c = dot(oc, oc) - sphere.radius * sphere.radius;\nconst h = b * b - c;',
+          'const b = dot(oc, d);\nconst c = dot(oc, oc) - sphere.radius * sphere.radius;\nconst h = b * b - 4 * c;',
+          'const b = dot(sub(sphere.center, o), d);\nconst c = dot(oc, oc) - sphere.radius * sphere.radius;\nconst h = b * b - c;',
+          'const b = dot(oc, d);\nconst c = dot(oc, oc) - sphere.radius * sphere.radius;\nconst h = b * b + c;',
+        ] },
+        { find: `  // TODO: h < 0  ->  Infinity`, options: ['if (h < 0) return Infinity;', 'if (h > 0) return Infinity;', 'if (h <= 0) return Infinity;', 'if (h < 0) return -1;'] },
+        { find: `  // TODO: try t = -b - sqrt(h), then t = -b + sqrt(h); accept only t > 1e-4
+  return Infinity;`, options: [
+          'const s = Math.sqrt(h);\nif (-b - s > 1e-4) return -b - s;\nreturn -b + s > 1e-4 ? -b + s : Infinity;',
+          'const s = Math.sqrt(h);\nif (-b + s > 1e-4) return -b + s;\nreturn -b - s > 1e-4 ? -b - s : Infinity;',
+          'const s = h;\nif (-b - s > 1e-4) return -b - s;\nreturn -b + s > 1e-4 ? -b + s : Infinity;',
+          'const s = Math.sqrt(h);\nif (-b - s > 1e-4) return -b - s;\nreturn Infinity;',
+        ] },
+      ],
       check: `const S = { center: [0, 0, -5], radius: 1 };
 expect(near(hitSphere([0, 0, 0], [0, 0, -1], S), 4), 'a ray straight at a sphere 5 units away with radius 1 hits at t = 4');
 expect(near(hitSphere([0.6, 0, 0], [0, 0, -1], S), 4.2), 'a ray offset by 0.6 hits further back, at t = 4.2 (5 − √(1 − 0.36))');
@@ -562,6 +578,17 @@ render((x, y) => {
         '<code>div(sub(p, sphere.center), sphere.radius)</code>.',
         'In the render: <code>const p = add(o, mul(d, t)); const n = sphereNormal(p, SPHERE); return add(mul(n, 0.5), 0.5);</code>',
       ],
+      slots: [
+        { find: `  // TODO: (p - center) / radius
+  return [0, 0, 1];`, options: ['return div(sub(p, sphere.center), sphere.radius);', 'return div(sub(sphere.center, p), sphere.radius);', 'return sub(p, sphere.center);', 'return div(p, sphere.radius);'] },
+        { find: `  // TODO: hit point p, normal n, and the colour n * 0.5 + 0.5
+  return [1, 0.5, 0.15];`, options: [
+          'const p = add(o, mul(d, t));\nconst n = sphereNormal(p, SPHERE);\nreturn add(mul(n, 0.5), 0.5);',
+          'const p = mul(d, t);\nconst n = sphereNormal(p, SPHERE);\nreturn add(mul(n, 0.5), 0.5);',
+          'const p = add(o, mul(d, t));\nconst n = sphereNormal(p, SPHERE);\nreturn mul(add(n, 0.5), 0.5);',
+          'const p = add(o, mul(d, t));\nconst n = sphereNormal(p, SPHERE);\nreturn add(n, 0.5);',
+        ] },
+      ],
       check: `expect(near(sphereNormal([0, 0, 1], { center: [0, 0, 0], radius: 1 }), [0, 0, 1]), 'the front point of a unit sphere has normal (0, 0, 1)');
 expect(near(sphereNormal([1, 3, 1], { center: [1, 1, 1], radius: 2 }), [0, 1, 0]), 'the top of a radius-2 sphere at (1,1,1) has normal (0, 1, 0): you divided by the radius, not by 1');
 const q = normalize([1, -2, 2]);
@@ -684,6 +711,14 @@ render((x, y) => {
       hints: [
         'A miss is <code>Infinity</code>, so a hit is <code>t &lt; Infinity</code>.',
         '<code>if (t &lt; Infinity &amp;&amp; (best === null || t &lt; best.t)) best = { t, sphere: s };</code>',
+      ],
+      slots: [
+        { find: `    // TODO: keep this hit if it is a hit at all, and nearer than best`, options: [
+          'if (t < Infinity && (best === null || t < best.t)) best = { t, sphere: s };',
+          'if (best === null || t < best.t) best = { t, sphere: s };',
+          'if (t < Infinity && (best === null || t > best.t)) best = { t, sphere: s };',
+          'if (t < Infinity) best = { t, sphere: s };',
+        ] },
       ],
       check: `const A = { center: [0, 0, -5], radius: 1 }, B = { center: [0, 0, -10], radius: 1 }, Cb = { center: [0, 0, 5], radius: 1 };
 const h1 = nearestSphere([B, A], [0, 0, 0], [0, 0, -1]);
@@ -821,6 +856,10 @@ render((x, y) => {
       hints: [
         'At t = near, (far − t) / (far − near) = 1; at t = far it is 0.',
         '<code>return clamp((far - t) / (far - near), 0, 1);</code> (the runtime’s <code>clamp</code>). Infinity works out by itself: (far − Infinity) is −Infinity, clamped to 0.',
+      ],
+      slots: [
+        { find: `  // TODO: 1 at near, 0 at far, linear between, clamped to 0..1
+  return 0;`, options: ['return clamp((far - t) / (far - near), 0, 1);', 'return clamp((t - near) / (far - near), 0, 1);', 'return (far - t) / (far - near);', 'return clamp((far - t) / far, 0, 1);'] },
       ],
       check: `expect(near(depthGray(2, 2, 10), 1), 'at t = near the grey is 1 (white)');
 expect(near(depthGray(10, 2, 10), 0), 'at t = far the grey is 0 (black)');

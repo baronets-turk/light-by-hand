@@ -344,6 +344,10 @@ render(function (x, y) {
         '<code>dot(d, n)</code> is a number; <code>mul(n, number)</code> scales the normal.',
         '<code>return sub(d, mul(n, 2 * dot(d, n)));</code>',
       ],
+      slots: [
+        { find: `  // TODO: d minus 2 times (d · n) times n
+  return d;`, options: ['return sub(d, mul(n, 2 * dot(d, n)));', 'return add(d, mul(n, 2 * dot(d, n)));', 'return sub(d, mul(n, dot(d, n)));', 'return sub(n, mul(d, 2 * dot(d, n)));'] },
+      ],
       check: `const __s = Math.SQRT1_2;
 expect(near(reflect([__s, -__s, 0], [0, 1, 0]), [__s, __s, 0]), 'A ray going down-right at 45° onto a floor leaves up-right at 45°');
 expect(near(reflect([0, -1, 0], [0, 1, 0]), [0, 1, 0]), 'Straight down onto a floor: straight back up');
@@ -504,6 +508,18 @@ render(function (x, y) {
         'First line: <code>if (depth &gt; MAX_DEPTH) return [0, 0, 0];</code>',
         'The reflected ray: <code>var seen = trace(scene, add(hit.p, mul(hit.n, EPS)), reflect(d, hit.n), depth + 1);</code>',
         '<code>return add(mul(local, 1 - m.mirror), mul(mul(m.color, seen), m.mirror));</code> (and return <code>local</code> early when there is no mirror).',
+      ],
+      slots: [
+        { find: `  // TODO 1: if depth > MAX_DEPTH, return black`, options: ['if (depth > MAX_DEPTH) return [0, 0, 0];', 'if (depth < MAX_DEPTH) return [0, 0, 0];', 'if (depth > MAX_DEPTH) return sky(d);', 'if (depth > MAX_DEPTH) return [1, 1, 1];'] },
+        { find: `  // TODO 2: if m.mirror, reflect d around hit.n, trace that ray from
+  //         hit.p + hit.n * EPS with depth + 1, and blend:
+  //         (1 - m.mirror) * local + m.mirror * (m.color ⊙ reflected)
+  return local;`, options: [
+          'if (!m.mirror) return local;\nvar origin = add(hit.p, mul(hit.n, EPS));\nvar seen = trace(scene, origin, reflect(d, hit.n), depth + 1);\nvar tinted = mul(m.color, seen);\nreturn add(mul(local, 1 - m.mirror), mul(tinted, m.mirror));',
+          'if (!m.mirror) return local;\nvar origin = sub(hit.p, mul(hit.n, EPS));\nvar seen = trace(scene, origin, reflect(d, hit.n), depth + 1);\nvar tinted = mul(m.color, seen);\nreturn add(mul(local, 1 - m.mirror), mul(tinted, m.mirror));',
+          'if (!m.mirror) return local;\nvar origin = add(hit.p, mul(hit.n, EPS));\nvar seen = trace(scene, origin, reflect(d, hit.n), depth + 1);\nvar tinted = mul(m.color, seen);\nreturn add(mul(local, m.mirror), mul(tinted, 1 - m.mirror));',
+          'if (!m.mirror) return local;\nvar origin = add(hit.p, mul(hit.n, EPS));\nvar seen = trace(scene, origin, reflect(d, hit.n), depth + 1);\nvar tinted = mul(seen, m.mirror);\nreturn add(mul(local, 1 - m.mirror), mul(tinted, m.mirror));',
+        ] },
       ],
       check: `const __mir = (k) => ({ type: 'sphere', center: [0, 0, -3], radius: 1, material: { color: [1, 1, 1], mirror: k } });
 const __sc = { ambient: [0, 0, 0], lights: [], objects: [__mir(1)] };
@@ -721,6 +737,16 @@ render(function (x, y) {
         '<code>var k = 1 - eta * eta * (1 - cosI * cosI);</code> then <code>if (k &lt; 0) return null;</code>',
         '<code>return add(mul(d, eta), mul(n, eta * cosI - Math.sqrt(k)));</code>',
       ],
+      slots: [
+        { find: `  // TODO 1: k = 1 - eta² (1 - cosI²); if k < 0 return null`, options: [
+          'var k = 1 - eta * eta * (1 - cosI * cosI);\nif (k < 0) return null;',
+          'var k = 1 - eta * (1 - cosI * cosI);\nif (k < 0) return null;',
+          'var k = 1 - eta * eta * (1 - cosI);\nif (k < 0) return null;',
+          'var k = 1 - eta * eta * cosI * cosI;\nif (k < 0) return null;',
+        ] },
+        { find: `  // TODO 2: return eta·d + (eta·cosI - √k)·n
+  return d;`, options: ['return add(mul(d, eta), mul(n, eta * cosI - Math.sqrt(k)));', 'return add(mul(d, eta), mul(n, eta * cosI + Math.sqrt(k)));', 'return add(mul(d, eta), mul(n, eta * cosI - k));', 'return add(mul(d, eta), mul(n, cosI - Math.sqrt(k)));'] },
+      ],
       check: `expect(near(refract([0, 0, -1], [0, 0, 1], 1 / 1.5), [0, 0, -1]), 'A ray hitting glass head-on goes straight through');
 const __d45 = normalize([1, 0, -1]);
 const __t = refract(__d45, [0, 0, 1], 1 / 1.5);
@@ -844,6 +870,15 @@ chart({ lines: [{ points: glassPts, label: 'glass' }, { points: waterPts, label:
       hints: [
         '<code>var r0 = (n1 - n2) / (n1 + n2); r0 = r0 * r0;</code>',
         '<code>return r0 + (1 - r0) * Math.pow(1 - cosTheta, 5);</code>',
+      ],
+      slots: [
+        { find: `  // TODO: r0 = ((n1 - n2) / (n1 + n2))²; return r0 + (1 - r0)(1 - cosTheta)^5
+  return 0;`, options: [
+          'var r0 = Math.pow((n1 - n2) / (n1 + n2), 2);\nreturn r0 + (1 - r0) * Math.pow(1 - cosTheta, 5);',
+          'var r0 = Math.abs((n1 - n2) / (n1 + n2));\nreturn r0 + (1 - r0) * Math.pow(1 - cosTheta, 5);',
+          'var r0 = Math.pow((n1 - n2) / (n1 + n2), 2);\nreturn r0 + (1 - r0) * Math.pow(cosTheta, 5);',
+          'var r0 = Math.pow((n1 - n2) / (n1 + n2), 2);\nreturn (1 - r0) + r0 * Math.pow(1 - cosTheta, 5);',
+        ] },
       ],
       check: `expect(near(schlick(1, 1, 1.5), 0.04), 'Head-on, glass reflects F0 = ((1 − 1.5) / (1 + 1.5))² = 4%');
 expect(near(schlick(1, 1, 1.333), 0.0204, 1e-3), 'Head-on, water reflects about 2%');
@@ -990,13 +1025,31 @@ render(function (x, y) {
         '<code>if (t) F = schlick(hit.front ? -dot(d, hit.n) : -dot(t, hit.n), n1, n2);</code>',
         '<code>var col = mul(trace(scene, add(hit.p, mul(hit.n, EPS)), reflect(d, hit.n), depth + 1), F); if (t) col = add(col, mul(trace(scene, sub(hit.p, mul(hit.n, EPS)), t, depth + 1), 1 - F)); return col;</code>',
       ],
+      slots: [
+        { find: `    // TODO 1: t = refract(d, hit.n, n1 / n2)`, options: ['var t = refract(d, hit.n, n1 / n2);', 'var t = refract(d, hit.n, n2 / n1);', 'var t = refract(d, mul(hit.n, -1), n1 / n2);', 'var t = refract(hit.n, d, n1 / n2);'] },
+        { find: `    // TODO 2: F = 1 if t is null, else schlick(cos, n1, n2)
+    //         (cos = -d·n when entering, -t·n when leaving)`, options: [
+          'var F = 1;\nif (t) {\n  var cos = hit.front ? -dot(d, hit.n) : -dot(t, hit.n);\n  F = schlick(cos, n1, n2);\n}',
+          'var F = 1;\nif (t) {\n  var cos = hit.front ? -dot(d, hit.n) : -dot(t, hit.n);\n  F = 1 - schlick(cos, n1, n2);\n}',
+          'var F = 1;\nif (t) {\n  var cos = hit.front ? dot(d, hit.n) : dot(t, hit.n);\n  F = schlick(cos, n1, n2);\n}',
+        ] },
+        { find: `    // TODO 3: F × trace(reflected) + (1 - F) × trace(refracted)
+    //         reflected starts at p + n·EPS, refracted at p - n·EPS
+    return [0, 0, 0];`, options: [
+          'var rOrig = add(hit.p, mul(hit.n, EPS));\nvar col = mul(trace(scene, rOrig, reflect(d, hit.n), depth + 1), F);\nif (t) {\n  var tOrig = sub(hit.p, mul(hit.n, EPS));\n  col = add(col, mul(trace(scene, tOrig, t, depth + 1), 1 - F));\n}\nreturn col;',
+          'var rOrig = add(hit.p, mul(hit.n, EPS));\nvar col = mul(trace(scene, rOrig, reflect(d, hit.n), depth + 1), F);\nif (t) {\n  var tOrig = add(hit.p, mul(hit.n, EPS));\n  col = add(col, mul(trace(scene, tOrig, t, depth + 1), 1 - F));\n}\nreturn col;',
+          'var rOrig = add(hit.p, mul(hit.n, EPS));\nvar col = mul(trace(scene, rOrig, reflect(d, hit.n), depth + 1), 1 - F);\nif (t) {\n  var tOrig = sub(hit.p, mul(hit.n, EPS));\n  col = add(col, mul(trace(scene, tOrig, t, depth + 1), F));\n}\nreturn col;',
+          'var rOrig = add(hit.p, mul(hit.n, EPS));\nvar col = mul(trace(scene, rOrig, reflect(d, hit.n), depth + 1), F);\nif (t) {\n  var tOrig = sub(hit.p, mul(hit.n, EPS));\n  col = add(col, mul(trace(scene, tOrig, t, depth + 1), F));\n}\nreturn col;',
+        ] },
+      ],
       check: `const __sc = { ambient: [0, 0, 0], lights: [], objects: [
   { type: 'sphere', center: [0, 0, -4], radius: 1, material: { color: [1, 1, 1], glass: 1.5 } },
   { type: 'plane', point: [0, 0, 1], normal: [0, 0, -1], material: { color: [0, 0, 0] } } ] };
 const __c = trace(__sc, [0, 0, 0], [0, 0, -1], 0);
 expect(near(__c, mul(sky([0, 0, -1]), 0.96 * 0.96), 2e-3), 'Through the centre of a glass ball, in front of a black wall: 96% gets in, 96% of that gets out, so you see 92.16% of the sky behind it');
 const __in = trace(__sc, [0, 0.8, -4], [0, 0, -1], 1);
-expect(Array.isArray(__in) && __in.every(isFinite), 'A ray inside the ball hitting the surface at 53° (beyond the critical angle) is handled without crashing (refract returned null, F = 1)');`,
+expect(Array.isArray(__in) && __in.every(isFinite), 'A ray inside the ball hitting the surface at 53° (beyond the critical angle) is handled without crashing (refract returned null, F = 1)');
+expect(near(__in, trace(__sc, add([0, 0.8, -4.6], mul([0, -0.8, 0.6], EPS)), reflect([0, 0, -1], [0, -0.8, 0.6]), 2), 1e-4), 'Beyond the critical angle nothing gets out: the ray inside sees only its own reflection (F = 1)');`,
     },
     { type: 'callout', kind: 'history', title: 'Turner Whitted, 1980', html: `<p>In "An Improved Illumination Model for Shaded Display" (Communications of the ACM, 1980), Turner Whitted at Bell Labs proposed exactly what you just wrote: at every hit, shade with the lights and shadow rays, then recursively spawn a reflection ray and a refraction ray. His images of glass and mirror balls over a checkerboard took on the order of an hour each on a VAX-11/780 minicomputer. Your browser rendered a similar one in a second or two. (Whitted used constant reflection and transmission weights per material; adding Fresnel, as you did, came a little later.)</p>` },
     { type: 'callout', kind: 'warn', title: 'What Whitted cannot do', html: `<p>Look at the shadow under the glass ball: it is as black as the mirror ball's shadow. Real glass balls cast a light shadow with a bright focused spot in the middle, a [[caustic]]. Our shadow rays treat glass as an opaque wall, because finding the paths from the sun <i>through</i> the glass to the floor is a needle-in-a-haystack search that a deterministic tracer cannot do. The same goes for blurry reflections, soft shadows and light bouncing off the floor onto the balls. All of these appear naturally with path tracing. Also note the jagged edges and the shimmering checkerboard near the horizon: one ray per pixel is not enough to average a pixel's area; more samples per pixel will fix that too.</p>` },

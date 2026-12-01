@@ -338,6 +338,23 @@ render((x, y) => {
         'For v, flip it: <code>v = 1 - 2 * (y + 0.5) / height</code>.',
         'Round disc: <code>(u * aspect) ** 2 + v * v &lt; 0.36</code>.',
       ],
+      slots: [
+        { find: `  // TODO: pixel centre, then rescale to -1..+1. Remember: y = 0 is the TOP row,
+  // but v must be +1 at the top.
+  const u = 0;
+  const v = 0;`, options: [
+          'const u = 2 * (x + 0.5) / width - 1;\nconst v = 1 - 2 * (y + 0.5) / height;',
+          'const u = 2 * x / width - 1;\nconst v = 1 - 2 * y / height;',
+          'const u = 2 * (x + 0.5) / width - 1;\nconst v = 2 * (y + 0.5) / height - 1;',
+          'const u = (x + 0.5) / width - 0.5;\nconst v = 0.5 - (y + 0.5) / height;',
+        ] },
+        { find: `  // TODO: this disc is stretched. Make it round using aspect.
+  const inside = u * u + v * v < 0.6 * 0.6;`, options: [
+          'const inside = (u * aspect) ** 2 + v * v < 0.6 * 0.6;',
+          'const inside = (u / aspect) ** 2 + v * v < 0.6 * 0.6;',
+          'const inside = u * u + (v * aspect) ** 2 < 0.6 * 0.6;',
+        ] },
+      ],
       check: `expect(typeof screenUV === 'function', 'screenUV is defined');
 expect(near(screenUV(0, 0), [-1 + 1 / width, 1 - 1 / height]), 'top-left pixel centre is at (−1 + 1/width, 1 − 1/height): half a pixel in from the corner');
 expect(near(screenUV(width - 1, height - 1), [1 - 1 / width, -1 + 1 / height]), 'bottom-right pixel centre mirrors the top-left one');
@@ -603,6 +620,16 @@ render((x, y) => {
         '<code>right = normalize(cross(forward, [0, 1, 0]))</code>, <code>up = cross(right, forward)</code>.',
         '<code>tanHalf = Math.tan(fovDeg * PI / 360)</code>: half of fovDeg · π / 180.',
       ],
+      slots: [
+        { find: `  // TODO 1: forward = unit vector from pos toward lookAt
+  const forward = [0, 0, 0];`, options: ['const forward = normalize(sub(lookAt, pos));', 'const forward = normalize(sub(pos, lookAt));', 'const forward = sub(lookAt, pos);', 'const forward = normalize(lookAt);'] },
+        { find: `  // TODO 2: right = normalize(cross(forward, [0, 1, 0]))
+  const right = [0, 0, 0];`, options: ['const right = normalize(cross(forward, [0, 1, 0]));', 'const right = normalize(cross([0, 1, 0], forward));', 'const right = cross(forward, [0, 1, 0]);', 'const right = normalize(cross(forward, [1, 0, 0]));'] },
+        { find: `  // TODO 3: up = cross(right, forward)
+  const up = [0, 0, 0];`, options: ['const up = cross(right, forward);', 'const up = cross(forward, right);', 'const up = [0, 1, 0];', 'const up = cross(right, [0, 1, 0]);'] },
+        { find: `  // TODO 4: tan of HALF the field of view. Math.tan wants radians: deg * PI / 180
+  const tanHalf = 0;`, options: ['const tanHalf = Math.tan(fovDeg * PI / 360);', 'const tanHalf = Math.tan(fovDeg * PI / 180);', 'const tanHalf = Math.tan(fovDeg / 2);', 'const tanHalf = Math.tan(fovDeg * PI / 180) / 2;'] },
+      ],
       check: `const c0 = makeCamera([0, 0, 0], [0, 0, -1], 90);
 expect(near(c0.forward, [0, 0, -1]) && near(c0.right, [1, 0, 0]) && near(c0.up, [0, 1, 0]), 'a camera looking down −z has forward (0,0,−1), right (1,0,0), up (0,1,0)');
 expect(near(c0.tanHalf, 1), 'fov 90° → tanHalf = tan(45°) = 1');
@@ -719,6 +746,24 @@ render((x, y) => {
         '<code>u = (2 * (x + 0.5) / width - 1) * aspect * cam.tanHalf</code> and <code>v = (1 - 2 * (y + 0.5) / height) * cam.tanHalf</code>.',
         '<code>d = normalize(add(add(cam.forward, mul(cam.right, u)), mul(cam.up, v)))</code>.',
       ],
+      slots: [
+        { find: `  // TODO 1: screen position of the pixel centre, -1..+1, v positive at the top
+  // TODO 2: scale u by aspect, then both by cam.tanHalf
+  const u = 0;
+  const v = 0;`, options: [
+          'const u = (2 * (x + 0.5) / width - 1) * aspect * cam.tanHalf;\nconst v = (1 - 2 * (y + 0.5) / height) * cam.tanHalf;',
+          'const u = (2 * (x + 0.5) / width - 1) * cam.tanHalf;\nconst v = (1 - 2 * (y + 0.5) / height) * aspect * cam.tanHalf;',
+          'const u = (2 * (x + 0.5) / width - 1) * aspect;\nconst v = (1 - 2 * (y + 0.5) / height);',
+          'const u = (2 * (x + 0.5) / width - 1) * aspect * cam.tanHalf;\nconst v = (2 * (y + 0.5) / height - 1) * cam.tanHalf;',
+        ] },
+        { find: `  // TODO 3: d = normalize(forward + u * right + v * up)
+  const d = [0, 0, -1];`, options: [
+          'const d = normalize(add(add(cam.forward, mul(cam.right, u)), mul(cam.up, v)));',
+          'const d = add(add(cam.forward, mul(cam.right, u)), mul(cam.up, v));',
+          'const d = normalize(add(add([0, 0, -1], mul(cam.right, u)), mul(cam.up, v)));',
+          'const d = normalize(add(add(cam.forward, mul(cam.up, u)), mul(cam.right, v)));',
+        ] },
+      ],
       check: `const c0 = makeCamera([0, 0, 0], [0, 0, -1], 90);
 const mid = cameraRay(c0, width / 2 - 0.5, height / 2 - 0.5);
 expect(near(mid.d, [0, 0, -1]) && near(mid.o, [0, 0, 0]), 'the ray through the exact image centre starts at the camera and points straight forward');
@@ -726,6 +771,8 @@ const a = cameraRay(c0, 0, 0).d, b = cameraRay(c0, width - 1, height - 1).d;
 expect(near(length(a), 1) && near(a, [-b[0], -b[1], b[2]]), 'corner rays are unit length and mirror-symmetric: top-left = bottom-right with x and y negated');
 expect(near(cameraRay(c0, -0.5, height / 2 - 0.5).d, normalize([-width / height, 0, -1])), 'the left image edge is at u = −aspect · tan(fov/2): the aspect ratio is applied to u');
 expect(near(cameraRay(c0, width / 2 - 0.5, -0.5).d, normalize([0, 1, -1])), 'the top image edge is 45° up for a 90° vertical fov: v is +1 at the top');
+const c6 = makeCamera([0, 0, 0], [0, 0, -1], 60);
+expect(near(cameraRay(c6, width / 2 - 0.5, -0.5).d, normalize([0, Math.tan(PI / 6), -1])), 'with a 60° fov the top edge is 30° up: u and v are both scaled by cam.tanHalf');
 const c1 = makeCamera([5, 2, 0], [0, 2, 0], 60);
 const r1 = cameraRay(c1, width / 2 - 0.5, height / 2 - 0.5);
 expect(near(r1.d, [-1, 0, 0]) && near(r1.o, [5, 2, 0]), 'with a turned camera the centre ray follows cam.forward and starts at cam.pos: use the camera’s axes, not fixed ones');`,
@@ -835,6 +882,15 @@ render((x, y) => sky(cameraRay(cam, x, y).d), { gamma: true });`,
       hints: [
         'Use <code>mix(a, b, t)</code> from the runtime: <code>mix(HORIZON, ZENITH, d[1])</code>.',
         'Keep the result in a variable <code>c</code> so you can add the sun afterwards: <code>if (dot(d, SUN) &gt; 0.99863) c = add(c, [20, 18, 14]);</code>',
+      ],
+      slots: [
+        { find: `  // TODO: gradient by d[1] (see the task), then the sun
+  return [0.5, 0.5, 0.5];`, options: [
+          'let c;\nif (d[1] >= 0) c = mix(HORIZON, ZENITH, d[1]);\nelse c = mix(GROUND, [0.03, 0.03, 0.03], Math.min(1, -3 * d[1]));\nif (dot(d, SUN) > 0.99863) c = add(c, [20, 18, 14]);\nreturn c;',
+          'let c;\nif (d[1] >= 0) c = mix(ZENITH, HORIZON, d[1]);\nelse c = mix(GROUND, [0.03, 0.03, 0.03], Math.min(1, -3 * d[1]));\nif (dot(d, SUN) > 0.99863) c = add(c, [20, 18, 14]);\nreturn c;',
+          'let c;\nif (d[1] >= 0) c = mix(HORIZON, ZENITH, d[1]);\nelse c = mix(GROUND, [0.03, 0.03, 0.03], Math.min(1, 3 * d[1]));\nif (dot(d, SUN) > 0.99863) c = add(c, [20, 18, 14]);\nreturn c;',
+          'let c;\nif (d[1] >= 0) c = mix(HORIZON, ZENITH, d[1]);\nelse c = mix(GROUND, [0.03, 0.03, 0.03], Math.min(1, -3 * d[1]));\nif (dot(d, SUN) > 3) c = add(c, [20, 18, 14]);\nreturn c;',
+        ] },
       ],
       check: `expect(typeof sky === 'function', 'sky is defined');
 const up = sky([0, 1, 0]), hor = sky([1, 0, 0]), down = sky([0, -1, 0]);

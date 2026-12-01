@@ -240,6 +240,24 @@ body.dragging{-webkit-user-select:none;user-select:none}
 .cl.bad{color:var(--bad)}
 .cl.mute{color:var(--mute)}
 @media(max-width:860px){.cb-body{grid-template-columns:minmax(0,1fr)}.cb-right{border-left:0;border-top:1px solid #22242a}}
+.cb-mode{display:inline-flex;border:1px solid var(--line);border-radius:999px;overflow:hidden;order:9}
+.cb-mode button{font:inherit;font-size:13px;padding:4px 11px;border:0;background:transparent;color:var(--mute);cursor:pointer}
+.cb-mode button.on{background:var(--ink);color:var(--bg);font-weight:600}
+.asm{position:relative;background:var(--ed-bg)}
+.asm-code{margin:0;padding:12px 14px;font-size:13.5px;line-height:21px;color:var(--ed-ink);white-space:pre;overflow-x:auto;tab-size:2;max-height:none}
+.asm-slot{display:inline-block;vertical-align:top;font:inherit;line-height:21px;white-space:pre;text-align:left;color:var(--ed-ink);background:rgba(255,179,138,.12);border:1px dashed #ffb38a;border-radius:6px;padding:0 8px 0 4px;margin:-1px 0;cursor:pointer}
+.asm-slot.empty{background:rgba(255,179,138,.2)}
+.asm-slot.open{border-style:solid;box-shadow:0 0 0 2px rgba(255,179,138,.35)}
+.asm-slot.sol{border-color:#a98bff;background:rgba(169,139,255,.16);cursor:default}
+.asm-n{display:inline-block;min-width:16px;margin-right:6px;padding:0 4px;border-radius:4px;background:#ffb38a;color:#1a1b1f;font-weight:700;font-size:11.5px;text-align:center}
+.asm-given{background:rgba(169,139,255,.12);border-radius:4px}
+.asm-empty{color:#ffb38a;font-style:italic}
+.asm-menu{display:none;position:absolute;left:10px;right:10px;z-index:5;background:#24262d;border:1px solid #3a3d46;border-radius:10px;padding:8px;box-shadow:0 10px 30px rgba(0,0,0,.45)}
+.asm-menu.in{display:flex;flex-direction:column;gap:6px}
+.asm-mh{font-size:12.5px;color:#9a9da6;padding:2px 4px 4px}
+.asm-opt{font:inherit;text-align:left;background:#1b1c21;border:1px solid #33363e;border-radius:8px;padding:0;cursor:pointer;color:var(--ed-ink)}
+.asm-opt:hover,.asm-opt.on{border-color:#ffb38a}
+.asm-opt pre{margin:0;padding:8px 10px;font-size:13px;line-height:19px;white-space:pre-wrap;overflow-wrap:anywhere}
 
 /* editor */
 .ed{display:flex;font-family:var(--mono);font-size:13.5px;line-height:21px;background:var(--ed-bg);color:var(--ed-ink);max-height:620px;overflow-y:auto;position:relative}
@@ -510,6 +528,8 @@ const store = (() => {
   s.done = s.done || {};
   s.code = s.code || {};
   s.codeT = s.codeT || {};
+  s.asm = s.asm || {};
+  s.asmT = s.asmT || {};
   s.last = s.last || null;
   s.lastT = s.lastT || 0;
   return s;
@@ -524,6 +544,11 @@ function mergeInto(remote) {
   for (const k in remote.code || {}) {
     const t = Number(rt[k]) || 0;
     if (typeof remote.code[k] === 'string' && (store.code[k] === undefined || t > (store.codeT[k] || 0))) { store.code[k] = remote.code[k]; store.codeT[k] = t; }
+  }
+  const at = remote.asmT || {};
+  for (const k in remote.asm || {}) {
+    const t = Number(at[k]) || 0;
+    if (Array.isArray(remote.asm[k]) && (store.asm[k] === undefined || t > (store.asmT[k] || 0))) { store.asm[k] = remote.asm[k]; store.asmT[k] = t; }
   }
   if ((Number(remote.lastT) || 0) > store.lastT && typeof remote.last === 'string') { store.last = remote.last; store.lastT = Number(remote.lastT); }
 }
@@ -794,7 +819,7 @@ function Editor(parent, opts) {
     root,
     get value() { return ta.value; },
     set(v) { ta.focus(); ta.select(); insert(v); ta.setSelectionRange(0, 0); ta.scrollTop = 0; scroller.scrollLeft = 0; },
-    setError(line) { errLine = line || 0; paintErr(); if (line) { const r = root.getBoundingClientRect(); const y = r.top + PAD + (line - 1) * LH; if (y < 60 || y > innerHeight - 60) window.scrollBy({ top: y - innerHeight / 2, behavior: 'smooth' }); } },
+    setError(line) { errLine = line || 0; paintErr(); if (line && root.offsetParent) { const r = root.getBoundingClientRect(); const y = r.top + PAD + (line - 1) * LH; if (y < 60 || y > innerHeight - 60) window.scrollBy({ top: y - innerHeight / 2, behavior: 'smooth' }); } },
     focus() { ta.focus(); },
   };
 }
@@ -1149,6 +1174,81 @@ function renderQuiz(b, lesson, i) {
   return d;
 }
 
+/** Builds the program for Assemble mode: each slot's `find` text in the starter is replaced by the chosen option, indented like `find`. pick(k) returns the option text for slot k, or null for an empty slot. */
+function assembleCode(starter, slots, pick) {
+  let s = starter;
+  slots.forEach((sl, k) => {
+    const ind = (sl.find.match(/^[ \t]*/) || [''])[0];
+    const opt = pick(k);
+    const txt = opt === null ? ind + '/* choose */' : opt.split('\n').map(l => ind + l).join('\n');
+    s = s.replace(sl.find, () => txt);
+  });
+  return s;
+}
+function seededOrder(seed, n) {
+  let x = 0;
+  for (const ch of seed) x = (x * 31 + ch.charCodeAt(0)) >>> 0;
+  const a = [...Array(n).keys()];
+  for (let i = n - 1; i > 0; i--) { x = (x * 1103515245 + 12345) >>> 0; const j = (x >>> 8) % (i + 1); [a[i], a[j]] = [a[j], a[i]]; }
+  return a;
+}
+const COARSE = matchMedia('(pointer: coarse)').matches;
+const asmPreferred = () => store.asmMode !== undefined ? store.asmMode : COARSE;
+
+function AsmView(parent, b, key, lang, onChange) {
+  const root = h('div', 'asm');
+  const pre = h('pre', 'hl asm-code');
+  const menu = h('div', 'asm-menu');
+  root.append(pre, menu);
+  parent.append(root);
+  const n = b.slots.length;
+  let picks = Array.isArray(store.asm[key]) && store.asm[key].length === n ? store.asm[key].slice() : Array(n).fill(-1);
+  let reveal = false, open = -1;
+  const orders = b.slots.map((sl, k) => seededOrder(key + ':' + k, sl.options.length));
+  const chosen = k => reveal || b.slots[k].given ? 0 : picks[k];
+  function paint() {
+    let html = '', pos = 0, vis = 0;
+    b.slots.forEach((sl, k) => {
+      const at = b.starter.indexOf(sl.find, pos);
+      const ind = (sl.find.match(/^[ \t]*/) || [''])[0];
+      html += highlight(b.starter.slice(pos, at), lang) + ind;
+      const c = chosen(k);
+      if (sl.given) { html += `<span class="asm-given">${highlight(sl.options[0].split('\n').join('\n' + ind), lang)}</span>`; pos = at + sl.find.length; return; }
+      const body = c < 0 ? '<span class="asm-empty">tap to choose</span>' : highlight(sl.options[c].split('\n').join('\n' + ind), lang);
+      html += `<button class="asm-slot${c < 0 ? ' empty' : ''}${open === k ? ' open' : ''}${reveal ? ' sol' : ''}" data-k="${k}"><span class="asm-n">${++vis}</span>${body}</button>`;
+      pos = at + sl.find.length;
+    });
+    html += highlight(b.starter.slice(pos), lang);
+    pre.innerHTML = html;
+    pre.querySelectorAll('.asm-slot').forEach(btn => { btn.onclick = () => toggle(+btn.dataset.k); });
+    placeMenu();
+  }
+  function placeMenu() {
+    if (open < 0) { menu.classList.remove('in'); menu.innerHTML = ''; root.style.minHeight = ''; return; }
+    const sl = b.slots[open];
+    menu.innerHTML = `<div class="asm-mh">Slot ${b.slots.slice(0, open + 1).filter(s => !s.given).length}: pick the line that fits</div>`;
+    orders[open].forEach(j => {
+      const o = h('button', 'asm-opt' + (picks[open] === j ? ' on' : ''), `<pre class="hl">${highlight(sl.options[j], lang)}</pre>`);
+      o.dataset.i = j;
+      o.onclick = () => { picks[open] = j; store.asm[key] = picks.slice(); store.asmT[key] = Date.now(); save(); const nx = b.slots.findIndex((_, q) => chosen(q) < 0); open = -1; paint(); onChange(); if (nx >= 0) toggle(nx); };
+      menu.append(o);
+    });
+    const btn = pre.querySelector(`.asm-slot[data-k="${open}"]`);
+    menu.style.top = (btn.offsetTop + btn.offsetHeight + 4) + 'px';
+    menu.classList.add('in');
+    root.style.minHeight = (menu.offsetTop + menu.offsetHeight + 12) + 'px';
+  }
+  function toggle(k) { if (reveal) return; open = open === k ? -1 : k; paint(); }
+  paint();
+  return {
+    root,
+    get value() { return assembleCode(b.starter, b.slots, k => chosen(k) < 0 ? null : b.slots[k].options[chosen(k)]); },
+    get complete() { return b.slots.every((_, k) => chosen(k) >= 0); },
+    reveal(on) { reveal = on; open = -1; paint(); },
+    reset() { picks = Array(n).fill(-1); store.asm[key] = picks.slice(); store.asmT[key] = Date.now(); save(); open = -1; paint(); },
+  };
+}
+
 function renderCode(b, lesson, i) {
   const key = blockKey(lesson, b, i);
   const lang = b.lang || 'js';
@@ -1158,6 +1258,13 @@ function renderCode(b, lesson, i) {
   head.append(h('b', 'cb-title', esc(b.title || 'Exercise')));
   const state = h('span', 'cb-state', b.optional ? 'optional' : (store.done[key] ? 'passed' : 'to do'));
   head.append(state);
+  const hasAsm = Array.isArray(b.slots) && b.slots.length > 0;
+  let asmOn = hasAsm && asmPreferred();
+  let modeSw = null;
+  if (hasAsm) {
+    modeSw = h('div', 'cb-mode', '<button data-m="0">⌨️ Write</button><button data-m="1">🧩 Assemble</button>');
+    head.append(modeSw);
+  }
   d.append(head);
   if (b.task) d.append(h('div', 'cb-task prose', rich(b.task)));
   if (b.prelude) {
@@ -1183,6 +1290,18 @@ function renderCode(b, lesson, i) {
     onChange: v => { if (!showingSolution) { mine = v; store.code[key] = v; store.codeT[key] = Date.now(); save(); } },
     onRun: () => run(),
   });
+  const asm = hasAsm ? AsmView(left, b, key, lang, () => {}) : null;
+  const setMode = on => {
+    asmOn = on;
+    ed.root.style.display = on ? 'none' : '';
+    asm.root.style.display = on ? '' : 'none';
+    modeSw.querySelectorAll('button').forEach(x => x.classList.toggle('on', (x.dataset.m === '1') === on));
+    d.classList.toggle('asm-on', on);
+  };
+  if (hasAsm) {
+    modeSw.querySelectorAll('button').forEach(x => { x.onclick = () => { const on = x.dataset.m === '1'; store.asmMode = on; save(); setMode(on); }; });
+    setMode(asmOn);
+  }
   const [cw, ch] = b.canvas || (lang === 'glsl' ? [480, 270] : [320, 180]);
   const outWrap = h('div', 'cb-out');
   let canvas = null;
@@ -1237,7 +1356,8 @@ function renderCode(b, lesson, i) {
   bHint.onclick = () => { if (hintN < b.hints.length) { hintBox.append(h('div', 'hint prose', `<b>Hint ${hintN + 1}.</b> ` + rich(b.hints[hintN]))); hintN++; updHint(); } };
   bSol.onclick = () => {
     showingSolution = !showingSolution;
-    ed.set(showingSolution ? b.solution : mine);
+    if (asm && asmOn) asm.reveal(showingSolution);
+    else ed.set(showingSolution ? b.solution : mine);
     bSol.textContent = showingSolution ? 'Back to my code' : 'Show solution';
     d.classList.toggle('sol', showingSolution);
   };
@@ -1246,6 +1366,7 @@ function renderCode(b, lesson, i) {
     if (Date.now() - armed > 3000) { armed = Date.now(); bReset.textContent = 'Click again to reset'; setTimeout(() => { bReset.textContent = 'Reset'; }, 3000); return; }
     armed = 0; bReset.textContent = 'Reset';
     showingSolution = false; bSol.textContent = 'Show solution'; d.classList.remove('sol');
+    if (asm && asmOn) { asm.reveal(false); asm.reset(); return; }
     mine = b.starter; store.code[key] = b.starter; store.codeT[key] = Date.now(); save(); ed.set(b.starter);
   };
 
@@ -1266,7 +1387,8 @@ function renderCode(b, lesson, i) {
     stop();
     ed.setError(0);
     cons.innerHTML = '';
-    const code = ed.value;
+    if (asm && asmOn && !asm.complete) { line('mute', 'Pick a line for every numbered slot first: tap a slot to see the choices.'); return; }
+    const code = asm && asmOn ? asm.value : ed.value;
     if (lang === 'glsl') {
       if (!gl) {
         try { gl = GLRunner(canvas, b, (t, data) => {
@@ -2484,10 +2606,17 @@ function disc(x, y) {
 
 render(disc);`,
       hints: ['<code>const dx = px - cx, dy = py - cy;</code> then <code>Math.sqrt(dx * dx + dy * dy)</code>.', 'Then <code>if (d &lt; R) return [1, 0.5, 0.1];</code> before the last return.'],
+      slots: [
+        { find: `  // TODO: distance from (px, py) to (cx, cy)
+  const d = 0;`, options: ['const dx = px - cx, dy = py - cy;\nconst d = Math.sqrt(dx * dx + dy * dy);', 'const dx = px - cx, dy = py - cy;\nconst d = dx * dx + dy * dy;', 'const dx = px - cx, dy = py - cy;\nconst d = Math.abs(dx) + Math.abs(dy);', 'const dx = px - cx, dy = py - cy;\nconst d = Math.sqrt(dx * dx + dy * dy) - R;'] },
+        { find: `  // TODO: inside (d < R) -> orange, outside -> dark blue
+  return [0.05, 0.05, 0.15];`, options: ['if (d < R) return [1, 0.5, 0.1];\nreturn [0.05, 0.05, 0.15];', 'if (d > R) return [1, 0.5, 0.1];\nreturn [0.05, 0.05, 0.15];', 'if (d < 2 * R) return [1, 0.5, 0.1];\nreturn [0.05, 0.05, 0.15];', 'if (d < R * R) return [1, 0.5, 0.1];\nreturn [0.05, 0.05, 0.15];'] },
+      ],
       check: `expect(typeof disc === 'function', 'disc(x, y) is defined');
 const X = Math.floor(width / 2), Y = Math.floor(height / 2);
 expect(near(disc(X, Y), [1, 0.5, 0.1], 0.05), 'the pixel at the centre is orange [1, 0.5, 0.1]');
 expect(near(disc(X, Math.floor(height / 2 - 0.3 * height)), [1, 0.5, 0.1], 0.05), 'a pixel 0.3 × height above the centre is still inside (orange)');
+expect(near(disc(X + Math.floor(0.2 * height), Y - Math.floor(0.2 * height)), [1, 0.5, 0.1], 0.05), 'a pixel 0.2 × height right and 0.2 × height up (0.28 × height away diagonally) is inside: the disc is round');
 expect(near(disc(Math.floor(width / 2 + 0.45 * height), Y), [0.05, 0.05, 0.15], 0.05), 'a pixel 0.45 × height right of the centre is outside (dark blue)');
 expect(near(disc(0, 0), [0.05, 0.05, 0.15], 0.05), 'the top-left corner is outside (dark blue)');`,
     },
@@ -2553,9 +2682,17 @@ function checker(x, y) {
 
 render(checker);`,
       hints: ['<code>const col = Math.floor(x / S);</code> and the same for <code>row</code> with <code>y</code>.', '<code>return (col + row) % 2 === 0 ? 0.85 : 0.15;</code>'],
+      slots: [
+        { find: `  // TODO: which column of squares is x in? which row is y in?
+  const col = 0;
+  const row = 0;`, options: ['const col = Math.floor(x / S);\nconst row = Math.floor(y / S);', 'const col = Math.floor(x * S);\nconst row = Math.floor(y * S);', 'const col = Math.round(x / S);\nconst row = Math.round(y / S);', 'const col = x % S;\nconst row = y % S;'] },
+        { find: `  // TODO: (col + row) even -> 0.85, odd -> 0.15.   Hint: n % 2 is 0 for even n
+  return 0.85;`, options: ['return (col + row) % 2 === 0 ? 0.85 : 0.15;', 'return (col + row) % 2 === 1 ? 0.85 : 0.15;', 'return (col * row) % 2 === 0 ? 0.85 : 0.15;', 'return col % 2 === 0 ? 0.85 : 0.15;'] },
+      ],
       check: `expect(typeof checker === 'function', 'checker(x, y) is defined');
 const g = v => typeof v === 'number' ? v : v[0];
 expect(near(g(checker(0, 0)), 0.85, 0.01), 'the top-left square is light (0.85)');
+expect(near(g(checker(15, 5)), 0.85, 0.01), 'pixel (15, 5) is in the first square too: light');
 expect(near(g(checker(19, 19)), 0.85, 0.01), 'pixel (19, 19) is still in the first square: light');
 expect(near(g(checker(20, 0)), 0.15, 0.01), 'pixel (20, 0) starts the second column: dark (0.15)');
 expect(near(g(checker(5, 25)), 0.15, 0.01), 'pixel (5, 25) is in the second row: dark');
@@ -2706,6 +2843,11 @@ render((x, y) => {
   return toScreen(light);
 });`,
       hints: ['Use an <code>if</code>: <code>if (v &lt;= 0.0031308) return 12.92 * v;</code>', 'The power is <code>Math.pow(v, 1 / 2.4)</code>; then multiply by 1.055 and subtract 0.055.'],
+      slots: [
+        { find: `  // TODO:  v <= 0.0031308  ->  12.92 * v
+  //        otherwise       ->  1.055 * v^(1/2.4) - 0.055   (use Math.pow)
+  return v;`, options: ['if (v <= 0.0031308) return 12.92 * v;\nreturn 1.055 * Math.pow(v, 1 / 2.4) - 0.055;', 'if (v <= 0.0031308) return 12.92 * v;\nreturn 1.055 * Math.pow(v, 2.4) - 0.055;', 'if (v <= 0.0031308) return v / 12.92;\nreturn 1.055 * Math.pow(v, 1 / 2.4) - 0.055;', 'if (v <= 0.0031308) return 12.92 * v;\nreturn Math.pow(v, 1 / 2.2);'] },
+      ],
       check: `expect(typeof toScreen === 'function', 'toScreen(v) is defined');
 expect(near(toScreen(0), 0) && near(toScreen(1), 1), 'black stays 0 and white stays 1');
 expect(near(toScreen(0.5), 0.7354), 'half the light is stored as 0.735 (byte 188)');
@@ -2818,6 +2960,13 @@ render((x, y) => {
   return mixLinear(RED, GREEN, t);
 });`,
       hints: ['<code>toLinear</code> mirrors <code>toScreen</code>: <code>if (s &lt;= 0.04045) return s / 12.92;</code> otherwise <code>Math.pow((s + 0.055) / 1.055, 2.4)</code>.', 'In <code>mixLinear</code>: <code>const la = a.map(v =&gt; toLinear(v));</code>, the same for <code>b</code>, then <code>mix(la, lb, t)</code>.', 'Finish with <code>return m.map(v =&gt; toScreen(v));</code>'],
+      slots: [
+        { find: `  // TODO:  s <= 0.04045  ->  s / 12.92
+  //        otherwise     ->  ((s + 0.055) / 1.055)^2.4
+  return s;`, options: ['if (s <= 0.04045) return s / 12.92;\nreturn Math.pow((s + 0.055) / 1.055, 2.4);', 'if (s <= 0.04045) return s / 12.92;\nreturn Math.pow((s + 0.055) / 1.055, 1 / 2.4);', 'if (s <= 0.04045) return s * 12.92;\nreturn Math.pow((s + 0.055) / 1.055, 2.4);', 'if (s <= 0.04045) return s / 12.92;\nreturn Math.pow((s - 0.055) / 1.055, 2.4);'] },
+        { find: `  // TODO: 1) decode both colours (a.map(toLinear))  2) mix  3) encode back with toScreen
+  return mix(a, b, t);`, options: ['const m = mix(a.map(toLinear), b.map(toLinear), t);\nreturn m.map(toScreen);', 'const m = mix(a.map(toScreen), b.map(toScreen), t);\nreturn m.map(toLinear);', 'const m = mix(a.map(toLinear), b.map(toLinear), t);\nreturn m;', 'const m = mix(a, b, t);\nreturn m.map(toScreen);'] },
+      ],
       check: `expect(typeof toLinear === 'function' && typeof mixLinear === 'function', 'toLinear and mixLinear are defined');
 expect(near(toLinear(0.5), 0.2140), 'stored 0.5 decodes to 0.214 of the light');
 expect(near(toLinear(0.02), 0.02 / 12.92, 1e-5), 'very dark values use the straight part: 0.02 / 12.92');
@@ -3297,6 +3446,15 @@ draw((ctx, w, h) => {
   }
 });`,
       hints: ['Component by component: <code>return [a[0] + b[0], a[1] + b[1], a[2] + b[2]];</code> and the same shape for <code>sub</code> and <code>scale</code>.', '<code>Math.sqrt(a[0] * a[0] + a[1] * a[1] + a[2] * a[2])</code>', 'In <code>normalize</code>, compute <code>const l = length(a);</code> once, then divide each component by <code>l</code>.'],
+      slots: [
+        { find: `function add(a, b) {
+  return [0, 0, 0];   // TODO`, options: ['function add(a, b) {\n  return [a[0] + b[0], a[1] + b[1], a[2] + b[2]];', 'function add(a, b) {\n  return [a[0] * b[0], a[1] * b[1], a[2] * b[2]];', 'function add(a, b) {\n  return [a[0] + b[2], a[1] + b[1], a[2] + b[0]];', 'function add(a, b) {\n  return [a[0] + b[0], a[1] + b[1]];'] },
+        { find: `function sub(a, b) {
+  return [0, 0, 0];   // TODO`, options: ['function sub(a, b) {\n  return [a[0] - b[0], a[1] - b[1], a[2] - b[2]];', 'function sub(a, b) {\n  return [b[0] - a[0], b[1] - a[1], b[2] - a[2]];', 'function sub(a, b) {\n  return [a[0] / b[0], a[1] / b[1], a[2] / b[2]];', 'function sub(a, b) {\n  return [a[0] - b[0], a[1] - b[1]];'] },
+        { find: `  return [0, 0, 0];   // TODO: multiply each component by s`, options: ['return [a[0] * s, a[1] * s, a[2] * s];', 'return [a[0] + s, a[1] + s, a[2] + s];', 'return [a[0] / s, a[1] / s, a[2] / s];', 'return [a[0] * s, a[1], a[2]];'] },
+        { find: `  return 0;           // TODO: Pythagoras in 3D`, options: ['return Math.sqrt(a[0] * a[0] + a[1] * a[1] + a[2] * a[2]);', 'return a[0] * a[0] + a[1] * a[1] + a[2] * a[2];', 'return Math.sqrt(a[0] * a[0] + a[1] * a[1]);', 'return Math.sqrt(a[0] + a[1] + a[2]);'] },
+        { find: `  return a;           // TODO: divide by length(a)`, options: ['const l = length(a);\nreturn [a[0] / l, a[1] / l, a[2] / l];', 'const l = length(a);\nreturn [a[0] * l, a[1] * l, a[2] * l];', 'const l = a[0] + a[1] + a[2];\nreturn [a[0] / l, a[1] / l, a[2] / l];', 'const l = Math.max(a[0], a[1], a[2]);\nreturn [a[0] / l, a[1] / l, a[2] / l];'] },
+      ],
       check: `expect(near(add([1, 2, 3], [4, 5, 6]), [5, 7, 9]), 'add([1,2,3], [4,5,6]) = [5, 7, 9]');
 expect(near(sub([5, 7, 9], [4, 5, 6]), [1, 2, 3]), 'sub([5,7,9], [4,5,6]) = [1, 2, 3]');
 expect(near(scale([1, -2, 3], 2), [2, -4, 6]) && near(scale([1, -2, 3], -1), [-1, 2, -3]), 'scale([1,-2,3], 2) = [2, -4, 6], and scaling by -1 flips the arrow');
@@ -3387,6 +3545,12 @@ function glow(x, y) {
 
 render(glow, { gamma: true });`,
       hints: ['<code>const d = length(sub(p, C));</code>', '<code>const b = 1 / (1 + (d / 20) * (d / 20));</code>'],
+      slots: [
+        { find: `  // TODO: distance from p to C  (use sub and length)
+  const d = 0;`, options: ['const d = length(sub(p, C));', 'const d = sub(p, C);', 'const d = length(p) - length(C);', 'const d = length(sub(p, C)) / width;'] },
+        { find: `  // TODO: brightness = 1 / (1 + (d / 20)^2)
+  const b = 1;`, options: ['const b = 1 / (1 + (d / 20) * (d / 20));', 'const b = 1 / (1 + d / 20);', 'const b = 1 - (d / 20) * (d / 20);', 'const b = (d / 20) * (d / 20);'] },
+      ],
       check: `expect(typeof glow === 'function', 'glow(x, y) is defined');
 const X = Math.floor(width / 2), Y = Math.floor(height / 2);
 expect(near(glow(X, Y), [1, 0.55, 0.2], 0.01), 'at the centre the glow is the full colour [1, 0.55, 0.2]');
@@ -3475,6 +3639,10 @@ render((x, y) => {
   return col;
 });`,
       hints: ['The distance from p to c is <code>length(sub(p, c))</code>.', '<code>return length(sub(p, c)) - r;</code>'],
+      slots: [
+        { find: `  // TODO: distance from p to c, minus the radius
+  return 0;`, options: ['return length(sub(p, c)) - r;', 'return r - length(sub(p, c));', 'return length(sub(p, c));', 'return length(p) - length(c) - r;'] },
+      ],
       check: `expect(typeof sdCircle === 'function', 'sdCircle(p, c, r) is defined');
 expect(near(sdCircle([8, 0, 0], [0, 0, 0], 5), 3), 'a point 8 from the centre of a radius-5 circle is 3 outside');
 expect(near(sdCircle([0, 0, 0], [0, 0, 0], 5), -5), 'the centre is 5 inside: -5');
@@ -3647,6 +3815,13 @@ render((x, y) => {
   return mix(sky, [square, square, square], fog);
 }, { gamma: true });`,
       hints: ['<code>pointAt</code> is one line: <code>return add(o, scale(d, t));</code>', 'In <code>hitFloor</code>: <code>const t = (-1 - o[1]) / d[1];</code>', 'Guard both ends: <code>if (d[1] === 0) return Infinity;</code> first, and finish with <code>return t &gt; 0 ? t : Infinity;</code>'],
+      slots: [
+        { find: `  return o;            // TODO: o + t * d   (use add and scale)`, options: ['return add(o, scale(d, t));', 'return scale(add(o, d), t);', 'return add(d, scale(o, t));', 'return sub(o, scale(d, t));'] },
+        { find: `  // TODO: if d[1] is 0 -> Infinity
+  //       t = (-1 - o[1]) / d[1]
+  //       positive t -> t, otherwise Infinity
+  return Infinity;`, options: ['if (d[1] === 0) return Infinity;\nconst t = (-1 - o[1]) / d[1];\nreturn t > 0 ? t : Infinity;', 'if (d[1] === 0) return Infinity;\nconst t = (1 + o[1]) / d[1];\nreturn t > 0 ? t : Infinity;', 'if (d[1] === 0) return Infinity;\nconst t = (-1 - o[1]) * d[1];\nreturn t > 0 ? t : Infinity;', 'if (d[1] === 0) return Infinity;\nconst t = (-1 - o[1]) / d[1];\nreturn t;'] },
+      ],
       check: `expect(near(pointAt([1, 2, 3], [0, 0, -1], 4), [1, 2, -1]), 'from (1,2,3) going down -z for 4 units lands at (1, 2, -1)');
 expect(near(pointAt([0, 0, 0], [0.6, 0.8, 0], 5), [3, 4, 0]), 'pointAt([0,0,0], [0.6,0.8,0], 5) = [3, 4, 0]');
 expect(near(hitFloor([0, 0, 0], [0, -1, 0]), 1), 'looking straight down from the origin, the floor y = -1 is 1 away');
@@ -3931,6 +4106,12 @@ render((x, y) => {
   return k > 0 ? [k, 0.45 * k, 0.1 * k] : [0.1 * -k, 0.35 * -k, -k];
 }, { gamma: true });`,
       hints: ['<code>return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];</code>', 'In <code>angleBetween</code>: <code>const c = dot(a, b) / (length(a) * length(b));</code> then <code>Math.min(1, Math.max(-1, c))</code>.', '<code>return Math.acos(safe) * 180 / Math.PI;</code>'],
+      slots: [
+        { find: `  return 0;   // TODO: multiply matching components, add them up`, options: ['return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];', 'return [a[0] * b[0], a[1] * b[1], a[2] * b[2]];', 'return a[0] * b[1] + a[1] * b[2] + a[2] * b[0];', 'return (a[0] + b[0]) * (a[1] + b[1]) * (a[2] + b[2]);'] },
+        { find: `  // TODO: cos = dot / (length(a) * length(b)), clamp it to [-1, 1],
+  //       Math.acos, then convert radians to degrees (* 180 / Math.PI)
+  return 0;`, options: ['const c = dot(a, b) / (length(a) * length(b));\nconst safe = Math.min(1, Math.max(-1, c));\nreturn Math.acos(safe) * 180 / Math.PI;', 'const c = dot(a, b) / (length(a) * length(b));\nconst safe = Math.max(-1, c);\nreturn Math.acos(safe) * 180 / Math.PI;', 'const c = dot(a, b) / (length(a) * length(b));\nconst safe = Math.min(1, Math.max(-1, c));\nreturn Math.acos(safe) * Math.PI / 180;', 'const c = dot(a, b);\nconst safe = Math.min(1, Math.max(-1, c));\nreturn Math.acos(safe) * 180 / Math.PI;'] },
+      ],
       check: `expect(near(dot([1, 2, 3], [4, -5, 6]), 12), 'dot([1,2,3], [4,-5,6]) = 4 - 10 + 18 = 12');
 expect(near(dot([1, 0, 0], [0, 1, 0]), 0) && near(dot([2, 3, 0], [-3, 2, 5]), 0), 'perpendicular vectors have dot product 0');
 expect(near(dot([0, 3, 4], [0, 3, 4]), 25), 'v · v = |v|²: (0,3,4)·(0,3,4) = 25');
@@ -4110,6 +4291,10 @@ render((x, y) => {
   return [(0.5 + 0.5 * around[0]) * stripes, (0.5 + 0.5 * around[1]) * stripes, 0.6 * stripes];
 }, { gamma: true });`,
       hints: ['Three components, each a difference of two products: <code>[a[1] * b[2] - a[2] * b[1], …, …]</code>.', 'The second one is <code>a[2] * b[0] - a[0] * b[2]</code> (z x minus x z), the third <code>a[0] * b[1] - a[1] * b[0]</code>.'],
+      slots: [
+        { find: `  // TODO: [ay*bz - az*by,  az*bx - ax*bz,  ax*by - ay*bx]
+  return [0, 0, 0];`, options: ['return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];', 'return [a[2] * b[1] - a[1] * b[2], a[0] * b[2] - a[2] * b[0], a[1] * b[0] - a[0] * b[1]];', 'return [a[1] * b[2] - a[2] * b[1], a[0] * b[2] - a[2] * b[0], a[0] * b[1] - a[1] * b[0]];', 'return [a[1] * b[2] + a[2] * b[1], a[2] * b[0] + a[0] * b[2], a[0] * b[1] + a[1] * b[0]];'] },
+      ],
       check: `expect(near(cross([1, 0, 0], [0, 1, 0]), [0, 0, 1]), 'x × y = z');
 expect(near(cross([0, 1, 0], [0, 0, 1]), [1, 0, 0]) && near(cross([0, 0, 1], [1, 0, 0]), [0, 1, 0]), 'y × z = x and z × x = y');
 expect(near(cross([0, 1, 0], [1, 0, 0]), [0, 0, -1]), 'swapping the order flips the result: y × x = -z');
@@ -4228,6 +4413,13 @@ draw((ctx, w, h) => {
   }
 });`,
       hints: ['Helper: <code>const helper = Math.abs(n[0]) &gt; 0.9 ? [0, 1, 0] : [1, 0, 0];</code>', '<code>const t = normalize(cross(helper, n));</code>', 'Then <code>const b = cross(n, t);</code> (in this order, so that cross(t, b) = n).'],
+      slots: [
+        { find: `  // TODO: 1) pick a helper axis that is not (nearly) parallel to n
+  //       2) t = normalize(cross(helper, n))
+  //       3) b = cross(n, t)
+  const t = [1, 0, 0];
+  const b = [0, 1, 0];`, options: ['const helper = Math.abs(n[0]) > 0.9 ? [0, 1, 0] : [1, 0, 0];\nconst t = normalize(cross(helper, n));\nconst b = cross(n, t);', 'const helper = Math.abs(n[1]) > 0.9 ? [0, 1, 0] : [1, 0, 0];\nconst t = normalize(cross(helper, n));\nconst b = cross(n, t);', 'const helper = Math.abs(n[0]) > 0.9 ? [0, 1, 0] : [1, 0, 0];\nconst t = normalize(cross(helper, n));\nconst b = cross(t, n);', 'const helper = Math.abs(n[0]) > 0.9 ? [0, 1, 0] : [1, 0, 0];\nconst t = cross(helper, n);\nconst b = cross(n, t);'] },
+      ],
       check: `expect(typeof onb === 'function', 'onb(n) is defined');
 const ns = [[0, 0, 1], [0, 0, -1], [0, 1, 0], [0, -1, 0], [1, 0, 0], [-1, 0, 0], normalize([1, 2, 3]), normalize([-0.3, 0.95, 0.1]), normalize([0.99, 0.01, 0.1]), normalize([0.2, -0.5, -0.8])];
 const bad = (test) => ns.filter(n => { const r = onb(n); return !Array.isArray(r) || !test(r[0], r[1], n); }).map(n => '(' + n.map(v => +v.toFixed(2)).join(', ') + ')');
@@ -4419,6 +4611,13 @@ render((x, y) => {
   return [COLOR[0] * k, COLOR[1] * k, COLOR[2] * k];
 }, { gamma: true });`,
       hints: ['<code>const r2 = u * u + v * v; if (r2 &gt; 1) return null;</code>', 'Inside: <code>return [u, v, Math.sqrt(1 - r2)];</code>', '<code>return Math.max(0, dot(n, normalize(l)));</code>'],
+      slots: [
+        { find: `  // TODO: outside the disc (u*u + v*v > 1) -> null
+  //       inside -> [u, v, Math.sqrt(1 - u*u - v*v)]
+  return null;`, options: ['const r2 = u * u + v * v;\nif (r2 > 1) return null;\nreturn [u, v, Math.sqrt(1 - r2)];', 'const r2 = u * u + v * v;\nif (r2 > 1) return null;\nreturn [u, v, 1 - r2];', 'const r2 = u * u + v * v;\nif (r2 > 1) return null;\nreturn [u, v, -Math.sqrt(1 - r2)];', 'const r2 = u * u + v * v;\nif (r2 < 1) return null;\nreturn [u, v, Math.sqrt(1 - r2)];'] },
+        { find: `  // TODO: max(0, dot(n, normalize(l)))
+  return 1;`, options: ['return Math.max(0, dot(n, normalize(l)));', 'return Math.max(0, dot(n, l));', 'return Math.abs(dot(n, normalize(l)));', 'return dot(n, normalize(l));'] },
+      ],
       check: `expect(typeof sphereNormal === 'function' && typeof lambert === 'function', 'sphereNormal and lambert are defined');
 expect(near(sphereNormal(0, 0), [0, 0, 1]), 'the centre of the disc faces the camera: n = (0, 0, 1)');
 expect(near(sphereNormal(0.6, 0), [0.6, 0, 0.8]) && near(sphereNormal(0, -0.8), [0, -0.8, 0.6]), 'n(0.6, 0) = (0.6, 0, 0.8) and n(0, -0.8) = (0, -0.8, 0.6)');
@@ -4788,6 +4987,23 @@ render((x, y) => {
         'For v, flip it: <code>v = 1 - 2 * (y + 0.5) / height</code>.',
         'Round disc: <code>(u * aspect) ** 2 + v * v &lt; 0.36</code>.',
       ],
+      slots: [
+        { find: `  // TODO: pixel centre, then rescale to -1..+1. Remember: y = 0 is the TOP row,
+  // but v must be +1 at the top.
+  const u = 0;
+  const v = 0;`, options: [
+          'const u = 2 * (x + 0.5) / width - 1;\nconst v = 1 - 2 * (y + 0.5) / height;',
+          'const u = 2 * x / width - 1;\nconst v = 1 - 2 * y / height;',
+          'const u = 2 * (x + 0.5) / width - 1;\nconst v = 2 * (y + 0.5) / height - 1;',
+          'const u = (x + 0.5) / width - 0.5;\nconst v = 0.5 - (y + 0.5) / height;',
+        ] },
+        { find: `  // TODO: this disc is stretched. Make it round using aspect.
+  const inside = u * u + v * v < 0.6 * 0.6;`, options: [
+          'const inside = (u * aspect) ** 2 + v * v < 0.6 * 0.6;',
+          'const inside = (u / aspect) ** 2 + v * v < 0.6 * 0.6;',
+          'const inside = u * u + (v * aspect) ** 2 < 0.6 * 0.6;',
+        ] },
+      ],
       check: `expect(typeof screenUV === 'function', 'screenUV is defined');
 expect(near(screenUV(0, 0), [-1 + 1 / width, 1 - 1 / height]), 'top-left pixel centre is at (−1 + 1/width, 1 − 1/height): half a pixel in from the corner');
 expect(near(screenUV(width - 1, height - 1), [1 - 1 / width, -1 + 1 / height]), 'bottom-right pixel centre mirrors the top-left one');
@@ -5053,6 +5269,16 @@ render((x, y) => {
         '<code>right = normalize(cross(forward, [0, 1, 0]))</code>, <code>up = cross(right, forward)</code>.',
         '<code>tanHalf = Math.tan(fovDeg * PI / 360)</code>: half of fovDeg · π / 180.',
       ],
+      slots: [
+        { find: `  // TODO 1: forward = unit vector from pos toward lookAt
+  const forward = [0, 0, 0];`, options: ['const forward = normalize(sub(lookAt, pos));', 'const forward = normalize(sub(pos, lookAt));', 'const forward = sub(lookAt, pos);', 'const forward = normalize(lookAt);'] },
+        { find: `  // TODO 2: right = normalize(cross(forward, [0, 1, 0]))
+  const right = [0, 0, 0];`, options: ['const right = normalize(cross(forward, [0, 1, 0]));', 'const right = normalize(cross([0, 1, 0], forward));', 'const right = cross(forward, [0, 1, 0]);', 'const right = normalize(cross(forward, [1, 0, 0]));'] },
+        { find: `  // TODO 3: up = cross(right, forward)
+  const up = [0, 0, 0];`, options: ['const up = cross(right, forward);', 'const up = cross(forward, right);', 'const up = [0, 1, 0];', 'const up = cross(right, [0, 1, 0]);'] },
+        { find: `  // TODO 4: tan of HALF the field of view. Math.tan wants radians: deg * PI / 180
+  const tanHalf = 0;`, options: ['const tanHalf = Math.tan(fovDeg * PI / 360);', 'const tanHalf = Math.tan(fovDeg * PI / 180);', 'const tanHalf = Math.tan(fovDeg / 2);', 'const tanHalf = Math.tan(fovDeg * PI / 180) / 2;'] },
+      ],
       check: `const c0 = makeCamera([0, 0, 0], [0, 0, -1], 90);
 expect(near(c0.forward, [0, 0, -1]) && near(c0.right, [1, 0, 0]) && near(c0.up, [0, 1, 0]), 'a camera looking down −z has forward (0,0,−1), right (1,0,0), up (0,1,0)');
 expect(near(c0.tanHalf, 1), 'fov 90° → tanHalf = tan(45°) = 1');
@@ -5169,6 +5395,24 @@ render((x, y) => {
         '<code>u = (2 * (x + 0.5) / width - 1) * aspect * cam.tanHalf</code> and <code>v = (1 - 2 * (y + 0.5) / height) * cam.tanHalf</code>.',
         '<code>d = normalize(add(add(cam.forward, mul(cam.right, u)), mul(cam.up, v)))</code>.',
       ],
+      slots: [
+        { find: `  // TODO 1: screen position of the pixel centre, -1..+1, v positive at the top
+  // TODO 2: scale u by aspect, then both by cam.tanHalf
+  const u = 0;
+  const v = 0;`, options: [
+          'const u = (2 * (x + 0.5) / width - 1) * aspect * cam.tanHalf;\nconst v = (1 - 2 * (y + 0.5) / height) * cam.tanHalf;',
+          'const u = (2 * (x + 0.5) / width - 1) * cam.tanHalf;\nconst v = (1 - 2 * (y + 0.5) / height) * aspect * cam.tanHalf;',
+          'const u = (2 * (x + 0.5) / width - 1) * aspect;\nconst v = (1 - 2 * (y + 0.5) / height);',
+          'const u = (2 * (x + 0.5) / width - 1) * aspect * cam.tanHalf;\nconst v = (2 * (y + 0.5) / height - 1) * cam.tanHalf;',
+        ] },
+        { find: `  // TODO 3: d = normalize(forward + u * right + v * up)
+  const d = [0, 0, -1];`, options: [
+          'const d = normalize(add(add(cam.forward, mul(cam.right, u)), mul(cam.up, v)));',
+          'const d = add(add(cam.forward, mul(cam.right, u)), mul(cam.up, v));',
+          'const d = normalize(add(add([0, 0, -1], mul(cam.right, u)), mul(cam.up, v)));',
+          'const d = normalize(add(add(cam.forward, mul(cam.up, u)), mul(cam.right, v)));',
+        ] },
+      ],
       check: `const c0 = makeCamera([0, 0, 0], [0, 0, -1], 90);
 const mid = cameraRay(c0, width / 2 - 0.5, height / 2 - 0.5);
 expect(near(mid.d, [0, 0, -1]) && near(mid.o, [0, 0, 0]), 'the ray through the exact image centre starts at the camera and points straight forward');
@@ -5176,6 +5420,8 @@ const a = cameraRay(c0, 0, 0).d, b = cameraRay(c0, width - 1, height - 1).d;
 expect(near(length(a), 1) && near(a, [-b[0], -b[1], b[2]]), 'corner rays are unit length and mirror-symmetric: top-left = bottom-right with x and y negated');
 expect(near(cameraRay(c0, -0.5, height / 2 - 0.5).d, normalize([-width / height, 0, -1])), 'the left image edge is at u = −aspect · tan(fov/2): the aspect ratio is applied to u');
 expect(near(cameraRay(c0, width / 2 - 0.5, -0.5).d, normalize([0, 1, -1])), 'the top image edge is 45° up for a 90° vertical fov: v is +1 at the top');
+const c6 = makeCamera([0, 0, 0], [0, 0, -1], 60);
+expect(near(cameraRay(c6, width / 2 - 0.5, -0.5).d, normalize([0, Math.tan(PI / 6), -1])), 'with a 60° fov the top edge is 30° up: u and v are both scaled by cam.tanHalf');
 const c1 = makeCamera([5, 2, 0], [0, 2, 0], 60);
 const r1 = cameraRay(c1, width / 2 - 0.5, height / 2 - 0.5);
 expect(near(r1.d, [-1, 0, 0]) && near(r1.o, [5, 2, 0]), 'with a turned camera the centre ray follows cam.forward and starts at cam.pos: use the camera’s axes, not fixed ones');`,
@@ -5285,6 +5531,15 @@ render((x, y) => sky(cameraRay(cam, x, y).d), { gamma: true });`,
       hints: [
         'Use <code>mix(a, b, t)</code> from the runtime: <code>mix(HORIZON, ZENITH, d[1])</code>.',
         'Keep the result in a variable <code>c</code> so you can add the sun afterwards: <code>if (dot(d, SUN) &gt; 0.99863) c = add(c, [20, 18, 14]);</code>',
+      ],
+      slots: [
+        { find: `  // TODO: gradient by d[1] (see the task), then the sun
+  return [0.5, 0.5, 0.5];`, options: [
+          'let c;\nif (d[1] >= 0) c = mix(HORIZON, ZENITH, d[1]);\nelse c = mix(GROUND, [0.03, 0.03, 0.03], Math.min(1, -3 * d[1]));\nif (dot(d, SUN) > 0.99863) c = add(c, [20, 18, 14]);\nreturn c;',
+          'let c;\nif (d[1] >= 0) c = mix(ZENITH, HORIZON, d[1]);\nelse c = mix(GROUND, [0.03, 0.03, 0.03], Math.min(1, -3 * d[1]));\nif (dot(d, SUN) > 0.99863) c = add(c, [20, 18, 14]);\nreturn c;',
+          'let c;\nif (d[1] >= 0) c = mix(HORIZON, ZENITH, d[1]);\nelse c = mix(GROUND, [0.03, 0.03, 0.03], Math.min(1, 3 * d[1]));\nif (dot(d, SUN) > 0.99863) c = add(c, [20, 18, 14]);\nreturn c;',
+          'let c;\nif (d[1] >= 0) c = mix(HORIZON, ZENITH, d[1]);\nelse c = mix(GROUND, [0.03, 0.03, 0.03], Math.min(1, -3 * d[1]));\nif (dot(d, SUN) > 3) c = add(c, [20, 18, 14]);\nreturn c;',
+        ] },
       ],
       check: `expect(typeof sky === 'function', 'sky is defined');
 const up = sky([0, 1, 0]), hor = sky([1, 0, 0]), down = sky([0, -1, 0]);
@@ -5689,6 +5944,22 @@ render((x, y) => {
         'After <code>if (h &lt; 0) return Infinity;</code> compute <code>const s = Math.sqrt(h);</code>, then <code>let t = -b - s; if (t &gt; 1e-4) return t;</code>',
         'Then the same with <code>t = -b + s</code>, and finally <code>return Infinity</code>.',
       ],
+      slots: [
+        { find: `  // TODO: b, c and the discriminant h  (d is unit length, so a = 1)`, options: [
+          'const b = dot(oc, d);\nconst c = dot(oc, oc) - sphere.radius * sphere.radius;\nconst h = b * b - c;',
+          'const b = dot(oc, d);\nconst c = dot(oc, oc) - sphere.radius * sphere.radius;\nconst h = b * b - 4 * c;',
+          'const b = dot(sub(sphere.center, o), d);\nconst c = dot(oc, oc) - sphere.radius * sphere.radius;\nconst h = b * b - c;',
+          'const b = dot(oc, d);\nconst c = dot(oc, oc) - sphere.radius * sphere.radius;\nconst h = b * b + c;',
+        ] },
+        { find: `  // TODO: h < 0  ->  Infinity`, options: ['if (h < 0) return Infinity;', 'if (h > 0) return Infinity;', 'if (h <= 0) return Infinity;', 'if (h < 0) return -1;'] },
+        { find: `  // TODO: try t = -b - sqrt(h), then t = -b + sqrt(h); accept only t > 1e-4
+  return Infinity;`, options: [
+          'const s = Math.sqrt(h);\nif (-b - s > 1e-4) return -b - s;\nreturn -b + s > 1e-4 ? -b + s : Infinity;',
+          'const s = Math.sqrt(h);\nif (-b + s > 1e-4) return -b + s;\nreturn -b - s > 1e-4 ? -b - s : Infinity;',
+          'const s = h;\nif (-b - s > 1e-4) return -b - s;\nreturn -b + s > 1e-4 ? -b + s : Infinity;',
+          'const s = Math.sqrt(h);\nif (-b - s > 1e-4) return -b - s;\nreturn Infinity;',
+        ] },
+      ],
       check: `const S = { center: [0, 0, -5], radius: 1 };
 expect(near(hitSphere([0, 0, 0], [0, 0, -1], S), 4), 'a ray straight at a sphere 5 units away with radius 1 hits at t = 4');
 expect(near(hitSphere([0.6, 0, 0], [0, 0, -1], S), 4.2), 'a ray offset by 0.6 hits further back, at t = 4.2 (5 − √(1 − 0.36))');
@@ -5882,6 +6153,17 @@ render((x, y) => {
         '<code>div(sub(p, sphere.center), sphere.radius)</code>.',
         'In the render: <code>const p = add(o, mul(d, t)); const n = sphereNormal(p, SPHERE); return add(mul(n, 0.5), 0.5);</code>',
       ],
+      slots: [
+        { find: `  // TODO: (p - center) / radius
+  return [0, 0, 1];`, options: ['return div(sub(p, sphere.center), sphere.radius);', 'return div(sub(sphere.center, p), sphere.radius);', 'return sub(p, sphere.center);', 'return div(p, sphere.radius);'] },
+        { find: `  // TODO: hit point p, normal n, and the colour n * 0.5 + 0.5
+  return [1, 0.5, 0.15];`, options: [
+          'const p = add(o, mul(d, t));\nconst n = sphereNormal(p, SPHERE);\nreturn add(mul(n, 0.5), 0.5);',
+          'const p = mul(d, t);\nconst n = sphereNormal(p, SPHERE);\nreturn add(mul(n, 0.5), 0.5);',
+          'const p = add(o, mul(d, t));\nconst n = sphereNormal(p, SPHERE);\nreturn mul(add(n, 0.5), 0.5);',
+          'const p = add(o, mul(d, t));\nconst n = sphereNormal(p, SPHERE);\nreturn add(n, 0.5);',
+        ] },
+      ],
       check: `expect(near(sphereNormal([0, 0, 1], { center: [0, 0, 0], radius: 1 }), [0, 0, 1]), 'the front point of a unit sphere has normal (0, 0, 1)');
 expect(near(sphereNormal([1, 3, 1], { center: [1, 1, 1], radius: 2 }), [0, 1, 0]), 'the top of a radius-2 sphere at (1,1,1) has normal (0, 1, 0): you divided by the radius, not by 1');
 const q = normalize([1, -2, 2]);
@@ -6004,6 +6286,14 @@ render((x, y) => {
       hints: [
         'A miss is <code>Infinity</code>, so a hit is <code>t &lt; Infinity</code>.',
         '<code>if (t &lt; Infinity &amp;&amp; (best === null || t &lt; best.t)) best = { t, sphere: s };</code>',
+      ],
+      slots: [
+        { find: `    // TODO: keep this hit if it is a hit at all, and nearer than best`, options: [
+          'if (t < Infinity && (best === null || t < best.t)) best = { t, sphere: s };',
+          'if (best === null || t < best.t) best = { t, sphere: s };',
+          'if (t < Infinity && (best === null || t > best.t)) best = { t, sphere: s };',
+          'if (t < Infinity) best = { t, sphere: s };',
+        ] },
       ],
       check: `const A = { center: [0, 0, -5], radius: 1 }, B = { center: [0, 0, -10], radius: 1 }, Cb = { center: [0, 0, 5], radius: 1 };
 const h1 = nearestSphere([B, A], [0, 0, 0], [0, 0, -1]);
@@ -6141,6 +6431,10 @@ render((x, y) => {
       hints: [
         'At t = near, (far − t) / (far − near) = 1; at t = far it is 0.',
         '<code>return clamp((far - t) / (far - near), 0, 1);</code> (the runtime’s <code>clamp</code>). Infinity works out by itself: (far − Infinity) is −Infinity, clamped to 0.',
+      ],
+      slots: [
+        { find: `  // TODO: 1 at near, 0 at far, linear between, clamped to 0..1
+  return 0;`, options: ['return clamp((far - t) / (far - near), 0, 1);', 'return clamp((t - near) / (far - near), 0, 1);', 'return (far - t) / (far - near);', 'return clamp((far - t) / far, 0, 1);'] },
       ],
       check: `expect(near(depthGray(2, 2, 10), 1), 'at t = near the grey is 1 (white)');
 expect(near(depthGray(10, 2, 10), 0), 'at t = far the grey is 0 (black)');
@@ -6519,6 +6813,23 @@ render((x, y) => {
         '<code>const t = dot(sub(plane.point, o), plane.normal) / denom; return t &gt; 1e-4 ? t : Infinity;</code>',
         'For the checker: <code>return (Math.floor(p[0]) + Math.floor(p[2])) &amp; 1;</code> Using <code>% 2</code> gives −1 for negative sums.',
       ],
+      slots: [
+        { find: `  // TODO: denom = d . n; parallel -> Infinity`, options: [
+          'const denom = dot(d, plane.normal);\nif (Math.abs(denom) < 1e-9) return Infinity;',
+          'const denom = dot(d, plane.normal);\nif (denom < 1e-9) return Infinity;',
+          'const denom = dot(d, plane.normal);\nif (Math.abs(denom) > 1e-9) return Infinity;',
+          'const denom = dot(sub(plane.point, o), plane.normal);\nif (Math.abs(denom) < 1e-9) return Infinity;',
+        ] },
+        { find: `  // TODO: t = (point - o) . n / denom; only t > 1e-4 counts
+  return Infinity;`, options: [
+          'const t = dot(sub(plane.point, o), plane.normal) / denom;\nreturn t > 1e-4 ? t : Infinity;',
+          'const t = dot(sub(o, plane.point), plane.normal) / denom;\nreturn t > 1e-4 ? t : Infinity;',
+          'const t = Math.abs(dot(sub(plane.point, o), plane.normal) / denom);\nreturn t > 1e-4 ? t : Infinity;',
+          'const t = dot(sub(plane.point, o), d) / denom;\nreturn t > 1e-4 ? t : Infinity;',
+        ] },
+        { find: `  // TODO: (floor(x) + floor(z)) & 1
+  return 0;`, options: ['return (Math.floor(p[0]) + Math.floor(p[2])) & 1;', 'return (Math.floor(p[0]) + Math.floor(p[2])) % 2;', 'return (Math.floor(p[0]) + Math.floor(p[1])) & 1;', 'return Math.floor(p[0] + p[2]) & 1;'] },
+      ],
       check: `const F = { point: [0, 0, 0], normal: [0, 1, 0] };
 expect(near(hitPlane([0, 1, 0], [0, -1, 0], F), 1), 'a ray 1 unit above the floor pointing straight down hits at t = 1');
 expect(near(hitPlane([0, 1, 0], normalize([1, -1, 0]), F), Math.SQRT2), 'the same ray at 45° hits at t = √2 ≈ 1.414');
@@ -6720,6 +7031,27 @@ render((x, y) => {
         'Then: <code>let t0 = (box.min[i] - o[i]) / d[i], t1 = (box.max[i] - o[i]) / d[i];</code> swap if <code>t0 &gt; t1</code>, then <code>tNear = Math.max(tNear, t0); tFar = Math.min(tFar, t1);</code>',
         'After the loop: <code>if (tNear &gt; tFar) return Infinity; if (tNear &gt; 1e-4) return tNear; if (tFar &gt; 1e-4) return tFar; return Infinity;</code>',
       ],
+      slots: [
+        { find: `    // TODO: parallel case (d[i] === 0)`, options: [
+          'if (d[i] === 0) {\n  if (o[i] < box.min[i] || o[i] > box.max[i]) return Infinity;\n  continue;\n}',
+          'if (d[i] === 0) {\n  if (o[i] < box.min[i] && o[i] > box.max[i]) return Infinity;\n  continue;\n}',
+          'if (d[i] === 0) {\n  if (o[i] > box.min[i] && o[i] < box.max[i]) return Infinity;\n  continue;\n}',
+          'if (d[i] === 0) {\n  if (o[i] < box.min[i] || o[i] > box.max[i]) return Infinity;\n  break;\n}',
+        ] },
+        { find: `    // TODO: t0, t1 for this slab; swap if t0 > t1; tighten tNear and tFar`, options: [
+          'let t0 = (box.min[i] - o[i]) / d[i];\nlet t1 = (box.max[i] - o[i]) / d[i];\nif (t0 > t1) { const tmp = t0; t0 = t1; t1 = tmp; }\ntNear = Math.max(tNear, t0);\ntFar = Math.min(tFar, t1);',
+          'let t0 = (box.min[i] - o[i]) / d[i];\nlet t1 = (box.max[i] - o[i]) / d[i];\nif (t0 < t1) { const tmp = t0; t0 = t1; t1 = tmp; }\ntNear = Math.max(tNear, t0);\ntFar = Math.min(tFar, t1);',
+          'let t0 = (box.min[i] - o[i]) / d[i];\nlet t1 = (box.max[i] - o[i]) / d[i];\nif (t0 > t1) { const tmp = t0; t0 = t1; t1 = tmp; }\ntNear = Math.min(tNear, t0);\ntFar = Math.max(tFar, t1);',
+          'let t0 = (o[i] - box.min[i]) / d[i];\nlet t1 = (o[i] - box.max[i]) / d[i];\nif (t0 > t1) { const tmp = t0; t0 = t1; t1 = tmp; }\ntNear = Math.max(tNear, t0);\ntFar = Math.min(tFar, t1);',
+        ] },
+        { find: `  // TODO: miss if tNear > tFar; then tNear if > 1e-4, else tFar if > 1e-4, else Infinity
+  return Infinity;`, options: [
+          'if (tNear > tFar) return Infinity;\nif (tNear > 1e-4) return tNear;\nreturn tFar > 1e-4 ? tFar : Infinity;',
+          'if (tNear < tFar) return Infinity;\nif (tNear > 1e-4) return tNear;\nreturn tFar > 1e-4 ? tFar : Infinity;',
+          'if (tNear > tFar) return Infinity;\nif (tFar > 1e-4) return tFar;\nreturn tNear > 1e-4 ? tNear : Infinity;',
+          'if (tNear > tFar) return Infinity;\nif (tNear > 1e-4) return tNear;\nreturn Infinity;',
+        ] },
+      ],
       check: `const B = { min: [-1, -1, -6], max: [1, 1, -4] };
 expect(near(hitBox([0, 0, 0], [0, 0, -1], B), 4), 'a ray straight at the front face 4 units away hits at t = 4');
 expect(near(hitBox([0, 0, -5], [0, 0, -1], B), 1), 'a ray starting at the box centre exits at t = 1 (origin inside: use tFar)');
@@ -6806,6 +7138,15 @@ render((x, y) => {
         'Start with <code>let best = Infinity, n = [0, 1, 0];</code> and loop <code>for (let i = 0; i &lt; 3; i++)</code>.',
         'For each axis compare <code>Math.abs(p[i] - box.min[i])</code> (normal −1 on axis i) and <code>Math.abs(p[i] - box.max[i])</code> (normal +1).',
         'When a distance beats <code>best</code>: <code>best = lo; n = [0, 0, 0]; n[i] = -1;</code> (and <code>n[i] = 1</code> for the max face). Return <code>n</code>.',
+      ],
+      slots: [
+        { find: `  // TODO: find the face plane p is closest to (6 candidates); return its outward axis
+  return [0, 1, 0];`, options: [
+          'let best = Infinity, n = [0, 1, 0];\nfor (let i = 0; i < 3; i++) {\n  const lo = Math.abs(p[i] - box.min[i]);\n  const hi = Math.abs(p[i] - box.max[i]);\n  if (lo < best) { best = lo; n = [0, 0, 0]; n[i] = -1; }\n  if (hi < best) { best = hi; n = [0, 0, 0]; n[i] = 1; }\n}\nreturn n;',
+          'let best = Infinity, n = [0, 1, 0];\nfor (let i = 0; i < 3; i++) {\n  const lo = Math.abs(p[i] - box.min[i]);\n  const hi = Math.abs(p[i] - box.max[i]);\n  if (lo < best) { best = lo; n = [0, 0, 0]; n[i] = 1; }\n  if (hi < best) { best = hi; n = [0, 0, 0]; n[i] = -1; }\n}\nreturn n;',
+          'let best = Infinity, n = [0, 1, 0];\nfor (let i = 0; i < 3; i++) {\n  const lo = p[i] - box.min[i];\n  const hi = p[i] - box.max[i];\n  if (lo < best) { best = lo; n = [0, 0, 0]; n[i] = -1; }\n  if (hi < best) { best = hi; n = [0, 0, 0]; n[i] = 1; }\n}\nreturn n;',
+          'let best = Infinity, n = [0, 1, 0];\nfor (let i = 0; i < 3; i++) {\n  const lo = Math.abs(p[i] - box.min[i]);\n  const hi = Math.abs(p[i] - box.max[i]);\n  if (lo < best) { n = [0, 0, 0]; n[i] = -1; }\n  if (hi < best) { n = [0, 0, 0]; n[i] = 1; }\n}\nreturn n;',
+        ] },
       ],
       check: `const B = { min: [-1, -1, -6], max: [1, 1, -4] };
 expect(near(boxNormal(B, [0.3, 0.2, -4]), [0, 0, 1]), 'a point on the front face (z = max.z = −4) has normal (0, 0, 1)');
@@ -6942,6 +7283,28 @@ render((x, y) => {
         'Normals: <code>div(sub(p, obj.center), obj.radius)</code>, <code>normalize(obj.normal)</code>, <code>boxNormal(obj, p)</code>.',
         '<code>const front = dot(n, d) &lt; 0; if (!front) n = mul(n, -1);</code> (declare <code>n</code> with <code>let</code>).',
       ],
+      slots: [
+        { find: `    // TODO: t from hitSphere / hitPlane / hitBox, depending on ob.type`, options: [
+          "if (ob.type === 'sphere') t = hitSphere(o, d, ob);\nelse if (ob.type === 'plane') t = hitPlane(o, d, ob);\nelse if (ob.type === 'box') t = hitBox(o, d, ob);",
+          "if (ob.type === 'sphere') t = hitSphere(d, o, ob);\nelse if (ob.type === 'plane') t = hitPlane(d, o, ob);\nelse if (ob.type === 'box') t = hitBox(d, o, ob);",
+          "if (ob.type === 'sphere') t = hitSphere(o, d, ob);\nif (ob.type === 'plane') t = hitPlane(o, d, ob);\nelse t = hitBox(o, d, ob);",
+          "if (ob.type === 'sphere') t = hitSphere(o, d, ob);\nelse if (ob.type === 'plane') t = hitPlane(o, d, ob);\nelse if (ob.type === 'box') t = hitPlane(o, d, ob);",
+        ] },
+        { find: `    // TODO: keep the nearest`, options: ['if (t < bestT) { bestT = t; obj = ob; }', 'if (t > bestT) { bestT = t; obj = ob; }', 'if (t < bestT) bestT = t; obj = ob;', 'if (t < bestT) { bestT = t; obj = ob; break; }'] },
+        { find: `  // TODO: outward normal for each type (sphere: (p - center) / radius, plane: normal, box: boxNormal)`, options: [
+          "if (obj.type === 'sphere') n = div(sub(p, obj.center), obj.radius);\nelse if (obj.type === 'plane') n = normalize(obj.normal);\nelse n = boxNormal(obj, p);",
+          "if (obj.type === 'sphere') n = div(sub(obj.center, p), obj.radius);\nelse if (obj.type === 'plane') n = normalize(obj.normal);\nelse n = boxNormal(obj, p);",
+          "if (obj.type === 'sphere') n = div(sub(p, obj.center), obj.radius);\nelse if (obj.type === 'plane') n = normalize(obj.point);\nelse n = boxNormal(obj, p);",
+          "if (obj.type === 'sphere') n = div(sub(p, obj.center), obj.radius);\nelse if (obj.type === 'plane') n = normalize(obj.normal);\nelse n = boxNormal(obj, o);",
+        ] },
+        { find: `  // TODO: front = n . d < 0; if not front, flip n
+  const front = true;`, options: [
+          'const front = dot(n, d) < 0;\nif (!front) n = mul(n, -1);',
+          'const front = dot(n, d) > 0;\nif (!front) n = mul(n, -1);',
+          'const front = dot(n, d) < 0;\nif (front) n = mul(n, -1);',
+          'const front = dot(n, p) < 0;\nif (!front) n = mul(n, -1);',
+        ] },
+      ],
       check: `const S = { type: 'sphere', center: [0, 0, -5], radius: 1, material: { color: [1, 0, 0] } };
 const S2 = { type: 'sphere', center: [0, 0, -9], radius: 1, material: { color: [0, 1, 0] } };
 const P = { type: 'plane', point: [0, -1, 0], normal: [0, 1, 0], material: { color: [1, 1, 1] } };
@@ -7058,6 +7421,15 @@ render((x, y) => {
       hints: [
         '<code>if (!m.color2) return m.color;</code>',
         '<code>return checker(hit.p) ? m.color : m.color2;</code> (<code>checker</code> is in the prelude).',
+      ],
+      slots: [
+        { find: `  // TODO: if m.color2 exists, choose between m.color (checker 1) and m.color2 (checker 0)
+  return [1, 0, 1];`, options: [
+          'if (!m.color2) return m.color;\nreturn checker(hit.p) ? m.color : m.color2;',
+          'if (!m.color2) return m.color;\nreturn checker(hit.p) ? m.color2 : m.color;',
+          'if (m.color2) return m.color;\nreturn checker(hit.p) ? m.color : m.color2;',
+          'if (!m.color2) return m.color;\nreturn checker(hit.n) ? m.color : m.color2;',
+        ] },
       ],
       check: `const red = { material: { color: [0.9, 0.1, 0.1] } };
 expect(near(albedoAt({ p: [0, 0, 0], obj: red }), [0.9, 0.1, 0.1]), 'a plain material returns its color');
@@ -7520,6 +7892,11 @@ render(function (x, y) {
         '<code>mul(albedo, light.color)</code> multiplies two colours channel by channel; <code>mul(colour, number)</code> scales a colour.',
         '<code>return mul(mul(albedo, light.color), Math.max(0, dot(hit.n, light.dir)));</code>',
       ],
+      slots: [
+        { find: `  // TODO 1: cosine = n · L, but never below 0`, options: ['var cosine = Math.max(0, dot(hit.n, light.dir));', 'var cosine = dot(hit.n, light.dir);', 'var cosine = Math.abs(dot(hit.n, light.dir));', 'var cosine = Math.max(0, -dot(hit.n, light.dir));'] },
+        { find: `  // TODO 2: return albedo ⊙ light.color · cosine   (mul works on arrays and numbers)
+  return albedo;`, options: ['return mul(mul(albedo, light.color), cosine);', 'return mul(add(albedo, light.color), cosine);', 'return div(mul(albedo, light.color), cosine);', 'return mul(albedo, cosine);'] },
+      ],
       check: `const __h = (n, c) => ({ t: 1, p: [0, 0, 0], n: n, obj: { material: { color: c } } });
 expect(near(lambert(__h([0, 1, 0], [0.5, 0.5, 0.5]), { dir: [0, 1, 0], color: [1, 1, 1] }), [0.5, 0.5, 0.5]), 'Sun straight overhead, grey floor (albedo 0.5), white light: 0.5');
 expect(near(lambert(__h([0, 1, 0], [1, 1, 1]), { dir: [Math.sin(PI / 3), Math.cos(PI / 3), 0], color: [1, 1, 1] }), [0.5, 0.5, 0.5]), 'Light 60° away from the normal: cos 60° = 0.5, so a white surface gives 0.5');
@@ -7815,6 +8192,12 @@ render(function (x, y) {
         '<code>var hit = intersect(scene, origin, toLight);</code> then think: what if <code>hit</code> is <code>null</code>?',
         '<code>return hit !== null &amp;&amp; hit.t &lt; maxDist;</code>',
       ],
+      slots: [
+        { find: `  // TODO 1: origin = p moved a tiny bit along n`, options: ['var origin = add(p, mul(n, EPS));', 'var origin = sub(p, mul(n, EPS));', 'var origin = add(n, mul(p, EPS));', 'var origin = add(p, mul(n, EPS * EPS));'] },
+        { find: `  // TODO 2: hit = intersect(scene, origin, toLight)`, options: ['var hit = intersect(scene, origin, toLight);', 'var hit = intersect(scene, p, toLight);', 'var hit = intersect(scene, toLight, origin);', 'var hit = intersect(scene, origin, mul(toLight, -1));'] },
+        { find: `  // TODO 3: blocked if there is a hit and hit.t < maxDist
+  return false;`, options: ['return hit !== null && hit.t < maxDist;', 'return hit !== null;', 'return hit !== null && hit.t > maxDist;', 'return hit === null || hit.t < maxDist;'] },
+      ],
       check: `const __sc = { objects: [
   { type: 'plane', point: [0, 0, 0], normal: [0, 1, 0], material: { color: [1, 1, 1] } },
   { type: 'sphere', center: [0, 2, 0], radius: 1, material: { color: [1, 1, 1] } } ] };
@@ -7970,6 +8353,17 @@ render(function (x, y) {
         '<code>var v = sub(light.pos, hit.p); dist = length(v); toL = div(v, dist);</code> and remove the <code>continue</code>.',
         '<code>E = div(light.power, dist * dist);</code> divides each channel of the power by d².',
         'Before the <code>return</code>: <code>total = add(total, scene.ambient);</code>',
+      ],
+      slots: [
+        { find: `      // TODO 1: a bulb at light.pos with strength light.power
+      //         toL = unit vector towards the bulb, dist = distance, E = power / dist²
+      continue;`, options: [
+          'var v = sub(light.pos, hit.p);\ndist = length(v);\ntoL = div(v, dist);\nE = div(light.power, dist * dist);',
+          'var v = sub(hit.p, light.pos);\ndist = length(v);\ntoL = div(v, dist);\nE = div(light.power, dist * dist);',
+          'var v = sub(light.pos, hit.p);\ndist = length(v);\ntoL = div(v, dist);\nE = div(light.power, dist);',
+          'var v = sub(light.pos, hit.p);\ndist = length(v);\ntoL = v;\nE = div(light.power, dist * dist);',
+        ] },
+        { find: `  // TODO 2: add the ambient light scene.ambient to total`, options: ['total = add(total, scene.ambient);', 'total = mul(total, scene.ambient);', 'total = add(total, mul(scene.ambient, albedo));', 'total = add(total, mul(scene.ambient, cosine));'] },
       ],
       check: `const __sc = { ambient: [0, 0, 0], objects: [
   { type: 'plane', point: [0, 0, 0], normal: [0, 1, 0], material: { color: [1, 1, 1] } },
@@ -8547,6 +8941,10 @@ render(function (x, y) {
         '<code>dot(d, n)</code> is a number; <code>mul(n, number)</code> scales the normal.',
         '<code>return sub(d, mul(n, 2 * dot(d, n)));</code>',
       ],
+      slots: [
+        { find: `  // TODO: d minus 2 times (d · n) times n
+  return d;`, options: ['return sub(d, mul(n, 2 * dot(d, n)));', 'return add(d, mul(n, 2 * dot(d, n)));', 'return sub(d, mul(n, dot(d, n)));', 'return sub(n, mul(d, 2 * dot(d, n)));'] },
+      ],
       check: `const __s = Math.SQRT1_2;
 expect(near(reflect([__s, -__s, 0], [0, 1, 0]), [__s, __s, 0]), 'A ray going down-right at 45° onto a floor leaves up-right at 45°');
 expect(near(reflect([0, -1, 0], [0, 1, 0]), [0, 1, 0]), 'Straight down onto a floor: straight back up');
@@ -8707,6 +9105,18 @@ render(function (x, y) {
         'First line: <code>if (depth &gt; MAX_DEPTH) return [0, 0, 0];</code>',
         'The reflected ray: <code>var seen = trace(scene, add(hit.p, mul(hit.n, EPS)), reflect(d, hit.n), depth + 1);</code>',
         '<code>return add(mul(local, 1 - m.mirror), mul(mul(m.color, seen), m.mirror));</code> (and return <code>local</code> early when there is no mirror).',
+      ],
+      slots: [
+        { find: `  // TODO 1: if depth > MAX_DEPTH, return black`, options: ['if (depth > MAX_DEPTH) return [0, 0, 0];', 'if (depth < MAX_DEPTH) return [0, 0, 0];', 'if (depth > MAX_DEPTH) return sky(d);', 'if (depth > MAX_DEPTH) return [1, 1, 1];'] },
+        { find: `  // TODO 2: if m.mirror, reflect d around hit.n, trace that ray from
+  //         hit.p + hit.n * EPS with depth + 1, and blend:
+  //         (1 - m.mirror) * local + m.mirror * (m.color ⊙ reflected)
+  return local;`, options: [
+          'if (!m.mirror) return local;\nvar origin = add(hit.p, mul(hit.n, EPS));\nvar seen = trace(scene, origin, reflect(d, hit.n), depth + 1);\nvar tinted = mul(m.color, seen);\nreturn add(mul(local, 1 - m.mirror), mul(tinted, m.mirror));',
+          'if (!m.mirror) return local;\nvar origin = sub(hit.p, mul(hit.n, EPS));\nvar seen = trace(scene, origin, reflect(d, hit.n), depth + 1);\nvar tinted = mul(m.color, seen);\nreturn add(mul(local, 1 - m.mirror), mul(tinted, m.mirror));',
+          'if (!m.mirror) return local;\nvar origin = add(hit.p, mul(hit.n, EPS));\nvar seen = trace(scene, origin, reflect(d, hit.n), depth + 1);\nvar tinted = mul(m.color, seen);\nreturn add(mul(local, m.mirror), mul(tinted, 1 - m.mirror));',
+          'if (!m.mirror) return local;\nvar origin = add(hit.p, mul(hit.n, EPS));\nvar seen = trace(scene, origin, reflect(d, hit.n), depth + 1);\nvar tinted = mul(seen, m.mirror);\nreturn add(mul(local, 1 - m.mirror), mul(tinted, m.mirror));',
+        ] },
       ],
       check: `const __mir = (k) => ({ type: 'sphere', center: [0, 0, -3], radius: 1, material: { color: [1, 1, 1], mirror: k } });
 const __sc = { ambient: [0, 0, 0], lights: [], objects: [__mir(1)] };
@@ -8924,6 +9334,16 @@ render(function (x, y) {
         '<code>var k = 1 - eta * eta * (1 - cosI * cosI);</code> then <code>if (k &lt; 0) return null;</code>',
         '<code>return add(mul(d, eta), mul(n, eta * cosI - Math.sqrt(k)));</code>',
       ],
+      slots: [
+        { find: `  // TODO 1: k = 1 - eta² (1 - cosI²); if k < 0 return null`, options: [
+          'var k = 1 - eta * eta * (1 - cosI * cosI);\nif (k < 0) return null;',
+          'var k = 1 - eta * (1 - cosI * cosI);\nif (k < 0) return null;',
+          'var k = 1 - eta * eta * (1 - cosI);\nif (k < 0) return null;',
+          'var k = 1 - eta * eta * cosI * cosI;\nif (k < 0) return null;',
+        ] },
+        { find: `  // TODO 2: return eta·d + (eta·cosI - √k)·n
+  return d;`, options: ['return add(mul(d, eta), mul(n, eta * cosI - Math.sqrt(k)));', 'return add(mul(d, eta), mul(n, eta * cosI + Math.sqrt(k)));', 'return add(mul(d, eta), mul(n, eta * cosI - k));', 'return add(mul(d, eta), mul(n, cosI - Math.sqrt(k)));'] },
+      ],
       check: `expect(near(refract([0, 0, -1], [0, 0, 1], 1 / 1.5), [0, 0, -1]), 'A ray hitting glass head-on goes straight through');
 const __d45 = normalize([1, 0, -1]);
 const __t = refract(__d45, [0, 0, 1], 1 / 1.5);
@@ -9047,6 +9467,15 @@ chart({ lines: [{ points: glassPts, label: 'glass' }, { points: waterPts, label:
       hints: [
         '<code>var r0 = (n1 - n2) / (n1 + n2); r0 = r0 * r0;</code>',
         '<code>return r0 + (1 - r0) * Math.pow(1 - cosTheta, 5);</code>',
+      ],
+      slots: [
+        { find: `  // TODO: r0 = ((n1 - n2) / (n1 + n2))²; return r0 + (1 - r0)(1 - cosTheta)^5
+  return 0;`, options: [
+          'var r0 = Math.pow((n1 - n2) / (n1 + n2), 2);\nreturn r0 + (1 - r0) * Math.pow(1 - cosTheta, 5);',
+          'var r0 = Math.abs((n1 - n2) / (n1 + n2));\nreturn r0 + (1 - r0) * Math.pow(1 - cosTheta, 5);',
+          'var r0 = Math.pow((n1 - n2) / (n1 + n2), 2);\nreturn r0 + (1 - r0) * Math.pow(cosTheta, 5);',
+          'var r0 = Math.pow((n1 - n2) / (n1 + n2), 2);\nreturn (1 - r0) + r0 * Math.pow(1 - cosTheta, 5);',
+        ] },
       ],
       check: `expect(near(schlick(1, 1, 1.5), 0.04), 'Head-on, glass reflects F0 = ((1 − 1.5) / (1 + 1.5))² = 4%');
 expect(near(schlick(1, 1, 1.333), 0.0204, 1e-3), 'Head-on, water reflects about 2%');
@@ -9193,13 +9622,31 @@ render(function (x, y) {
         '<code>if (t) F = schlick(hit.front ? -dot(d, hit.n) : -dot(t, hit.n), n1, n2);</code>',
         '<code>var col = mul(trace(scene, add(hit.p, mul(hit.n, EPS)), reflect(d, hit.n), depth + 1), F); if (t) col = add(col, mul(trace(scene, sub(hit.p, mul(hit.n, EPS)), t, depth + 1), 1 - F)); return col;</code>',
       ],
+      slots: [
+        { find: `    // TODO 1: t = refract(d, hit.n, n1 / n2)`, options: ['var t = refract(d, hit.n, n1 / n2);', 'var t = refract(d, hit.n, n2 / n1);', 'var t = refract(d, mul(hit.n, -1), n1 / n2);', 'var t = refract(hit.n, d, n1 / n2);'] },
+        { find: `    // TODO 2: F = 1 if t is null, else schlick(cos, n1, n2)
+    //         (cos = -d·n when entering, -t·n when leaving)`, options: [
+          'var F = 1;\nif (t) {\n  var cos = hit.front ? -dot(d, hit.n) : -dot(t, hit.n);\n  F = schlick(cos, n1, n2);\n}',
+          'var F = 1;\nif (t) {\n  var cos = hit.front ? -dot(d, hit.n) : -dot(t, hit.n);\n  F = 1 - schlick(cos, n1, n2);\n}',
+          'var F = 1;\nif (t) {\n  var cos = hit.front ? dot(d, hit.n) : dot(t, hit.n);\n  F = schlick(cos, n1, n2);\n}',
+        ] },
+        { find: `    // TODO 3: F × trace(reflected) + (1 - F) × trace(refracted)
+    //         reflected starts at p + n·EPS, refracted at p - n·EPS
+    return [0, 0, 0];`, options: [
+          'var rOrig = add(hit.p, mul(hit.n, EPS));\nvar col = mul(trace(scene, rOrig, reflect(d, hit.n), depth + 1), F);\nif (t) {\n  var tOrig = sub(hit.p, mul(hit.n, EPS));\n  col = add(col, mul(trace(scene, tOrig, t, depth + 1), 1 - F));\n}\nreturn col;',
+          'var rOrig = add(hit.p, mul(hit.n, EPS));\nvar col = mul(trace(scene, rOrig, reflect(d, hit.n), depth + 1), F);\nif (t) {\n  var tOrig = add(hit.p, mul(hit.n, EPS));\n  col = add(col, mul(trace(scene, tOrig, t, depth + 1), 1 - F));\n}\nreturn col;',
+          'var rOrig = add(hit.p, mul(hit.n, EPS));\nvar col = mul(trace(scene, rOrig, reflect(d, hit.n), depth + 1), 1 - F);\nif (t) {\n  var tOrig = sub(hit.p, mul(hit.n, EPS));\n  col = add(col, mul(trace(scene, tOrig, t, depth + 1), F));\n}\nreturn col;',
+          'var rOrig = add(hit.p, mul(hit.n, EPS));\nvar col = mul(trace(scene, rOrig, reflect(d, hit.n), depth + 1), F);\nif (t) {\n  var tOrig = sub(hit.p, mul(hit.n, EPS));\n  col = add(col, mul(trace(scene, tOrig, t, depth + 1), F));\n}\nreturn col;',
+        ] },
+      ],
       check: `const __sc = { ambient: [0, 0, 0], lights: [], objects: [
   { type: 'sphere', center: [0, 0, -4], radius: 1, material: { color: [1, 1, 1], glass: 1.5 } },
   { type: 'plane', point: [0, 0, 1], normal: [0, 0, -1], material: { color: [0, 0, 0] } } ] };
 const __c = trace(__sc, [0, 0, 0], [0, 0, -1], 0);
 expect(near(__c, mul(sky([0, 0, -1]), 0.96 * 0.96), 2e-3), 'Through the centre of a glass ball, in front of a black wall: 96% gets in, 96% of that gets out, so you see 92.16% of the sky behind it');
 const __in = trace(__sc, [0, 0.8, -4], [0, 0, -1], 1);
-expect(Array.isArray(__in) && __in.every(isFinite), 'A ray inside the ball hitting the surface at 53° (beyond the critical angle) is handled without crashing (refract returned null, F = 1)');`,
+expect(Array.isArray(__in) && __in.every(isFinite), 'A ray inside the ball hitting the surface at 53° (beyond the critical angle) is handled without crashing (refract returned null, F = 1)');
+expect(near(__in, trace(__sc, add([0, 0.8, -4.6], mul([0, -0.8, 0.6], EPS)), reflect([0, 0, -1], [0, -0.8, 0.6]), 2), 1e-4), 'Beyond the critical angle nothing gets out: the ray inside sees only its own reflection (F = 1)');`,
     },
     { type: 'callout', kind: 'history', title: 'Turner Whitted, 1980', html: `<p>In "An Improved Illumination Model for Shaded Display" (Communications of the ACM, 1980), Turner Whitted at Bell Labs proposed exactly what you just wrote: at every hit, shade with the lights and shadow rays, then recursively spawn a reflection ray and a refraction ray. His images of glass and mirror balls over a checkerboard took on the order of an hour each on a VAX-11/780 minicomputer. Your browser rendered a similar one in a second or two. (Whitted used constant reflection and transmission weights per material; adding Fresnel, as you did, came a little later.)</p>` },
     { type: 'callout', kind: 'warn', title: 'What Whitted cannot do', html: `<p>Look at the shadow under the glass ball: it is as black as the mirror ball's shadow. Real glass balls cast a light shadow with a bright focused spot in the middle, a [[caustic]]. Our shadow rays treat glass as an opaque wall, because finding the paths from the sun <i>through</i> the glass to the floor is a needle-in-a-haystack search that a deterministic tracer cannot do. The same goes for blurry reflections, soft shadows and light bouncing off the floor onto the balls. All of these appear naturally with path tracing. Also note the jagged edges and the shimmering checkerboard near the horizon: one ray per pixel is not enough to average a pixel's area; more samples per pixel will fix that too.</p>` },
@@ -9842,6 +10289,17 @@ render((x, y) => {
         'The cosine between two unit vectors is their dot product: <code>const cos = dot(n, sunDir);</code>',
         'Return <code>cos &gt; 0 ? L * cos * omega : 0</code>.',
       ],
+      slots: [
+        { find: `  // TODO
+  return 0;`, options: ['return 2 * PI * (1 - Math.cos(alpha));', 'return PI * (1 - Math.cos(alpha));', 'return 2 * PI * (1 - Math.sin(alpha));', 'return PI * alpha * alpha;'] },
+        { find: `  // TODO: L * cos(theta) * omega, and never negative
+  return 0;`, options: [
+          'const cos = dot(n, sunDir);\nreturn cos > 0 ? L * cos * omega : 0;',
+          'const cos = dot(n, sunDir);\nreturn Math.abs(L * cos * omega);',
+          'const cos = dot(n, sunDir);\nreturn cos > 0 ? L * cos / omega : 0;',
+          'const cos = dot(n, sunDir);\nreturn cos > 0 ? L * omega : 0;',
+        ] },
+      ],
       check: `const om = coneSolidAngle(SUN_ALPHA);
 expect(near(om, 6.80e-5, 0.02e-5), 'The Sun covers about 6.80e-5 sr (you got ' + om.toExponential(3) + ')');
 expect(near(coneSolidAngle(PI / 2), 2 * PI, 1e-9), 'A cone with half-angle 90° is the whole hemisphere: 2π sr');
@@ -10106,6 +10564,14 @@ chart({ lines: [{ points: pts, label: '|error|' }], logx: true, logy: true, xlab
         'Inside the outer loop: <code>const theta = (i + 0.5) * dTheta;</code> Inside the inner loop: <code>const phi = (j + 0.5) * dPhi;</code>',
         'Then <code>sum += f(theta, phi) * Math.sin(theta) * dTheta * dPhi;</code>',
       ],
+      slots: [
+        { find: `      // TODO: theta, phi at the cell centre; add f * sin(theta) * dTheta * dPhi`, options: [
+          'const theta = (i + 0.5) * dTheta;\nconst phi = (j + 0.5) * dPhi;\nsum += f(theta, phi) * Math.sin(theta) * dTheta * dPhi;',
+          'const theta = (i + 0.5) * dTheta;\nconst phi = (j + 0.5) * dPhi;\nsum += f(theta, phi) * theta * dTheta * dPhi;',
+          'const theta = i * dTheta;\nconst phi = j * dPhi;\nsum += f(theta, phi) * Math.sin(theta) * dTheta * dPhi;',
+          'const theta = (i + 0.5) * dTheta;\nconst phi = (j + 0.5) * dTheta;\nsum += f(theta, phi) * Math.sin(theta) * dTheta * dPhi;',
+        ] },
+      ],
       check: `expect(near(integrateHemisphere((t, p) => 1, 100), 2 * PI, 1e-3), 'Integrating 1 gives the solid angle of the hemisphere, 2π ≈ 6.2832');
 expect(near(integrateHemisphere((t, p) => Math.cos(t), 100), PI, 1e-3), '∫ cos θ dω = π ≈ 3.1416: the number behind albedo / π');
 expect(near(integrateHemisphere((t, p) => Math.cos(t) ** 2, 100), 2 * PI / 3, 1e-3), '∫ cos² θ dω = 2π/3 ≈ 2.0944');
@@ -10206,6 +10672,22 @@ chart({ lines, xlabel: 'viewing angle θo (degrees)', ylabel: 'directional albed
       hints: [
         'It is the integral from the previous exercise with an extra factor: inside the double loop, <code>const wi = dirFromAngles(theta, phi);</code> and <code>sum += brdf(wi, wo) * Math.cos(theta) * Math.sin(theta) * dTheta * dPhi;</code>',
         '<code>conservesEnergy</code>: loop <code>for (let deg = 0; deg &lt;= 80; deg += 10)</code>, build <code>wo = dirFromAngles(deg * PI / 180, 0)</code>, and return false as soon as an albedo exceeds 1.001.',
+      ],
+      slots: [
+        { find: `  // TODO: Riemann sum of brdf(wi, wo) * cos(theta) * sin(theta) * dTheta * dPhi
+  return 0;`, options: [
+          'const dTheta = (PI / 2) / n, dPhi = 2 * PI / (2 * n);\nlet sum = 0;\nfor (let i = 0; i < n; i++) {\n  const theta = (i + 0.5) * dTheta;\n  for (let j = 0; j < 2 * n; j++) {\n    const wi = dirFromAngles(theta, (j + 0.5) * dPhi);\n    const f = brdf(wi, wo);\n    sum += f * Math.cos(theta) * Math.sin(theta) * dTheta * dPhi;\n  }\n}\nreturn sum;',
+          'const dTheta = (PI / 2) / n, dPhi = 2 * PI / (2 * n);\nlet sum = 0;\nfor (let i = 0; i < n; i++) {\n  const theta = (i + 0.5) * dTheta;\n  for (let j = 0; j < 2 * n; j++) {\n    const wi = dirFromAngles(theta, (j + 0.5) * dPhi);\n    const f = brdf(wi, wo);\n    sum += f * Math.sin(theta) * Math.sin(theta) * dTheta * dPhi;\n  }\n}\nreturn sum;',
+          'const dTheta = (PI / 2) / n, dPhi = 2 * PI / (2 * n);\nlet sum = 0;\nfor (let i = 0; i < n; i++) {\n  const theta = (i + 0.5) * dTheta;\n  for (let j = 0; j < 2 * n; j++) {\n    const wi = dirFromAngles(theta, (j + 0.5) * dPhi);\n    const f = brdf(wi, wo);\n    sum += f * Math.cos(theta) * Math.cos(theta) * dTheta * dPhi;\n  }\n}\nreturn sum;',
+          'const dTheta = (PI / 2) / n, dPhi = PI / (2 * n);\nlet sum = 0;\nfor (let i = 0; i < n; i++) {\n  const theta = (i + 0.5) * dTheta;\n  for (let j = 0; j < 2 * n; j++) {\n    const wi = dirFromAngles(theta, (j + 0.5) * dPhi);\n    const f = brdf(wi, wo);\n    sum += f * Math.cos(theta) * Math.sin(theta) * dTheta * dPhi;\n  }\n}\nreturn sum;',
+        ] },
+        { find: `  // TODO: check every viewing angle 0°, 10°, ..., 80°
+  return true;`, options: [
+          'for (let deg = 0; deg <= 80; deg += 10) {\n  const wo = dirFromAngles(deg * PI / 180, 0);\n  if (directionalAlbedo(brdf, wo, 60) > 1.001) return false;\n}\nreturn true;',
+          'for (let deg = 0; deg <= 80; deg += 10) {\n  const wo = dirFromAngles(deg * PI / 180, 0);\n  if (directionalAlbedo(brdf, wo, 60) < 1.001) return false;\n}\nreturn true;',
+          'for (let deg = 0; deg <= 80; deg += 10) {\n  const wo = dirFromAngles(deg * PI / 180, 0);\n  if (directionalAlbedo(brdf, wo, 60) <= 1.001) return true;\n}\nreturn false;',
+          'for (let deg = 0; deg <= 80; deg += 10) {\n  const wo = dirFromAngles(deg * PI / 180, 0);\n  if (directionalAlbedo(brdf, wo, 60) > 1.001) return true;\n}\nreturn false;',
+        ] },
       ],
       check: `const up = [0, 0, 1];
 expect(near(directionalAlbedo(lambert(0.8), up, 60), 0.8, 2e-3), 'Lambert with albedo 0.8 reflects 0.8 of the light');
@@ -10539,6 +11021,10 @@ draw((ctx, w, h) => {
   }
 });`,
       hints: ['Inside the loop: <code>const x = random(), y = random();</code> then <code>if (x * x + y * y &lt;= 1) inside++;</code>', 'Return <code>4 * inside / N</code>.'],
+      slots: [
+        { find: `    // TODO: one dart`, options: ['const x = random(), y = random();\nif (x * x + y * y <= 1) inside++;', 'const x = random(), y = random();\nif (x + y <= 1) inside++;', 'const x = random();\nif (x * x + x * x <= 1) inside++;', 'const x = random(), y = random();\nif (x * x + y * y <= 1) inside += 4;'] },
+        { find: `  return 0;`, options: ['return 4 * inside / N;', 'return inside / N;', 'return 4 * N / inside;', 'return 4 * inside;'] },
+      ],
       check: `const e = estimatePi(400000);
 expect(Math.abs(e - PI) < 0.015, 'With 400,000 darts the estimate is within 0.015 of π (got ' + e.toFixed(4) + ')');
 let s = 0, s2 = 0; const R = 200;
@@ -10644,6 +11130,15 @@ for (const N of [10, 30, 100, 300, 1000, 3000, 10000, 30000]) {
 }
 chart({ lines: [{ points: errSq, label: 'x²' }, { points: errSin, label: 'sin' }, { points: ref, label: '1/√N', dash: true, color: '#888' }], logx: true, logy: true, xlabel: 'N', ylabel: 'mean |error|' });`,
       hints: ['Loop N times: <code>sum += f(a + (b - a) * random());</code>', 'Return the width times the average: <code>(b - a) * sum / N</code>.'],
+      slots: [
+        { find: `  // TODO
+  return 0;`, options: [
+          'for (let i = 0; i < N; i++) {\n  sum += f(a + (b - a) * random());\n}\nreturn (b - a) * sum / N;',
+          'for (let i = 0; i < N; i++) {\n  sum += f(a + (b - a) * random());\n}\nreturn sum / N;',
+          'for (let i = 0; i < N; i++) {\n  sum += f(a + b * random());\n}\nreturn (b - a) * sum / N;',
+          'for (let i = 0; i < N; i++) {\n  sum += f(a + (b - a) * random());\n}\nreturn sum / (N * (b - a));',
+        ] },
+      ],
       check: `expect(near(mcIntegrate(x => x * x, 0, 1, 200000), 1 / 3, 0.006), '∫₀¹ x² dx ≈ 1/3');
 expect(near(mcIntegrate(Math.sin, 0, PI, 200000), 2, 0.02), '∫₀^π sin x dx ≈ 2');
 expect(near(mcIntegrate(x => 1, 2, 5, 10), 3, 1e-9), 'A constant 1 on [2, 5] gives exactly the width, 3, with zero noise');
@@ -10838,6 +11333,10 @@ const hist = [];
 bins.forEach((c, k) => { const d = c / N * 20; hist.push([k / 20, d], [(k + 1) / 20, d]); });
 chart({ lines: [{ points: hist, label: 'histogram' }, { points: [[0, 0], [1, 2]], label: 'p(x) = 2x', dash: true }], xlabel: 'x', ylabel: 'density', ymin: 0, ymax: 2.2 });`,
       hints: ['The CDF of 2x is <code>P(x) = x²</code> (the area of a triangle with base x and height 2x).', 'Solve <code>x² = u</code>: <code>return Math.sqrt(random());</code>'],
+      slots: [
+        { find: `  // TODO: invert the CDF P(x) = x²
+  return random();`, options: ['return Math.sqrt(random());', 'return random() * random();', 'return 1 - Math.sqrt(random());', 'return 2 * random();'] },
+      ],
       check: `const S = []; for (let i = 0; i < 100000; i++) S.push(sample2x());
 expect(S.every(x => x >= 0 && x <= 1), 'All samples are in [0, 1]');
 const m = S.reduce((a, b) => a + b, 0) / S.length;
@@ -10990,6 +11489,22 @@ draw((ctx, w, h) => {
       hints: [
         '<code>const z = random(); const r = Math.sqrt(1 - z * z); const phi = 2 * PI * random();</code> then return <code>[r * Math.cos(phi), r * Math.sin(phi), z]</code>.',
         'The estimator: average <code>d[2] * 2 * PI</code> over N samples (z is cos θ, and dividing by the pdf 1/(2π) multiplies by 2π).',
+      ],
+      slots: [
+        { find: `  // TODO: z = cos(theta) is uniform in [0, 1]; phi is uniform in [0, 2π]
+  return [0, 0, 1];`, options: [
+          'const z = random();\nconst r = Math.sqrt(1 - z * z);\nconst phi = 2 * PI * random();\nreturn [r * Math.cos(phi), r * Math.sin(phi), z];',
+          'const z = Math.cos(PI / 2 * random());\nconst r = Math.sqrt(1 - z * z);\nconst phi = 2 * PI * random();\nreturn [r * Math.cos(phi), r * Math.sin(phi), z];',
+          'const z = random();\nconst r = Math.sqrt(1 - z * z);\nconst phi = PI * random();\nreturn [r * Math.cos(phi), r * Math.sin(phi), z];',
+          'const z = random();\nconst r = Math.sqrt(1 - z);\nconst phi = 2 * PI * random();\nreturn [r * Math.cos(phi), r * Math.sin(phi), z];',
+        ] },
+        { find: `  // TODO: average of cos(theta) / pdf
+  return 0;`, options: [
+          'let sum = 0;\nfor (let i = 0; i < N; i++) {\n  const d = sampleUniformHemisphere();\n  sum += d[2] * 2 * PI;\n}\nreturn sum / N;',
+          'let sum = 0;\nfor (let i = 0; i < N; i++) {\n  const d = sampleUniformHemisphere();\n  sum += d[2] / (2 * PI);\n}\nreturn sum / N;',
+          'let sum = 0;\nfor (let i = 0; i < N; i++) {\n  const d = sampleUniformHemisphere();\n  sum += d[2] * PI;\n}\nreturn sum / N;',
+          'let sum = 0;\nfor (let i = 0; i < N; i++) {\n  const d = sampleUniformHemisphere();\n  sum += d[0] * 2 * PI;\n}\nreturn sum / N;',
+        ] },
       ],
       check: `const S = []; for (let i = 0; i < 50000; i++) S.push(sampleUniformHemisphere());
 expect(S.every(d => Math.abs(length(d) - 1) < 1e-6), 'Every direction has length 1');
@@ -11626,6 +12141,13 @@ progressive((x, y) => {
         'Next ray: <code>const wi = sampleHemisphere(hit.n); const cos = dot(wi, hit.n); const Li = radiance(scene, add(hit.p, mul(hit.n, 1e-4)), wi, depth + 1);</code>',
         'Return <code>mul(hit.obj.material.color, mul(Li, 2 * cos))</code>. The 2 is (1/π) / (1/2π): the Lambert BRDF divided by the uniform pdf.',
       ],
+      slots: [
+        { find: `  // TODO: bounce limit`, options: ['if (depth >= scene.maxDepth) return [0, 0, 0];', 'if (depth >= scene.maxDepth) return background(scene, d);', 'if (depth <= scene.maxDepth) return [0, 0, 0];', 'if (depth >= scene.maxDepth) return hit.obj.material.color;'] },
+        { find: `  // TODO: pick a random direction wi on the hemisphere around hit.n`, options: ['const wi = sampleHemisphere(hit.n);', 'const wi = sampleHemisphere(d);', 'const wi = sampleHemisphere(mul(hit.n, -1));', 'const wi = hit.n;'] },
+        { find: `  // TODO: Li = radiance from that direction (start slightly above the surface)`, options: ['const Li = radiance(scene, add(hit.p, mul(hit.n, 1e-4)), wi, depth + 1);', 'const Li = radiance(scene, add(hit.p, mul(hit.n, 1e-4)), d, depth + 1);', 'const Li = radiance(scene, add(hit.p, mul(hit.n, 1e-4)), wi, depth);', 'const Li = background(scene, wi);'] },
+        { find: `  // TODO: return albedo * Li * 2 * cos
+  return [0, 0, 0];`, options: ['return mul(hit.obj.material.color, mul(Li, 2 * dot(wi, hit.n)));', 'return mul(hit.obj.material.color, mul(Li, dot(wi, hit.n)));', 'return mul(hit.obj.material.color, mul(Li, 2));', 'return add(hit.obj.material.color, mul(Li, 2 * dot(wi, hit.n)));'] },
+      ],
       check: PT_CHECK_BASE,
     },
     { type: 'callout', kind: 'warn', title: 'Bugs everybody writes once', html: `<ul><li><b>Image twice too dark:</b> forgot the factor 2 (you divided by π but not by the pdf). A white floor under a white sky must look exactly as bright as the sky.</li><li><b>Speckled black dots ("acne"):</b> the bounce ray starts exactly on the surface and hits it again at t ≈ 0. Offset the origin along the normal, or require t &gt; 1e-4 (the prelude does both).</li><li><b>Light leaking through the floor:</b> the random direction must be on the same side as <code>hit.n</code>, and <code>hit.n</code> must face the incoming ray. Both are handled in the prelude, but check this first in your own code later.</li><li><b>Magenta pixels:</b> a NaN somewhere, usually normalizing a zero vector.</li></ul>` },
@@ -11729,6 +12251,17 @@ progressive((x, y) => {
         'Bounce: <code>const wi = sampleHemisphere(hit.n); T = mul(T, mul(hit.obj.material.color, 2 * dot(wi, hit.n)));</code>',
         'Then <code>o = add(hit.p, mul(hit.n, 1e-4)); d = wi;</code> and let the loop continue (no return at the end of the loop body).',
       ],
+      slots: [
+        { find: `    // TODO: miss -> return T * background`, options: ['if (!hit) return mul(T, background(scene, d));', 'if (!hit) return background(scene, d);', 'if (!hit) return add(T, background(scene, d));', 'if (!hit) return T;'] },
+        { find: `    // TODO: bounce limit`, options: ['if (depth >= scene.maxDepth) return [0, 0, 0];', 'if (depth >= scene.maxDepth) return T;', 'if (depth <= scene.maxDepth) return [0, 0, 0];', 'if (depth >= scene.maxDepth) return mul(T, background(scene, d));'] },
+        { find: `    // TODO: random direction, update T, o and d
+    return [0, 0, 0];`, options: [
+          'const wi = sampleHemisphere(hit.n);\nT = mul(T, mul(hit.obj.material.color, 2 * dot(wi, hit.n)));\no = add(hit.p, mul(hit.n, 1e-4));\nd = wi;',
+          'const wi = sampleHemisphere(hit.n);\nT = mul(T, mul(hit.obj.material.color, dot(wi, hit.n)));\no = add(hit.p, mul(hit.n, 1e-4));\nd = wi;',
+          'const wi = sampleHemisphere(hit.n);\nT = mul(T, mul(hit.obj.material.color, 2 * dot(wi, d)));\no = add(hit.p, mul(hit.n, 1e-4));\nd = wi;',
+          'const wi = sampleHemisphere(d);\nT = mul(T, mul(hit.obj.material.color, 2 * dot(wi, hit.n)));\no = add(hit.p, mul(hit.n, 1e-4));\nd = wi;',
+        ] },
+      ],
       check: PT_CHECK_BASE,
     },
 
@@ -11817,6 +12350,15 @@ progressive((x, y) => {
         'Loop N times: <code>const d = sampleHemisphere([0, 1, 0]);</code> and <code>if (dot(d, SUN_DIR) &gt; SUN_COS) hits++;</code>',
         'Return the share, not the count: <code>return hits / N;</code>',
       ],
+      slots: [
+        { find: `  // TODO: N uniform directions around [0, 1, 0]; count those with dot(d, SUN_DIR) > SUN_COS
+  return 0;`, options: [
+          'for (let i = 0; i < N; i++) {\n  const d = sampleHemisphere([0, 1, 0]);\n  if (dot(d, SUN_DIR) > SUN_COS) hits++;\n}\nreturn hits / N;',
+          'for (let i = 0; i < N; i++) {\n  const d = sampleHemisphere([0, 1, 0]);\n  if (dot(d, SUN_DIR) < SUN_COS) hits++;\n}\nreturn hits / N;',
+          'for (let i = 0; i < N; i++) {\n  const d = sampleHemisphere([0, 1, 0]);\n  if (dot(d, SUN_DIR) > SUN_COS) hits++;\n}\nreturn hits / (2 * PI * N);',
+          'for (let i = 0; i < N; i++) {\n  const d = sampleHemisphere([0, 1, 0]);\n  if (dot(d, SUN_DIR) > SUN_COS) hits++;\n}\nreturn hits;',
+        ] },
+      ],
       check: `const pred = 1 - SUN_COS;
 const sh = sunHitShare(400000);
 expect(Math.abs(sh - pred) < 0.0005, 'About ' + (100 * pred).toFixed(2) + '% of uniform bounces find the sun (Ω / 2π = 1 − cos 5°): you got ' + (100 * sh).toFixed(3) + '%');
@@ -11900,6 +12442,22 @@ for (const k of [0, 1, 2, 3, 4, 8]) {
       hints: [
         '<code>bouncesFor</code>: two <code>if</code>s comparing <code>x</code> with <code>width / 3</code> and <code>2 * width / 3</code>.',
         '<code>averageRadiance</code>: start with <code>let sum = [0, 0, 0]</code>, add <code>radiance(sc, o, d)</code> N times with <code>add</code>, return <code>div(sum, N)</code>.',
+      ],
+      slots: [
+        { find: `  // TODO: 1, 2 or 8 depending on which third of the canvas x is in
+  return 1;`, options: [
+          'if (x < width / 3) return 1;\nif (x < 2 * width / 3) return 2;\nreturn 8;',
+          'if (x < 2 * width / 3) return 2;\nif (x < width / 3) return 1;\nreturn 8;',
+          'if (x < width / 3) return 1;\nif (x < width / 2) return 2;\nreturn 8;',
+          'if (x > width / 3) return 1;\nif (x > 2 * width / 3) return 2;\nreturn 8;',
+        ] },
+        { find: `  // TODO: average N calls of radiance(sc, o, d)
+  return [0, 0, 0];`, options: [
+          'let sum = [0, 0, 0];\nfor (let i = 0; i < N; i++) {\n  sum = add(sum, radiance(sc, o, d));\n}\nreturn div(sum, N);',
+          'let sum = [0, 0, 0];\nfor (let i = 0; i < N; i++) {\n  sum = add(sum, radiance(sc, o, d));\n}\nreturn sum;',
+          'let sum = [0, 0, 0];\nfor (let i = 0; i < N; i++) {\n  sum = radiance(sc, o, d);\n}\nreturn div(sum, N);',
+          'let sum = [0, 0, 0];\nfor (let i = 0; i < N; i++) {\n  sum = add(sum, radiance(scene, o, d));\n}\nreturn div(sum, N);',
+        ] },
       ],
       check: `expect(bouncesFor(0) === 1 && bouncesFor(width / 3 - 1) === 1, 'Left third: 1 bounce');
 expect(bouncesFor(width / 2) === 2, 'Middle third: 2 bounces');
@@ -12358,6 +12916,22 @@ draw((ctx, w, h) => {
         'Local direction: <code>const r = Math.sqrt(u1), phi = 2 * PI * u2; const x = r * Math.cos(phi), y = r * Math.sin(phi), z = Math.sqrt(1 - u1);</code>',
         'Rotate: <code>const [t, b] = onb(n); return add(add(mul(t, x), mul(b, y)), mul(n, z));</code>',
       ],
+      slots: [
+        { find: `  // TODO: pick a helper axis, t = normalize(cross(a, n)), b = cross(n, t)
+  return [[1, 0, 0], [0, 1, 0]];`, options: [
+          'const a = Math.abs(n[0]) > 0.9 ? [0, 1, 0] : [1, 0, 0];\nconst t = normalize(cross(a, n));\nreturn [t, cross(n, t)];',
+          'const a = [1, 0, 0];\nconst t = normalize(cross(a, n));\nreturn [t, cross(n, t)];',
+          'const a = Math.abs(n[0]) > 0.9 ? [0, 1, 0] : [1, 0, 0];\nconst t = cross(a, n);\nreturn [t, cross(n, t)];',
+          'const a = Math.abs(n[0]) > 0.9 ? [0, 1, 0] : [1, 0, 0];\nconst t = normalize(cross(a, n));\nreturn [t, cross(a, t)];',
+        ] },
+        { find: `  // TODO: r = sqrt(u1), phi = 2π u2, local (x, y, z), then rotate into the frame of n
+  return n;`, options: [
+          'const r = Math.sqrt(u1), phi = 2 * PI * u2;\nconst x = r * Math.cos(phi), y = r * Math.sin(phi);\nconst z = Math.sqrt(1 - u1);\nconst [t, b] = onb(n);\nreturn add(add(mul(t, x), mul(b, y)), mul(n, z));',
+          'const r = u1, phi = 2 * PI * u2;\nconst x = r * Math.cos(phi), y = r * Math.sin(phi);\nconst z = Math.sqrt(1 - u1 * u1);\nconst [t, b] = onb(n);\nreturn add(add(mul(t, x), mul(b, y)), mul(n, z));',
+          'const r = Math.sqrt(u1), phi = PI * u2;\nconst x = r * Math.cos(phi), y = r * Math.sin(phi);\nconst z = Math.sqrt(1 - u1);\nconst [t, b] = onb(n);\nreturn add(add(mul(t, x), mul(b, y)), mul(n, z));',
+          'const r = Math.sqrt(u1), phi = 2 * PI * u2;\nconst x = r * Math.cos(phi), y = r * Math.sin(phi);\nconst z = 1 - u1;\nconst [t, b] = onb(n);\nreturn add(add(mul(t, x), mul(b, y)), mul(n, z));',
+        ] },
+      ],
       check: `const ns = [[0, 1, 0], [0, 0, -1], [1, 0, 0], [-1, 0, 0], normalize([0.3, -0.8, 0.52]), normalize([0.95, 0.3, 0.1])];
 let frameOK = true;
 for (const n of ns) { const [t, b] = onb(n); if (!(near(length(t), 1, 1e-6) && near(length(b), 1, 1e-6) && Math.abs(dot(t, n)) < 1e-6 && Math.abs(dot(b, n)) < 1e-6 && Math.abs(dot(t, b)) < 1e-6)) frameOK = false; }
@@ -12426,6 +13000,16 @@ for (const [name, fn] of [['uniform', radianceUniform], ['cosine ', radianceCos]
       hints: [
         'Replace the two lines that pick <code>wi</code> and update <code>T</code>: <code>const wi = sampleCosine(hit.n); T = mul(T, hit.obj.material.color);</code>',
         'Keep the rest: move <code>o</code> slightly above the hit point and set <code>d = wi</code>.',
+      ],
+      slots: [
+        { find: `    // TODO: cosine-weighted direction, weight = albedo
+    const wi = sampleHemisphere(hit.n);
+    T = mul(T, mul(hit.obj.material.color, 2 * dot(wi, hit.n)));`, options: [
+          'const wi = sampleCosine(hit.n);\nT = mul(T, hit.obj.material.color);',
+          'const wi = sampleCosine(hit.n);\nT = mul(T, mul(hit.obj.material.color, 2 * dot(wi, hit.n)));',
+          'const wi = sampleCosine(hit.n);\nT = mul(T, mul(hit.obj.material.color, dot(wi, hit.n)));',
+          'const wi = sampleCosine(hit.n);\nT = mul(T, mul(hit.obj.material.color, 1 / PI));',
+        ] },
       ],
       check: `const floorOf = a => ({ type: 'plane', point: [0, 0, 0], normal: [0, 1, 0], material: { color: a } });
 const grey = { objects: [floorOf([0.5, 0.5, 0.5])], sky: d => [1, 1, 1], maxDepth: 4 };
@@ -12506,6 +13090,9 @@ progressive((x, y) => {
       hints: [
         'One line, right after the miss test: <code>L = add(L, mul(T, emitted(hit.obj)));</code>',
         'It must come before <code>if (depth &gt;= scene.maxDepth) return L;</code>, so that the last surface a path reaches still adds its glow.',
+      ],
+      slots: [
+        { find: `    // TODO: add emitted light, weighted by T`, options: ['L = add(L, mul(T, emitted(hit.obj)));', 'L = add(L, emitted(hit.obj));', 'L = mul(T, emitted(hit.obj));', 'L = add(L, mul(T, hit.obj.material.color));'] },
       ],
       check: `expect(near(radiance({ objects: [], sky: d => [0.2, 0.4, 0.6], maxDepth: 5 }, [0, 0, 0], [0, 1, 0]), [0.2, 0.4, 0.6]), 'A miss returns the sky');
 const fur = k => ({ maxDepth: k, objects: [{ type: 'sphere', center: [0, 0, 0], radius: 1, material: { color: [0.5, 0.5, 0.5], emit: [1, 1, 1] } }] });
@@ -12700,6 +13287,14 @@ progressive((x, y) => {
         'The roulette goes right after <code>T = mul(T, hit.obj.material.color);</code> and before the new ray is set up.',
         'Roulette after the albedo multiplication: <code>if (depth &gt;= 3) { const q = Math.min(1, Math.max(T[0], T[1], T[2])); if (random() &gt;= q) return L; T = div(T, q); }</code>',
         'A black material (albedo 0) gives q = 0: then <code>random() &gt;= 0</code> is always true and the path ends before dividing by zero. Good.',
+      ],
+      slots: [
+        { find: `    // TODO: Russian roulette from depth 3 on`, options: [
+          'if (depth >= 3) {\n  const q = Math.min(1, Math.max(T[0], T[1], T[2]));\n  if (random() >= q) return L;\n  T = div(T, q);\n}',
+          'if (depth >= 3) {\n  const q = Math.min(1, Math.max(T[0], T[1], T[2]));\n  if (random() >= q) return L;\n  T = mul(T, q);\n}',
+          'if (depth >= 3) {\n  const q = Math.min(1, Math.max(T[0], T[1], T[2]));\n  if (random() < q) return L;\n  T = div(T, q);\n}',
+          'if (depth >= 3) {\n  const q = Math.min(1, Math.max(T[0], T[1], T[2]));\n  if (random() >= q) return L;\n  L = div(L, q);\n}',
+        ] },
       ],
       check: `expect(near(radiance({ objects: [], sky: d => [0.2, 0.4, 0.6], maxDepth: 1000 }, [0, 0, 0], [0, 1, 0]), [0.2, 0.4, 0.6]), 'A miss returns the sky');
 const furnace = { maxDepth: 1000, objects: [{ type: 'sphere', center: [0, 0, 0], radius: 1, material: { color: [0.5, 0.5, 0.5], emit: [1, 1, 1] } }] };
@@ -13469,6 +14064,15 @@ chart({ lines, logy: true, ymin: 1e-3, ymax: 1e4, xlabel: 'angle between n and h
         'The denominator is <code>PI * d * d</code> with <code>d = NoH * NoH * (a2 - 1) + 1</code>. At NoH = 1, d equals a2.',
         '<code>const a2 = alpha * alpha; const d = NoH * NoH * (a2 - 1) + 1; return a2 / (PI * d * d);</code>',
       ],
+      slots: [
+        { find: `  // TODO: alpha² / (π · ((n·h)² · (alpha² − 1) + 1)²)
+  return 0;`, options: [
+          'const a2 = alpha * alpha;\nconst d = NoH * NoH * (a2 - 1) + 1;\nreturn a2 / (PI * d * d);',
+          'const a2 = alpha * alpha;\nconst d = NoH * NoH * (a2 - 1) + 1;\nreturn a2 / (PI * d);',
+          'const a2 = alpha;\nconst d = NoH * NoH * (a2 - 1) + 1;\nreturn a2 / (PI * d * d);',
+          'const a2 = alpha * alpha;\nconst d = NoH * (a2 - 1) + 1;\nreturn a2 / (PI * d * d);',
+        ] },
+      ],
       check: `expect(near(D_ggx(1, 0.5), 1 / (PI * 0.25), 1e-4), 'D_ggx(1, 0.5) = 1/(π·0.25) ≈ 1.2732: facing straight up, the peak is 1/(πα²)');
 expect(near(D_ggx(Math.cos(PI / 6), 0.5), 0.415752, 1e-4), 'D_ggx(cos 30°, 0.5) ≈ 0.4158');
 const integ = a => { let s = 0; const N = 6000; for (let i = 0; i < N; i++) { const t = (i + 0.5) / N * PI / 2; s += D_ggx(Math.cos(t), a) * Math.cos(t) * Math.sin(t); } return s * 2 * PI * (PI / 2) / N; };
@@ -13602,6 +14206,22 @@ chart({ lines, ymin: 0, ymax: 1.05, xlabel: 'angle between n and x (degrees)', y
         'Compute <code>a2 = alpha * alpha</code>, then the square root <code>Math.sqrt(a2 + (1 - a2) * NoX * NoX)</code>.',
         'At NoX = 1 the square root is 1, so G1 = 2 / (1 + 1) = 1. Use that to test your formula.',
         '<code>G_smith</code> is one line: <code>return G1(NoL, alpha) * G1(NoV, alpha);</code>',
+      ],
+      slots: [
+        { find: `  // TODO: 2·(n·x) / ((n·x) + √(alpha² + (1 − alpha²)·(n·x)²))
+  return 1;`, options: [
+          'const a2 = alpha * alpha;\nreturn 2 * NoX / (NoX + Math.sqrt(a2 + (1 - a2) * NoX * NoX));',
+          'const a2 = alpha * alpha;\nreturn NoX / (NoX + Math.sqrt(a2 + (1 - a2) * NoX * NoX));',
+          'const a2 = alpha * alpha;\nreturn 2 * NoX / (NoX + (a2 + (1 - a2) * NoX * NoX));',
+          'const a2 = alpha * alpha;\nreturn 2 * NoX / (NoX + Math.sqrt(a2 + (1 + a2) * NoX * NoX));',
+        ] },
+        { find: `  // TODO: light side times view side
+  return 1;`, options: [
+          'return G1(NoL, alpha) * G1(NoV, alpha);',
+          'return G1(NoL, alpha) + G1(NoV, alpha);',
+          'return G1(NoL, alpha) * G1(NoL, alpha);',
+          'return G1(NoL * NoV, alpha);',
+        ] },
       ],
       check: `expect(near(G1(1, 0.7), 1, 1e-6), 'G1 = 1 when looking straight down: nothing can hide anything');
 expect(near(G1(0.1, 1), 0.2 / 1.1, 1e-4), 'G1(0.1, 1) = 0.2 / 1.1 ≈ 0.1818: at grazing angles on a rough surface most facets are hidden');
@@ -13940,6 +14560,28 @@ render((x, y) => {
         'In <code>brdf</code>: <code>h = normalize(add(l, v))</code>, <code>F = F_schlick(F0, dot(v, h))</code>, and the specular colour is <code>mul(F, D_ggx(dot(n, h), alpha) * G_smith(nl, nv, alpha) / (4 * nl * nv))</code>.',
         'Diffuse for plastic: <code>div(mul(mat.color, sub(1, F)), PI)</code>. <code>sub(1, F)</code> gives [1 − F.r, 1 − F.g, 1 − F.b]. Add it to the specular part.',
       ],
+      slots: [
+        { find: `  // TODO: F0 + (1 − F0)·(1 − c)^5, for each of r, g, b
+  return F0;`, options: [
+          'const k = Math.pow(1 - clamp(c, 0, 1), 5);\nreturn [\n  F0[0] + (1 - F0[0]) * k,\n  F0[1] + (1 - F0[1]) * k,\n  F0[2] + (1 - F0[2]) * k,\n];',
+          'const k = Math.pow(clamp(c, 0, 1), 5);\nreturn [\n  F0[0] + (1 - F0[0]) * k,\n  F0[1] + (1 - F0[1]) * k,\n  F0[2] + (1 - F0[2]) * k,\n];',
+          'const k = Math.pow(1 - clamp(c, 0, 1), 5);\nreturn [\n  (1 - F0[0]) + F0[0] * k,\n  (1 - F0[1]) + F0[1] * k,\n  (1 - F0[2]) + F0[2] * k,\n];',
+          'const k = Math.pow(1 - clamp(c, 0, 1), 5);\nreturn [\n  F0[0] + (1 - F0[0]) * (1 - k),\n  F0[1] + (1 - F0[1]) * (1 - k),\n  F0[2] + (1 - F0[2]) * (1 - k),\n];',
+        ] },
+        { find: `  // TODO: half vector, alpha, F0, then D·G·F / (4·nl·nv)`, options: [
+          'const h = normalize(add(l, v));\nconst alpha = Math.max(mat.rough * mat.rough, 1e-3);\nconst F0 = mat.metal ? mat.color : [0.04, 0.04, 0.04];\nconst F = F_schlick(F0, dot(v, h));\nconst D = D_ggx(dot(n, h), alpha);\nconst G = G_smith(nl, nv, alpha);\nconst spec = mul(F, D * G / (4 * nl * nv));',
+          'const h = normalize(sub(l, v));\nconst alpha = Math.max(mat.rough * mat.rough, 1e-3);\nconst F0 = mat.metal ? mat.color : [0.04, 0.04, 0.04];\nconst F = F_schlick(F0, dot(v, h));\nconst D = D_ggx(dot(n, h), alpha);\nconst G = G_smith(nl, nv, alpha);\nconst spec = mul(F, D * G / (4 * nl * nv));',
+          'const h = normalize(add(l, v));\nconst alpha = Math.max(mat.rough, 1e-3);\nconst F0 = mat.metal ? mat.color : [0.04, 0.04, 0.04];\nconst F = F_schlick(F0, dot(v, h));\nconst D = D_ggx(dot(n, h), alpha);\nconst G = G_smith(nl, nv, alpha);\nconst spec = mul(F, D * G / (4 * nl * nv));',
+          'const h = normalize(add(l, v));\nconst alpha = Math.max(mat.rough * mat.rough, 1e-3);\nconst F0 = mat.metal ? mat.color : [0.04, 0.04, 0.04];\nconst F = F_schlick(F0, dot(v, h));\nconst D = D_ggx(dot(n, h), alpha);\nconst G = G_smith(nl, nv, alpha);\nconst spec = mul(F, D * G / (nl * nv));',
+        ] },
+        { find: `  // TODO: non-metals also get diffuse: color/π · (1 − F)
+  return div(mat.color, PI);`, options: [
+          'if (mat.metal) return spec;\nconst diffuse = div(mul(mat.color, sub(1, F)), PI);\nreturn add(spec, diffuse);',
+          'if (!mat.metal) return spec;\nconst diffuse = div(mul(mat.color, sub(1, F)), PI);\nreturn add(spec, diffuse);',
+          'if (mat.metal) return spec;\nconst diffuse = div(mul(mat.color, F), PI);\nreturn add(spec, diffuse);',
+          'if (mat.metal) return spec;\nconst diffuse = mul(mul(mat.color, sub(1, F)), PI);\nreturn add(spec, diffuse);',
+        ] },
+      ],
       check: `expect(near(F_schlick([0.04, 0.04, 0.04], 1), [0.04, 0.04, 0.04], 1e-6), 'Looking straight on (cos θ = 1), F = F0');
 expect(near(F_schlick([0.04, 0.5, 1], 0), [1, 1, 1], 1e-6), 'At 90° (cos θ = 0), every material reflects everything: F = 1');
 expect(near(F_schlick([1, 0.78, 0.34], 0.5), [1, 0.78 + 0.22 / 32, 0.34 + 0.66 / 32], 1e-5), 'Gold at 60°: F = F0 + (1 − F0)·0.5⁵');
@@ -14084,6 +14726,29 @@ progressive((x, y) => {
         'Sampling: <code>cosT = Math.sqrt((1 - u1) / (1 + (alpha*alpha - 1) * u1))</code>, <code>sinT = Math.sqrt(1 - cosT*cosT)</code>, <code>phi = 2*PI*u2</code>.',
         'With <code>const [t, b] = onb(n)</code>: <code>h = t·sinT·cos(phi) + b·sinT·sin(phi) + n·cosT</code>. Use <code>add</code> and <code>mul</code>.',
         'Weight: compute <code>nl, nv, vh, nh</code> with <code>dot</code>; bail out with <code>[0, 0, 0]</code> if any is ≤ 0; then <code>mul(F_schlick(m.color, vh), G_smith(nl, nv, alpha) * vh / (nv * nh))</code> with alpha = max(rough², 0.001).',
+      ],
+      slots: [
+        { find: `  // TODO: cos θ from u1 (see the steps above), φ = 2π·u2`, options: [
+          'const a2 = alpha * alpha;\nconst cosT = Math.sqrt((1 - u1) / (1 + (a2 - 1) * u1));\nconst sinT = Math.sqrt(Math.max(0, 1 - cosT * cosT));\nconst phi = 2 * PI * u2;',
+          'const a2 = alpha * alpha;\nconst cosT = (1 - u1) / (1 + (a2 - 1) * u1);\nconst sinT = Math.sqrt(Math.max(0, 1 - cosT * cosT));\nconst phi = 2 * PI * u2;',
+          'const a2 = alpha;\nconst cosT = Math.sqrt((1 - u1) / (1 + (a2 - 1) * u1));\nconst sinT = Math.sqrt(Math.max(0, 1 - cosT * cosT));\nconst phi = 2 * PI * u2;',
+          'const a2 = alpha * alpha;\nconst cosT = Math.sqrt((1 - u1) / (1 + (a2 - 1) * u1));\nconst sinT = Math.sqrt(Math.max(0, 1 - cosT));\nconst phi = 2 * PI * u2;',
+        ] },
+        { find: `  // TODO: build h from the tangent frame onb(n) = [t, b]
+  return n;`, options: [
+          'const [t, b] = onb(n);\nconst x = mul(t, sinT * Math.cos(phi));\nconst y = mul(b, sinT * Math.sin(phi));\nreturn normalize(add(add(x, y), mul(n, cosT)));',
+          'const [t, b] = onb(n);\nconst x = mul(t, cosT * Math.cos(phi));\nconst y = mul(b, cosT * Math.sin(phi));\nreturn normalize(add(add(x, y), mul(n, sinT)));',
+          'const [t, b] = onb(n);\nconst x = mul(t, sinT * Math.cos(phi));\nconst y = mul(b, sinT * Math.cos(phi));\nreturn normalize(add(add(x, y), mul(n, cosT)));',
+          'const [t, b] = onb(n);\nconst x = mul([1, 0, 0], sinT * Math.cos(phi));\nconst y = mul([0, 0, 1], sinT * Math.sin(phi));\nreturn normalize(add(add(x, y), mul([0, 1, 0], cosT)));',
+        ] },
+        { find: `  // TODO: return F · G · (v·h) / ((n·v)(n·h)) as [r, g, b]
+  // (or [0, 0, 0] if n·l, n·v, v·h or n·h is not positive)
+  return [0, 0, 0];`, options: [
+          'const nl = dot(n, l), nv = dot(n, v);\nconst vh = dot(v, h), nh = dot(n, h);\nif (nl <= 0 || nv <= 0 || vh <= 0 || nh <= 0) return [0, 0, 0];\nconst alpha = Math.max(m.rough * m.rough, 1e-3);\nconst F = F_schlick(m.color, vh);\nreturn mul(F, G_smith(nl, nv, alpha) * vh / (nv * nh));',
+          'const nl = dot(n, l), nv = dot(n, v);\nconst vh = dot(v, h), nh = dot(n, h);\nif (nl <= 0 || nv <= 0 || vh <= 0 || nh <= 0) return [0, 0, 0];\nconst alpha = Math.max(m.rough * m.rough, 1e-3);\nconst F = F_schlick(m.color, vh);\nreturn mul(F, G_smith(nl, nv, alpha) * vh / (nl * nh));',
+          'const nl = dot(n, l), nv = dot(n, v);\nconst vh = dot(v, h), nh = dot(n, h);\nif (nl <= 0 || nv <= 0 || vh <= 0 || nh <= 0) return [0, 0, 0];\nconst alpha = Math.max(m.rough, 1e-3);\nconst F = F_schlick(m.color, vh);\nreturn mul(F, G_smith(nl, nv, alpha) * vh / (nv * nh));',
+          'const nl = dot(n, l), nv = dot(n, v);\nconst vh = dot(v, h), nh = dot(n, h);\nif (nl <= 0 || nv <= 0 || vh <= 0 || nh <= 0) return [0, 0, 0];\nconst alpha = Math.max(m.rough * m.rough, 1e-3);\nconst F = F_schlick(m.color, vh);\nreturn mul(F, G_smith(nl, nv, alpha) * nh / (nv * vh));',
+        ] },
       ],
       check: `const up = [0, 1, 0];
 let unit = true, below = 0, half = 0;
@@ -14739,6 +15404,19 @@ progressive((x, y) => {
         'The contribution is <code>mul(mul(e.f, SUN.radiance), nl / SUN.pdf)</code>: BRDF times radiance (per channel), times the cosine, divided by the pdf.',
         'With NEE on, a BSDF-sampled bounce that hits the sun must add nothing: <code>return 0;</code> in <code>sunHitWeight</code>. The mirror case is handled by the prelude.',
       ],
+      slots: [
+        { find: `  // TODO: sample a sun direction, test it with a shadow ray,
+  //       return f · L_sun · (n·wi) / pdf_sun
+  return [0, 0, 0];`, options: [
+          'const wi = sampleSunDir();\nconst nl = dot(n, wi);\nif (nl <= 0) return [0, 0, 0];\nif (intersect(scene, p, wi)) return [0, 0, 0];\nconst e = evalBsdf(m, n, wo, wi);\nreturn mul(mul(e.f, SUN.radiance), nl / SUN.pdf);',
+          'const wi = sampleSunDir();\nconst nl = dot(n, wi);\nif (nl <= 0) return [0, 0, 0];\nif (!intersect(scene, p, wi)) return [0, 0, 0];\nconst e = evalBsdf(m, n, wo, wi);\nreturn mul(mul(e.f, SUN.radiance), nl / SUN.pdf);',
+          'const wi = sampleSunDir();\nconst nl = dot(n, wo);\nif (nl <= 0) return [0, 0, 0];\nif (intersect(scene, p, wi)) return [0, 0, 0];\nconst e = evalBsdf(m, n, wo, wi);\nreturn mul(mul(e.f, SUN.radiance), nl / SUN.pdf);',
+          'const wi = sampleSunDir();\nconst nl = dot(n, wi);\nif (nl <= 0) return [0, 0, 0];\nif (intersect(scene, p, wi)) return [0, 0, 0];\nconst e = evalBsdf(m, n, wo, wi);\nreturn mul(mul(e.f, SUN.radiance), nl * SUN.pdf);',
+        ] },
+        { find: `  // How much of the sun counts when a random bounce flies into it?
+  // (Right now NEE does nothing, so 1 is correct. After your NEE works...?)
+  return 1;`, options: ['return 0;', 'return 1;', 'return 0.5;'] },
+      ],
       check: `const keep = SUN;
 SUN = makeSun([0.5, 1, 0.2], 5, 2, [1, 1, 1]);
 const empty = { objects: [] }, up = [0, 1, 0], wo = normalize([0.2, 1, 0.1]);
@@ -14930,6 +15608,29 @@ progressive((x, y) => {
         'In <code>directSun</code>, compute <code>const w = misWeight(SUN.pdf, e.pdf)</code> and multiply it into the factor: <code>nl / SUN.pdf * w</code>.',
         '<code>sunHitWeight</code> is the same function with the arguments swapped: <code>return misWeight(bsdfPdf, SUN.pdf);</code> For any direction, the two weights add up to 1.',
       ],
+      slots: [
+        { find: `  // TODO: power heuristic
+  return 1;`, options: [
+          'const a = pa * pa, b = pb * pb;\nreturn a / (a + b);',
+          'const a = pa, b = pb;\nreturn a / (a + b);',
+          'const a = pa * pa, b = pb * pb;\nreturn b / (a + b);',
+          'const a = pa * pa, b = pb * pb;\nreturn a / ((pa + pb) * (pa + pb));',
+        ] },
+        { find: `  // TODO: multiply by the MIS weight of the light strategy
+  return mul(mul(e.f, SUN.radiance), nl / SUN.pdf);`, options: [
+          'const w = misWeight(SUN.pdf, e.pdf);\nreturn mul(mul(e.f, SUN.radiance), nl / SUN.pdf * w);',
+          'const w = misWeight(e.pdf, SUN.pdf);\nreturn mul(mul(e.f, SUN.radiance), nl / SUN.pdf * w);',
+          'const w = misWeight(SUN.pdf, e.pdf);\nreturn mul(mul(e.f, SUN.radiance), nl / e.pdf * w);',
+          'const w = misWeight(SUN.pdf, e.pdf);\nreturn mul(mul(e.f, SUN.radiance), nl * w);',
+        ] },
+        { find: `  // TODO: the MIS weight of the BSDF strategy
+  return 0;`, options: [
+          'return misWeight(bsdfPdf, SUN.pdf);',
+          'return misWeight(SUN.pdf, bsdfPdf);',
+          'return misWeight(bsdfPdf, bsdfPdf);',
+          'return bsdfPdf / (bsdfPdf + SUN.pdf);',
+        ] },
+      ],
       check: `expect(near(misWeight(1, 1), 0.5, 1e-9), 'misWeight(1, 1) = 0.5: equal pdfs share equally');
 expect(near(misWeight(3, 1), 0.9, 1e-9) && near(misWeight(1, 3), 0.1, 1e-9), 'misWeight(3, 1) = 9/10 and misWeight(1, 3) = 1/10 (power heuristic, not balance)');
 expect(near(misWeight(2, 0), 1, 1e-9), 'If the other strategy cannot produce the direction (pdf 0), this one gets all the weight');
@@ -15025,6 +15726,21 @@ chart({ lines, logx: true, logy: true, xlabel: 'samples per pixel', ylabel: 'rel
       hints: [
         '<code>stdDev</code>: compute the mean <code>m</code> first, then the square root of the average of <code>(x - m)²</code>.',
         'Inside the pixel loop: <code>for (let k = 0; k < 64; k++) { let s = 0; for (let i = 0; i < N; i++) s += luminance(samplePixel(px, py, mode)); estimates.push(s / N); }</code>',
+      ],
+      slots: [
+        { find: `  // TODO: population standard deviation
+  return 0;`, options: [
+          'const m = xs.reduce((a, b) => a + b, 0) / xs.length;\nconst sq = xs.reduce((a, x) => a + (x - m) * (x - m), 0);\nreturn Math.sqrt(sq / xs.length);',
+          'const m = xs.reduce((a, b) => a + b, 0) / xs.length;\nconst sq = xs.reduce((a, x) => a + (x - m) * (x - m), 0);\nreturn Math.sqrt(sq / (xs.length - 1));',
+          'const m = xs.reduce((a, b) => a + b, 0) / xs.length;\nconst sq = xs.reduce((a, x) => a + (x - m) * (x - m), 0);\nreturn sq / xs.length;',
+          'const m = xs.reduce((a, b) => a + b, 0) / xs.length;\nconst sq = xs.reduce((a, x) => a + Math.abs(x - m), 0);\nreturn Math.sqrt(sq / xs.length);',
+        ] },
+        { find: `      // TODO: 64 times: push the average luminance of N samples of this pixel`, options: [
+          'for (let k = 0; k < 64; k++) {\n  let s = 0;\n  for (let i = 0; i < N; i++) s += luminance(samplePixel(px, py, mode));\n  estimates.push(s / N);\n}',
+          'let s = 0;\nfor (let k = 0; k < 64; k++) {\n  for (let i = 0; i < N; i++) s += luminance(samplePixel(px, py, mode));\n  estimates.push(s / N);\n}',
+          'for (let k = 0; k < N; k++) {\n  let s = 0;\n  for (let i = 0; i < 64; i++) s += luminance(samplePixel(px, py, mode));\n  estimates.push(s / 64);\n}',
+          'for (let k = 0; k < 64; k++) {\n  const L = luminance(samplePixel(px, py, mode));\n  let s = 0;\n  for (let i = 0; i < N; i++) s += L;\n  estimates.push(s / N);\n}',
+        ] },
       ],
       check: `expect(near(stdDev([2, 4, 4, 4, 5, 5, 7, 9]), 2, 1e-9), 'stdDev([2, 4, 4, 4, 5, 5, 7, 9]) = 2 (population formula, divide by K)');
 expect(near(stdDev([3, 3, 3]), 0, 1e-12), 'No spread, no noise: stdDev([3, 3, 3]) = 0');
@@ -15372,6 +16088,11 @@ void main() { mainImage(colour, gl_FragCoord.xy); /* then accumulate or show */ 
   fragColor = vec4(uv, 1.0 - uv.x, 1.0);          // (r, g) = uv, b = 1 - u, alpha = 1
 }`,
       hints: ['<code>vec2 uv = fragCoord / iResolution.xy;</code> divides each component separately.', 'Blue is <code>1.0 - uv.x</code>. Note the <code>1.0</code>: <code>1 - uv.x</code> is an int minus a float and does not compile.', '<code>fragColor = vec4(uv, 1.0 - uv.x, 1.0);</code>'],
+      slots: [
+        { find: `  vec2 uv = vec2(0.0);   // TODO: divide fragCoord by the image size, iResolution.xy`, options: ['vec2 uv = fragCoord / iResolution.xy;', 'vec2 uv = fragCoord / iResolution.y;', 'vec2 uv = iResolution.xy / fragCoord;', 'vec2 uv = fragCoord / iResolution.yx;'] },
+        { find: `  // TODO: red = uv.x, green = uv.y, blue = 1 - uv.x
+  fragColor = vec4(0.0, 0.0, 0.5, 1.0);`, options: ['fragColor = vec4(uv, 1.0 - uv.x, 1.0);', 'fragColor = vec4(uv.yx, 1.0 - uv.x, 1.0);', 'fragColor = vec4(uv, 1.0 - uv.y, 1.0);', 'fragColor = vec4(uv, 1 - uv.x, 1.0);'] },
+      ],
       probes: [
         { at: [0.1, 0.1], rgb: [0.1, 0.1, 0.9], tol: 0.05, msg: 'bottom-left area is (0.1, 0.1, 0.9): little red, little green, lots of blue' },
         { at: [0.9, 0.2], rgb: [0.9, 0.2, 0.1], tol: 0.05, msg: 'bottom-right area is mostly red' },
@@ -15476,6 +16197,16 @@ void main() { mainImage(colour, gl_FragCoord.xy); /* then accumulate or show */ 
   fragColor = vec4(mix(background, disc, inside), 1.0);
 }`,
       hints: ['<code>float d = length(p);</code> is the distance from (0, 0).', '<code>smoothstep(a, b, d)</code> goes from 0 to 1 as d goes from a to b. You want the opposite (1 inside), so use <code>1.0 - smoothstep(...)</code>.', '<code>float px = 2.0 / iResolution.y; float inside = 1.0 - smoothstep(r - px, r + px, d);</code>'],
+      slots: [
+        { find: `  // TODO 1: d = distance from p to the centre
+  // TODO 2: inside = 1.0 in the disc, 0.0 outside, a smooth ramp ~1 pixel wide at the edge
+  float inside = 0.0;`, options: [
+          'float d = length(p);\nfloat px = 2.0 / iResolution.y;\nfloat inside = 1.0 - smoothstep(r - px, r + px, d);',
+          'float d = length(p);\nfloat px = 2.0 / iResolution.y;\nfloat inside = smoothstep(r - px, r + px, d);',
+          'float d = length(p) - r;\nfloat px = 2.0 / iResolution.y;\nfloat inside = 1.0 - smoothstep(r - px, r + px, d);',
+          'float d = length(p);\nfloat px = 1.0;\nfloat inside = 1.0 - smoothstep(r - px, r + px, d);',
+        ] },
+      ],
       probes: [
         { at: [0.5, 0.5], rgb: [1.0, 0.5, 0.1], tol: 0.05, msg: 'the centre is orange' },
         { at: [0.6, 0.5], rgb: [1.0, 0.5, 0.1], tol: 0.05, msg: 'a point inside, right of centre, is orange' },
@@ -15566,6 +16297,18 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
   float t = hitSphere(o, d, center, 1.0);
 ` + SHADE_SOLUTION_BODY,
       hints: ['The body of <code>hitSphere</code> is lesson 5 line by line: <code>vec3 oc = o - center; float b = dot(oc, d); float c = dot(oc, oc) - radius * radius; float h = b * b - c;</code>', 'Then <code>if (h &lt; 0.0) return INF; h = sqrt(h); float t = -b - h; if (t &gt; 1e-4) return t; t = -b + h; return t &gt; 1e-4 ? t : INF;</code>', 'Normal: <code>vec3 n = (p - center) / 1.0;</code> (radius 1). Lambert: <code>float diffuse = max(dot(n, sunDir), 0.0);</code>'],
+      slots: [
+        { find: `  // TODO: oc = o - center, b = dot(oc, d), c = dot(oc, oc) - radius^2, h = b*b - c
+  //       miss if h < 0; else try t = -b - sqrt(h), then t = -b + sqrt(h)
+  return INF;`, options: [
+          'vec3 oc = o - center;\nfloat b = dot(oc, d);\nfloat c = dot(oc, oc) - radius * radius;\nfloat h = b * b - c;\nif (h < 0.0) return INF;\nh = sqrt(h);\nfloat t = -b - h;\nif (t > 1e-4) return t;\nt = -b + h;\nreturn t > 1e-4 ? t : INF;',
+          'vec3 oc = center - o;\nfloat b = dot(oc, d);\nfloat c = dot(oc, oc) - radius * radius;\nfloat h = b * b - c;\nif (h < 0.0) return INF;\nh = sqrt(h);\nfloat t = -b - h;\nif (t > 1e-4) return t;\nt = -b + h;\nreturn t > 1e-4 ? t : INF;',
+          'vec3 oc = o - center;\nfloat b = dot(oc, d);\nfloat c = dot(oc, oc) + radius * radius;\nfloat h = b * b - c;\nif (h < 0.0) return INF;\nh = sqrt(h);\nfloat t = -b - h;\nif (t > 1e-4) return t;\nt = -b + h;\nreturn t > 1e-4 ? t : INF;',
+          'vec3 oc = o - center;\nfloat b = dot(oc, d);\nfloat c = dot(oc, oc) - radius * radius;\nfloat h = b * b - c;\nif (h < 0.0) return INF;\nh = sqrt(h);\nfloat t = -b + h;\nif (t > 1e-4) return t;\nt = -b - h;\nreturn t > 1e-4 ? t : INF;',
+        ] },
+        { find: `    vec3 n = vec3(0.0, 0.0, 1.0);   // TODO: the real normal`, options: ['vec3 n = p - center;', 'vec3 n = center - p;', 'vec3 n = p - o;', 'vec3 n = -d;'] },
+        { find: `    float diffuse = 1.0;            // TODO: Lambert`, options: ['float diffuse = max(dot(n, sunDir), 0.0);', 'float diffuse = dot(n, sunDir);', 'float diffuse = max(dot(n, -sunDir), 0.0);', 'float diffuse = max(dot(n, d), 0.0);'] },
+      ],
       probes: [
         { at: [0.5, 0.5], rgb: [0.8, 0.52, 0.42], tol: 0.08, msg: 'the centre of the sphere faces the camera and is lit (sun at 55° from it)' },
         { at: [0.38, 0.32], rgb: [0.42, 0.25, 0.2], tol: 0.08, msg: 'the lower-left of the sphere faces away from the sun and gets only ambient light' },
@@ -15670,6 +16413,27 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
   fragColor = vec4(col, 1.0);
 }`,
       hints: ['<code>hitPlane</code>: <code>if (d.y &gt;= 0.0) return INF; float t = -o.y / d.y; return t &gt; 1e-4 ? t : INF;</code>', 'In <code>intersect</code>, copy the sphere line and adapt it: <code>float tp = hitPlane(o, d); if (tp &lt; h.t) { h.t = tp; h.p = o + tp * d; h.n = vec3(0.0, 1.0, 0.0); h.mat = 0; }</code>', 'Shadow: <code>Hit s = intersect(h.p + 1e-3 * h.n, SUN_DIR); float lit = s.t &lt; INF ? 0.0 : 1.0;</code>'],
+      slots: [
+        { find: `  // TODO: the floor y = 0. Only rays going down (d.y < 0) can hit it.
+  return INF;`, options: [
+          'if (d.y >= 0.0) return INF;\nfloat t = -o.y / d.y;\nreturn t > 1e-4 ? t : INF;',
+          'if (d.y >= 0.0) return INF;\nfloat t = o.y / d.y;\nreturn t > 1e-4 ? t : INF;',
+          'if (d.y <= 0.0) return INF;\nfloat t = -o.y / d.y;\nreturn t > 1e-4 ? t : INF;',
+          'if (d.y >= 0.0) return INF;\nfloat t = -o.y * d.y;\nreturn t > 1e-4 ? t : INF;',
+        ] },
+        { find: `  // TODO: the floor (mat = 0), if it is nearer`, options: [
+          'float tp = hitPlane(o, d);\nif (tp < h.t) { h.t = tp; h.p = o + tp * d; h.n = vec3(0.0, 1.0, 0.0); h.mat = 0; }',
+          'float tp = hitPlane(o, d);\nif (tp > h.t) { h.t = tp; h.p = o + tp * d; h.n = vec3(0.0, 1.0, 0.0); h.mat = 0; }',
+          'float tp = hitPlane(o, d);\nif (tp < h.t) { h.t = tp; h.p = o + tp * d; h.n = vec3(0.0, -1.0, 0.0); h.mat = 0; }',
+          'float tp = hitPlane(o, d);\nif (tp < h.t) { h.t = tp; h.p = o + tp * d; h.n = vec3(0.0, 1.0, 0.0); h.mat = 1; }',
+        ] },
+        { find: `    float lit = 1.0;   // TODO: 0.0 if the way to the sun is blocked`, options: [
+          'Hit s = intersect(h.p + 1e-3 * h.n, SUN_DIR);\nfloat lit = s.t < INF ? 0.0 : 1.0;',
+          'Hit s = intersect(h.p + 1e-3 * h.n, -SUN_DIR);\nfloat lit = s.t < INF ? 0.0 : 1.0;',
+          'Hit s = intersect(h.p + 1e-3 * h.n, SUN_DIR);\nfloat lit = s.t < INF ? 1.0 : 0.0;',
+          'Hit s = intersect(o, SUN_DIR);\nfloat lit = s.t < INF ? 0.0 : 1.0;',
+        ] },
+      ],
       probes: [
         { at: [0.85, 0.15], rgb: [0.85, 0.84, 0.8], tol: 0.1, msg: 'open floor in front-right is in sunlight' },
         { at: [0.62, 0.37], rgb: [0.17, 0.24, 0.32], tol: 0.08, msg: 'the floor right behind the sphere lies in its shadow (only bluish sky light)' },
@@ -16514,6 +17278,16 @@ for (int bounce = 0; bounce < MAX; bounce++) {
 ` + MAIN_FIXED,
       solution: RAD_DIFFUSE + '\n' + MAIN_FIXED,
       hints: ['When the ray escapes: <code>L += T * sky(d); break;</code>', 'A diffuse bounce sampled with <code>sampleCosine</code> has weight = albedo, so <code>T *= m.color;</code>', 'Then <code>d = sampleCosine(n); o = h.p + EPS * n;</code> and remove the final <code>break;</code> so the loop continues.'],
+      slots: [
+        { find: `      // TODO: the ray escaped to the sky: add the sky light (weighted by T)`, options: ['L += T * sky(d);', 'L *= T * sky(d);', 'L += T * sky(-d);', 'T *= sky(d);'] },
+        { find: `    // TODO: update T, pick the new direction d, move the origin o
+    break;`, options: [
+          'T *= m.color;\nd = sampleCosine(n);\no = h.p + EPS * n;',
+          'T *= m.color / PI;\nd = sampleCosine(n);\no = h.p + EPS * n;',
+          'T += m.color;\nd = sampleCosine(n);\no = h.p + EPS * n;',
+          'T *= m.color;\nd = sampleCosine(n);\no = h.p + EPS * n;\nbreak;',
+        ] },
+      ],
       probes: [
         { at: [0.5, 0.93], rgb: [0.74, 0.75, 0.79], tol: 0.08, msg: 'the top of the image is bright sky' },
         { at: [0.12, 0.12], rgb: [0.53, 0.6, 0.73], tol: 0.1, msg: 'open floor in the front-left corner is lit by the (bluish) sky' },
@@ -16603,6 +17377,18 @@ for (int bounce = 0; bounce < MAX; bounce++) {
       starter: GGX_FN_STARTER + RAD_METAL_CALL,
       solution: GGX_FN + RAD_METAL_CALL,
       hints: ['<code>vec3 l = reflect(-wo, hv); float NoL = dot(n, l), NoV = dot(n, wo), NoH = dot(n, hv), VoH = dot(wo, hv);</code>', '<code>if (NoL &lt;= 0.0 || VoH &lt;= 0.0) return vec3(0.0);</code>', '<code>return F_schlick(f0, VoH) * G1(NoL, alpha) * G1(NoV, alpha) * VoH / (NoV * NoH);</code>'],
+      slots: [
+        { find: `// TODO: the GGX weight for reflecting the direction wo about the microfacet normal hv:
+//   l = reflect(-wo, hv); if n·l <= 0 or v·h <= 0 return vec3(0.0) (the light is lost);
+//   otherwise return F_schlick(f0, v·h) * G1(n·l, alpha) * G1(n·v, alpha) * (v·h) / ((n·v)(n·h))
+vec3 ggxWeight(vec3 n, vec3 wo, vec3 hv, float alpha, vec3 f0) {
+  return f0;                               // a plain tinted mirror for now`, options: [
+          'vec3 ggxWeight(vec3 n, vec3 wo, vec3 hv, float alpha, vec3 f0) {\n  vec3 l = reflect(-wo, hv);\n  float NoL = dot(n, l), NoV = dot(n, wo);\n  float NoH = dot(n, hv), VoH = dot(wo, hv);\n  if (NoL <= 0.0 || VoH <= 0.0) return vec3(0.0);\n  return F_schlick(f0, VoH) * G1(NoL, alpha) * G1(NoV, alpha)\n         * VoH / (NoV * NoH);',
+          'vec3 ggxWeight(vec3 n, vec3 wo, vec3 hv, float alpha, vec3 f0) {\n  vec3 l = reflect(wo, hv);\n  float NoL = dot(n, l), NoV = dot(n, wo);\n  float NoH = dot(n, hv), VoH = dot(wo, hv);\n  if (NoL <= 0.0 || VoH <= 0.0) return vec3(0.0);\n  return F_schlick(f0, VoH) * G1(NoL, alpha) * G1(NoV, alpha)\n         * VoH / (NoV * NoH);',
+          'vec3 ggxWeight(vec3 n, vec3 wo, vec3 hv, float alpha, vec3 f0) {\n  vec3 l = reflect(-wo, hv);\n  float NoL = dot(n, l), NoV = dot(n, wo);\n  float NoH = dot(n, hv), VoH = dot(wo, hv);\n  if (NoL <= 0.0 || VoH <= 0.0) return vec3(0.0);\n  return F_schlick(f0, VoH) * G1(NoL, alpha) * G1(NoV, alpha)\n         * NoL / (NoV * NoH);',
+          'vec3 ggxWeight(vec3 n, vec3 wo, vec3 hv, float alpha, vec3 f0) {\n  vec3 l = reflect(-wo, hv);\n  float NoL = dot(n, l), NoV = dot(n, wo);\n  float NoH = dot(n, hv), VoH = dot(wo, hv);\n  if (NoL <= 0.0 || VoH <= 0.0) return vec3(0.0);\n  return F_schlick(f0, VoH) * G1(NoL, alpha) * G1(NoV, alpha)\n         * VoH / (NoL * NoH);',
+        ] },
+      ],
       probes: [
         { at: [0.5, 0.93], rgb: [0.74, 0.75, 0.79], tol: 0.08, msg: 'the sky is still bright at the top' },
         { at: [0.0510417, 0.0314815], rgb: [0.742, 0.691, 0.538], tol: 0.03, msg: 'test strip: the weight is F·G₁·G₁·(v·h)/((n·v)(n·h)) = (0.44, 0.35, 0.19), shown as (0.74, 0.69, 0.54); a tinted mirror would show (0.89, 0.86, 0.72)' },
@@ -16666,6 +17452,18 @@ for (int bounce = 0; bounce < MAX; bounce++) {
       starter: RAD_GLASS_STARTER + '\n' + MAIN_FIXED,
       solution: RAD_MATERIALS + '\n' + MAIN_FIXED,
       hints: ['<code>float eta = front ? 1.0 / m.ior : m.ior; float F = fresnelDielectric(dot(wo, n), eta); vec3 wt = refract(d, n, eta);</code>', 'The coin: <code>if (random() &lt; F || dot(wt, wt) == 0.0) { ... } else { ... }</code>', 'Reflect: <code>d = reflect(d, n); o = h.p + EPS * n;</code> Refract: <code>d = wt; o = h.p - EPS * n;</code> Remove the old <code>T *= m.color;</code> mirror lines.'],
+      slots: [
+        { find: `      // TODO: eta = front ? 1/ior : ior; F = fresnelDielectric(dot(wo, n), eta)
+      //   with probability F reflect, otherwise refract(d, n, eta) and step THROUGH the surface
+      T *= m.color;
+      d = reflect(d, n);
+      o = h.p + EPS * n;`, options: [
+          'float eta = front ? 1.0 / m.ior : m.ior;\nfloat F = fresnelDielectric(dot(wo, n), eta);\nvec3 wt = refract(d, n, eta);\nif (random() < F || dot(wt, wt) == 0.0) {\n  d = reflect(d, n);\n  o = h.p + EPS * n;\n} else {\n  d = wt;\n  o = h.p - EPS * n;\n}',
+          'float eta = front ? m.ior : 1.0 / m.ior;\nfloat F = fresnelDielectric(dot(wo, n), eta);\nvec3 wt = refract(d, n, eta);\nif (random() < F || dot(wt, wt) == 0.0) {\n  d = reflect(d, n);\n  o = h.p + EPS * n;\n} else {\n  d = wt;\n  o = h.p - EPS * n;\n}',
+          'float eta = front ? 1.0 / m.ior : m.ior;\nfloat F = fresnelDielectric(dot(wo, n), eta);\nvec3 wt = refract(d, n, eta);\nif (random() > F || dot(wt, wt) == 0.0) {\n  d = reflect(d, n);\n  o = h.p + EPS * n;\n} else {\n  d = wt;\n  o = h.p - EPS * n;\n}',
+          'float eta = front ? 1.0 / m.ior : m.ior;\nfloat F = fresnelDielectric(dot(wo, n), eta);\nvec3 wt = refract(d, n, eta);\nif (random() < F || dot(wt, wt) == 0.0) {\n  d = reflect(d, n);\n  o = h.p + EPS * n;\n} else {\n  d = wt;\n  o = h.p + EPS * n;\n}',
+        ] },
+      ],
       probes: [
         { at: [0.5, 0.93], rgb: [0.74, 0.75, 0.79], tol: 0.08, msg: 'the sky is still bright at the top' },
         { at: [0.205, 0.5], rgb: [0.71, 0.67, 0.52], tol: 0.1, msg: 'the gold sphere still shows a warm reflection' },
@@ -16750,6 +17548,20 @@ for (int bounce = 0; bounce < MAX; bounce++) {
 }`,
       solution: ORBIT_MAIN,
       hints: ['Default first: <code>float yaw = 0.5, pitch = 0.25;</code> then <code>if (iMouse.x &gt; 0.0 || iMouse.y &gt; 0.0) { yaw = 2.0 * PI * (iMouse.x / iResolution.x) - PI; pitch = 0.05 + 1.3 * (iMouse.y / iResolution.y); }</code>', 'Position: <code>vec3 o = target + dist * vec3(sin(yaw) * cos(pitch), sin(pitch), cos(yaw) * cos(pitch));</code>'],
+      slots: [
+        { find: `  float yaw = 0.0, pitch = 0.15;   // TODO: default yaw 0.5, pitch 0.25; take them from iMouse after a drag`, options: [
+          'float yaw = 0.5, pitch = 0.25;\nif (iMouse.x > 0.0 || iMouse.y > 0.0) {\n  yaw = 2.0 * PI * (iMouse.x / iResolution.x) - PI;\n  pitch = 0.05 + 1.3 * (iMouse.y / iResolution.y);\n}',
+          'float yaw = 0.5, pitch = 0.25;\nif (iMouse.x == 0.0 && iMouse.y == 0.0) {\n  yaw = 2.0 * PI * (iMouse.x / iResolution.x) - PI;\n  pitch = 0.05 + 1.3 * (iMouse.y / iResolution.y);\n}',
+          'float yaw = 0.25, pitch = 0.5;\nif (iMouse.x > 0.0 || iMouse.y > 0.0) {\n  yaw = 2.0 * PI * (iMouse.x / iResolution.x) - PI;\n  pitch = 0.05 + 1.3 * (iMouse.y / iResolution.y);\n}',
+          'float yaw = 0.5, pitch = 0.25;\nif (iMouse.x >= 0.0 || iMouse.y >= 0.0) {\n  yaw = 2.0 * PI * (iMouse.x / iResolution.x) - PI;\n  pitch = 0.05 + 1.3 * (iMouse.y / iResolution.y);\n}',
+        ] },
+        { find: `  vec3 o = target + vec3(0.0, 1.0, 7.0);   // TODO: the point on the sphere of radius dist given by yaw and pitch`, options: [
+          'vec3 o = target + dist * vec3(sin(yaw) * cos(pitch), sin(pitch), cos(yaw) * cos(pitch));',
+          'vec3 o = target + dist * vec3(cos(yaw) * cos(pitch), sin(pitch), sin(yaw) * cos(pitch));',
+          'vec3 o = target - dist * vec3(sin(yaw) * cos(pitch), sin(pitch), cos(yaw) * cos(pitch));',
+          'vec3 o = target + vec3(sin(yaw) * cos(pitch), sin(pitch), cos(yaw) * cos(pitch));',
+        ] },
+      ],
       probes: [
         { at: [0.5, 0.93], rgb: [0.78, 0.78, 0.79], tol: 0.08, msg: 'sky at the top of the default view' },
         { at: [0.7, 0.3], rgb: [0.35, 0.07, 0.12], tol: 0.1, msg: 'from yaw 0.5, pitch 0.25 the red ball covers this spot (lower right)' },
@@ -16820,6 +17632,19 @@ for (int bounce = 0; bounce < MAX; bounce++) {
       starter: RAD_SUN_STARTER + '\n' + SUN_MAIN,
       solution: RAD_SUN + '\n' + SUN_MAIN,
       hints: ['NEE goes before <code>T *= m.color;</code> (it must use the throughput that arrives at this surface): <code>vec3 l = sampleCone(SUN_DIR, SUN_COS); float NoL = dot(n, l);</code>', '<code>if (NoL &gt; 0.0 &amp;&amp; intersect(h.p + EPS * n, l).mat &lt; 0) { float bsdfPdf = NoL / PI; float w = sunPdf * sunPdf / (sunPdf * sunPdf + bsdfPdf * bsdfPdf); L += T * (m.color / PI) * SUN_RAD * NoL / sunPdf * w; }</code>', 'At the sun hit: <code>float w = lastPdf &gt; 0.0 ? lastPdf * lastPdf / (lastPdf * lastPdf + sunPdf * sunPdf) : 1.0;</code>'],
+      slots: [
+        { given: true, find: `        float w = 1.0;                     // TODO: MIS weight (1.0 if lastPdf == 0)`, options: [
+          'float w = lastPdf > 0.0\n  ? lastPdf * lastPdf / (lastPdf * lastPdf + sunPdf * sunPdf)\n  : 1.0;',
+        ] },
+        { find: `      // TODO next event estimation:
+      //   l = sampleCone(SUN_DIR, SUN_COS); if the sun is above the surface and the shadow ray
+      //   from h.p + EPS * n towards l escapes, add T * (albedo / PI) * SUN_RAD * NoL / sunPdf * w`, options: [
+          'vec3 l = sampleCone(SUN_DIR, SUN_COS);\nfloat NoL = dot(n, l);\nif (NoL > 0.0 && intersect(h.p + EPS * n, l).mat < 0) {\n  float bsdfPdf = NoL / PI;\n  float w = sunPdf * sunPdf / (sunPdf * sunPdf + bsdfPdf * bsdfPdf);\n  L += T * (m.color / PI) * SUN_RAD * NoL / sunPdf * w;\n}',
+          'vec3 l = sampleCone(SUN_DIR, SUN_COS);\nfloat NoL = dot(n, l);\nif (NoL > 0.0 && intersect(h.p + EPS * n, l).mat >= 0) {\n  float bsdfPdf = NoL / PI;\n  float w = sunPdf * sunPdf / (sunPdf * sunPdf + bsdfPdf * bsdfPdf);\n  L += T * (m.color / PI) * SUN_RAD * NoL / sunPdf * w;\n}',
+          'vec3 l = sampleCone(SUN_DIR, SUN_COS);\nfloat NoL = dot(n, l);\nif (NoL > 0.0 && intersect(h.p + EPS * n, l).mat < 0) {\n  float bsdfPdf = NoL / PI;\n  float w = sunPdf * sunPdf / (sunPdf * sunPdf + bsdfPdf * bsdfPdf);\n  L += T * (m.color / PI) * SUN_RAD * NoL * sunPdf * w;\n}',
+          'vec3 l = sampleCone(-SUN_DIR, SUN_COS);\nfloat NoL = dot(n, l);\nif (NoL > 0.0 && intersect(h.p + EPS * n, l).mat < 0) {\n  float bsdfPdf = NoL / PI;\n  float w = sunPdf * sunPdf / (sunPdf * sunPdf + bsdfPdf * bsdfPdf);\n  L += T * (m.color / PI) * SUN_RAD * NoL / sunPdf * w;\n}',
+        ] },
+      ],
       probes: [
         { at: [0.85, 0.12], rgb: [0.77, 0.77, 0.8], tol: 0.1, msg: 'sunlit floor in the front-right is bright' },
         { at: [0.5, 0.93], rgb: [0.51, 0.57, 0.67], tol: 0.08, msg: 'the sky at the top is blue-grey haze near the horizon' },
@@ -17250,6 +18075,10 @@ Course.lesson({
       starter: AA_STARTER,
       solution: AA_SOLUTION,
       hints: ['<code>random()</code> is in [0, 1); <code>random() - 0.5</code> is in [−0.5, 0.5).', 'Two at once: <code>vec2 px = fragCoord + vec2(random(), random()) - 0.5;</code>'],
+      slots: [
+        { find: `  // TODO: jitter: add a random offset in [-0.5, 0.5) to both coordinates
+  vec2 px = fragCoord;`, options: ['vec2 px = fragCoord + vec2(random(), random()) - 0.5;', 'vec2 px = fragCoord + vec2(random(), random());', 'vec2 px = fragCoord + 2.0 * vec2(random(), random()) - 1.0;', 'vec2 px = floor(fragCoord) + vec2(random(), random()) - 0.5;'] },
+      ],
       probes: [
         { at: [0.0677083, 0.0314815], rgb: [0.594, 0.594, 0.594], tol: 0.07, msg: 'test strip, pixel column 32: a quarter covered, so its average is 0.25 (0.59 on screen after the display curve)' },
         { at: [0.0656250, 0.0314815], rgb: [0.888, 0.888, 0.888], tol: 0.03, msg: 'test strip, column 31: fully on the white side' },
@@ -17336,9 +18165,20 @@ vec3 o = cam.pos + r * (cos(a) * cam.right + sin(a) * cam.up);`)}` },
       starter: LENS_STARTER,
       solution: LENS_SOLUTION,
       hints: ['Focus point: <code>vec3 focusPoint = cam.pos + d * (FOCUS / dot(d, cam.forward));</code>', 'Lens point and new ray: <code>float r = APERTURE * sqrt(random()); float a = 2.0 * PI * random(); vec3 o = cam.pos + r * (cos(a) * cam.right + sin(a) * cam.up); d = normalize(focusPoint - o);</code>'],
+      slots: [
+        { find: `  // TODO (depth of field): find where this pinhole ray meets the focus plane,
+  //   pick a random point on the lens disc (radius APERTURE, in the right/up plane),
+  //   and shoot from there through the focus point.`, options: [
+          'vec3 focusPoint = cam.pos + d * (FOCUS / dot(d, cam.forward));\nfloat r = APERTURE * sqrt(random());\nfloat a = 2.0 * PI * random();\no = cam.pos + r * (cos(a) * cam.right + sin(a) * cam.up);\nd = normalize(focusPoint - o);',
+          'vec3 focusPoint = cam.pos + d * (FOCUS / dot(d, cam.forward));\nfloat r = APERTURE * sqrt(random());\nfloat a = 2.0 * PI * random();\no = cam.pos + r * (cos(a) * cam.right + sin(a) * cam.up);\nd = normalize(o - focusPoint);',
+          'vec3 focusPoint = cam.pos + d * (FOCUS / dot(d, cam.forward));\nfloat r = APERTURE * sqrt(random());\nfloat a = 2.0 * PI * random();\no = cam.pos + r * (cos(a) * cam.right + sin(a) * cam.up);\nd = normalize(focusPoint - cam.pos);',
+          'vec3 focusPoint = cam.pos + d * (FOCUS / dot(d, cam.forward));\nfloat r = APERTURE * sqrt(random());\nfloat a = 2.0 * PI * random();\no = cam.pos + r * (cos(a) * cam.right + sin(a) * cam.up);\nd = normalize(focusPoint + o);',
+        ] },
+      ],
       probes: [
         { at: [0.476, 0.369], rgb: [0.55, 0.56, 0.61], tol: 0.12, msg: 'just beside the glass ball’s contact shadow: a pinhole camera shows deep shadow here, the out-of-focus lens blends it with the bright floor' },
         { at: [0.395, 0.469], rgb: [0.48, 0.5, 0.57], tol: 0.12, msg: 'next to the out-of-focus gold ball the edge has melted into a soft halo' },
+        { at: [0.5531, 0.3035], rgb: [0.72, 0.21, 0.19], tol: 0.1, msg: 'the silver ball sits on the focus plane, so the red ball reflected in it stays crisp' },
       ] },
     { type: 'callout', kind: 'try', title: 'Experiments', html: `<p>Set <code>FOCUS = 7.9</code> to focus on the gold ball, or <code>3.0</code> for a macro shot of the floor in front. Push <code>APERTURE</code> to 0.5 and look at the sun’s reflection in the silver ball when it is out of focus: it becomes a bright disc, the shape of the lens. That is <b>bokeh</b>. Replace the disc by a hexagon and the bokeh turns hexagonal, like a real lens with six aperture blades.</p>` },
     { type: 'quiz', q: 'You double <code>APERTURE</code>. What happens to the blur of a ball that is twice as far away as the focus plane?', options: [
@@ -17484,6 +18324,19 @@ function reinhardLum(c) {
 
 render((x, y) => toSRGB(reinhardLum(exposure(hdrChart(x, y, height), 0))));`,
       hints: ['<code>Math.pow(2, ev)</code> is 2<sup>ev</sup>. Then multiply each channel: <code>c.map(x =&gt; x * k)</code>.', '<code>reinhard</code>: <code>return c.map(x =&gt; x / (1 + x));</code>', '<code>reinhardLum</code>: <code>const L = luminance(c); if (L &lt;= 0) return [0, 0, 0]; const Lt = L / (1 + L); return c.map(x =&gt; x * Lt / L);</code>'],
+      slots: [
+        { find: `  // TODO: multiply by 2 to the power ev
+  return c;`, options: ['return c.map(x => x * Math.pow(2, ev));', 'return c.map(x => x * Math.pow(ev, 2));', 'return c.map(x => x * 2 * ev);', 'return c.map(x => x + Math.pow(2, ev));'] },
+        { find: `  // TODO: x / (1 + x) for each channel
+  return c;`, options: ['return c.map(x => x / (1 + x));', 'return c.map(x => 1 / (1 + x));', 'return c.map(x => x / (1 + luminance(c)));', 'return c.map(x => Math.min(x, 1));'] },
+        { find: `  // TODO: tone map the luminance, keep the colour ratios
+  return c;`, options: [
+          'const L = luminance(c);\nif (L <= 0) return [0, 0, 0];\nconst Lt = L / (1 + L);\nreturn c.map(x => x * Lt / L);',
+          'const L = luminance(c);\nif (L < 0) return [0, 0, 0];\nconst Lt = L / (1 + L);\nreturn c.map(x => x * Lt / L);',
+          'const L = luminance(c);\nif (L <= 0) return [0, 0, 0];\nconst Lt = L / (1 + L);\nreturn c.map(x => x * L / Lt);',
+          'const L = luminance(c);\nif (L <= 0) return [0, 0, 0];\nconst Lt = L / (1 + L);\nreturn c.map(x => x * Lt);',
+        ] },
+      ],
       check: `expect(near(exposure([1, 0.5, 0.25], 1), [2, 1, 0.5]), '+1 stop doubles: exposure([1, 0.5, 0.25], 1) = [2, 1, 0.5]');
 expect(near(exposure([1, 1, 1], -2), [0.25, 0.25, 0.25]), '−2 stops is a quarter');
 expect(near(reinhard([1, 3, 0]), [0.5, 0.75, 0]), 'reinhard([1, 3, 0]) = [0.5, 0.75, 0]');
@@ -17552,6 +18405,32 @@ expect(near(reinhardLum([0, 0, 0]), [0, 0, 0]), 'black stays black (no 0 / 0)');
       starter: CHART_STARTER,
       solution: CHART_SOLUTION,
       hints: ['GLSL operators work per component on vectors: <code>return x / (1.0 + x);</code> is the whole Reinhard function.', 'ACES: <code>return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0);</code>', 'sRGB: <code>c = clamp(c, 0.0, 1.0); vec3 lo = 12.92 * c; vec3 hi = 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055; return mix(lo, hi, step(0.0031308, c));</code>'],
+      slots: [
+        { find: `// TODO: x / (1 + x), per channel
+vec3 tonemapReinhard(vec3 x) {
+  return x;`, options: [
+          'vec3 tonemapReinhard(vec3 x) {\n  return x / (1.0 + x);',
+          'vec3 tonemapReinhard(vec3 x) {\n  return 1.0 / (1.0 + x);',
+          'vec3 tonemapReinhard(vec3 x) {\n  return x / (1.0 - x);',
+          'vec3 tonemapReinhard(vec3 x) {\n  float L = dot(x, vec3(0.2126, 0.7152, 0.0722));\n  return x / (1.0 + L);',
+        ] },
+        { find: `// TODO: Narkowicz's ACES fit: (x (2.51 x + 0.03)) / (x (2.43 x + 0.59) + 0.14), clamped to 0..1
+vec3 tonemapACES(vec3 x) {
+  return x;`, options: [
+          'vec3 tonemapACES(vec3 x) {\n  vec3 y = (x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14);\n  return clamp(y, 0.0, 1.0);',
+          'vec3 tonemapACES(vec3 x) {\n  vec3 y = (x * (2.43 * x + 0.59)) / (x * (2.51 * x + 0.03) + 0.14);\n  return clamp(y, 0.0, 1.0);',
+          'vec3 tonemapACES(vec3 x) {\n  vec3 y = (2.51 * x + 0.03) / (x * (2.43 * x + 0.59) + 0.14);\n  return clamp(y, 0.0, 1.0);',
+          'vec3 tonemapACES(vec3 x) {\n  vec3 y = x / (1.0 + x);\n  return clamp(y, 0.0, 1.0);',
+        ] },
+        { find: `// TODO: sRGB encoding: 12.92 c below 0.0031308, else 1.055 c^(1/2.4) - 0.055 (clamp c to 0..1 first)
+vec3 toSRGB(vec3 c) {
+  return c;`, options: [
+          'vec3 toSRGB(vec3 c) {\n  c = clamp(c, 0.0, 1.0);\n  vec3 lo = 12.92 * c;\n  vec3 hi = 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055;\n  return mix(lo, hi, step(0.0031308, c));',
+          'vec3 toSRGB(vec3 c) {\n  c = clamp(c, 0.0, 1.0);\n  vec3 lo = 12.92 * c;\n  vec3 hi = 1.055 * pow(c, vec3(2.4)) - 0.055;\n  return mix(lo, hi, step(0.0031308, c));',
+          'vec3 toSRGB(vec3 c) {\n  c = clamp(c, 0.0, 1.0);\n  vec3 lo = 12.92 * c;\n  vec3 hi = 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055;\n  return mix(lo, hi, step(c, vec3(0.0031308)));',
+          'vec3 toSRGB(vec3 c) {\n  c = clamp(c, 0.0, 1.0);\n  vec3 lo = 12.92 * c;\n  vec3 hi = 1.055 * pow(c, vec3(1.0 / 2.4)) + 0.055;\n  return mix(lo, hi, step(0.0031308, c));',
+        ] },
+      ],
       probes: [
         { at: [0.75, 0.75], rgb: [1.0, 1.0, 0.55], tol: 0.03, msg: 'clipping, orange at +3.5 stops: red and green are cut off, the flame turns yellow (1, 1, 0.55)' },
         { at: [0.15, 0.917], rgb: [0.197, 0.197, 0.197], tol: 0.03, msg: 'clipping, grey at −2.5 stops: just the sRGB encoding, 0.197' },
@@ -18046,6 +18925,25 @@ B =  0.0557·X − 0.2040·Y + 1.0570·Z`)}` },
       starter: SPEC_STARTER,
       solution: SPEC_SOLUTION,
       hints: ['In <code>iorAt</code>: <code>float lu = lambda * 1e-3;</code> converts nm to µm; then <code>return 1.5 + CAUCHY_B * (1.0 / (lu * lu) - 1.0 / (0.55 * 0.55));</code>', 'In <code>sampleWavelength</code>: <code>float lambda = 380.0 + 320.0 * random();</code>', 'Then <code>T *= spectrumRGB(lambda) / SPEC_NORM; return lambda;</code>'],
+      slots: [
+        { find: `// TODO 1: Cauchy's law with lambda in micrometres, shifted so that n(550 nm) = 1.5:
+//         n = 1.5 + CAUCHY_B * (1 / λµm² - 1 / 0.55²)
+float iorAt(float lambda) {
+  return 1.5;`, options: [
+          'float iorAt(float lambda) {\n  float lu = lambda * 1e-3;\n  return 1.5 + CAUCHY_B * (1.0 / (lu * lu) - 1.0 / (0.55 * 0.55));',
+          'float iorAt(float lambda) {\n  float lu = lambda;\n  return 1.5 + CAUCHY_B * (1.0 / (lu * lu) - 1.0 / (0.55 * 0.55));',
+          'float iorAt(float lambda) {\n  float lu = lambda * 1e-3;\n  return 1.5 + CAUCHY_B * (1.0 / (0.55 * 0.55) - 1.0 / (lu * lu));',
+          'float iorAt(float lambda) {\n  float lu = lambda * 1e-3;\n  return 1.5 + CAUCHY_B / (lu * lu);',
+        ] },
+        { find: `// TODO 2: pick lambda uniformly in [380, 700) nm, multiply T by spectrumRGB(lambda) / SPEC_NORM, return lambda
+float sampleWavelength(inout vec3 T) {
+  return 550.0;`, options: [
+          'float sampleWavelength(inout vec3 T) {\n  float lambda = 380.0 + 320.0 * random();\n  T *= spectrumRGB(lambda) / SPEC_NORM;\n  return lambda;',
+          'float sampleWavelength(inout vec3 T) {\n  float lambda = 380.0 + 320.0 * random();\n  T *= spectrumRGB(lambda);\n  return lambda;',
+          'float sampleWavelength(inout vec3 T) {\n  float lambda = 380.0 + 700.0 * random();\n  T *= spectrumRGB(lambda) / SPEC_NORM;\n  return lambda;',
+          'float sampleWavelength(inout vec3 T) {\n  float lambda = 380.0 + 320.0 * random();\n  T *= SPEC_NORM / spectrumRGB(lambda);\n  return lambda;',
+        ] },
+      ],
       probes: [
         { at: [0.66, 0.6], rgb: [0.4, 0.42, 0.46], tol: 0.07, msg: 'seen through the crystal, the plain floor still looks neutral grey: white stays white' },
         { at: [0.739, 0.502], rgb: [0.4, 0.4, 0.34], tol: 0.07, msg: 'near the bottom of the crystal, the refracted edge of the shadow has a warm fringe (red bends less than blue)' },
@@ -18589,6 +19487,33 @@ render((x, y) => {
         'Compute <code>const inv = 1 / det</code> once, then multiply: <code>u = dot(tv, pv) * inv</code>, <code>v = dot(d, qv) * inv</code>, <code>t = dot(e2, qv) * inv</code>.',
         'Order matters for early exits: <code>pv = cross(d, e2)</code>, <code>det = dot(e1, pv)</code>, <code>tv = sub(o, a)</code>, <code>u</code>, then <code>qv = cross(tv, e1)</code>, <code>v</code>, <code>t</code>. Return <code>{ t, u, v }</code>.',
       ],
+      slots: [
+        { find: `  // TODO 1: pv = d × e2, det = e1 · pv. If |det| < 1e-9, return null.`, options: [
+          'const pv = cross(d, e2);\nconst det = dot(e1, pv);\nif (Math.abs(det) < 1e-9) return null;',
+          'const pv = cross(d, e2);\nconst det = dot(e1, pv);\nif (det < 1e-9) return null;',
+          'const pv = cross(e2, d);\nconst det = dot(e1, pv);\nif (Math.abs(det) < 1e-9) return null;',
+          'const pv = cross(d, e2);\nconst det = dot(d, pv);\nif (Math.abs(det) < 1e-9) return null;',
+        ] },
+        { find: `  // TODO 2: tv = o − a, u = (tv · pv) / det. If u is outside [0, 1], return null.`, options: [
+          'const tv = sub(o, a);\nconst u = dot(tv, pv) / det;\nif (u < 0 || u > 1) return null;',
+          'const tv = sub(a, o);\nconst u = dot(tv, pv) / det;\nif (u < 0 || u > 1) return null;',
+          'const tv = sub(o, a);\nconst u = dot(tv, pv);\nif (u < 0 || u > 1) return null;',
+          'const tv = sub(o, b);\nconst u = dot(tv, pv) / det;\nif (u < 0 || u > 1) return null;',
+        ] },
+        { find: `  // TODO 3: qv = tv × e1, v = (d · qv) / det. If v < 0 or u + v > 1, return null.`, options: [
+          'const qv = cross(tv, e1);\nconst v = dot(d, qv) / det;\nif (v < 0 || u + v > 1) return null;',
+          'const qv = cross(tv, e1);\nconst v = dot(d, qv) / det;\nif (v < 0 || v > 1) return null;',
+          'const qv = cross(e1, tv);\nconst v = dot(d, qv) / det;\nif (v < 0 || u + v > 1) return null;',
+          'const qv = cross(tv, e2);\nconst v = dot(d, qv) / det;\nif (v < 0 || u + v > 1) return null;',
+        ] },
+        { find: `  // TODO 4: t = (e2 · qv) / det. If t <= 1e-4, return null.
+  return null;`, options: [
+          'const t = dot(e2, qv) / det;\nif (t <= 1e-4) return null;\nreturn { t, u, v };',
+          'const t = dot(e1, qv) / det;\nif (t <= 1e-4) return null;\nreturn { t, u, v };',
+          'const t = dot(e2, qv) / det;\nif (t > 1e-4) return null;\nreturn { t, u, v };',
+          'const t = dot(e2, qv) / det;\nif (t <= 1e-4) return null;\nreturn { t, u: v, v: u };',
+        ] },
+      ],
       check: `const A = [-1, -1, -5], B = [1, -1, -5], C = [0, 1, -5];
 const h1 = hitTriangle([0, 0, 0], [0, 0, -1], A, B, C);
 expect(h1 && near(h1.t, 5), 'A ray straight down −z hits the triangle at z = −5, so t = 5');
@@ -18924,6 +19849,27 @@ render((x, y) => {
         'Then <code>tEnter = Math.max(tEnter, t1)</code> and <code>tExit = Math.min(tExit, t2)</code>.',
         'After the loop: <code>if (tExit &lt; tEnter || tExit &lt; 0) return Infinity; return Math.max(tEnter, 0);</code>',
       ],
+      slots: [
+        { find: `    // TODO: t1 and t2 for the two planes of slab i.`, options: [
+          'let t1 = (box.min[i] - o[i]) / d[i];\nlet t2 = (box.max[i] - o[i]) / d[i];\nif (t1 > t2) { const tmp = t1; t1 = t2; t2 = tmp; }',
+          'let t1 = (box.min[i] - o[i]) / d[i];\nlet t2 = (box.max[i] - o[i]) / d[i];\nif (t1 < t2) { const tmp = t1; t1 = t2; t2 = tmp; }',
+          'let t1 = (box.min[i] - o[i]) * d[i];\nlet t2 = (box.max[i] - o[i]) * d[i];\nif (t1 > t2) { const tmp = t1; t1 = t2; t2 = tmp; }',
+          'let t1 = (o[i] - box.min[i]) / d[i];\nlet t2 = (o[i] - box.max[i]) / d[i];\nif (t1 > t2) { const tmp = t1; t1 = t2; t2 = tmp; }',
+        ] },
+        { find: `    // TODO: tEnter = the largest entry so far, tExit = the smallest exit so far.`, options: [
+          'tEnter = Math.max(tEnter, t1);\ntExit = Math.min(tExit, t2);',
+          'tEnter = Math.min(tEnter, t1);\ntExit = Math.max(tExit, t2);',
+          'tEnter = Math.max(tEnter, t2);\ntExit = Math.min(tExit, t1);',
+          'tEnter = Math.max(tEnter, t1);\ntExit = Math.max(tExit, t2);',
+        ] },
+        { find: `  // TODO: miss if tExit < tEnter or tExit < 0. Otherwise return max(tEnter, 0).
+  return Infinity;`, options: [
+          'if (tExit < tEnter || tExit < 0) return Infinity;\nreturn Math.max(tEnter, 0);',
+          'if (tExit < tEnter || tEnter < 0) return Infinity;\nreturn Math.max(tEnter, 0);',
+          'if (tExit < tEnter) return Infinity;\nreturn Math.max(tEnter, 0);',
+          'if (tExit < tEnter || tExit < 0) return Infinity;\nreturn Math.min(tEnter, 0);',
+        ] },
+      ],
       check: `const box = { min: [-1, -1, -6], max: [1, 1, -4] };
 expect(near(hitAABB([0, 0, 0], [0, 0, -1], box), 4), 'A ray straight at the box enters its front face z = −4 at t = 4');
 expect(near(hitAABB([0, 0, 0], normalize([0.1, 0, -1]), box), 4 * Math.sqrt(1.01)), 'A slightly tilted ray enters the front face at t = 4·√1.01 ≈ 4.02');
@@ -19080,6 +20026,31 @@ log('Average tests per ray: ' + (tests / rays).toFixed(1) + ' (brute force would
         'Sort in place with <code>prims.sort((a, b) =&gt; a.center[axis] - b.center[axis])</code>, then <code>prims.slice(0, mid)</code> and <code>prims.slice(mid)</code>.',
         'Recursion does the rest: <code>left: buildBVH(prims.slice(0, mid)), right: buildBVH(prims.slice(mid))</code>. The leaf case must come first, or the recursion never ends.',
       ],
+      slots: [
+        { find: `  // TODO 1: if prims.length <= 2, return a leaf { min: box.min, max: box.max, prims }.`, options: [
+          'if (prims.length <= 2) return { min: box.min, max: box.max, prims };',
+          'if (prims.length > 2) return { min: box.min, max: box.max, prims };',
+          'if (prims.length <= 8) return { min: box.min, max: box.max, prims };',
+        ] },
+        { find: `  // TODO 2: find the longest axis of the box (0 = x, 1 = y, 2 = z).`, options: [
+          'const ext = sub(box.max, box.min);\nconst axis = ext[0] >= ext[1] && ext[0] >= ext[2]\n  ? 0\n  : (ext[1] >= ext[2] ? 1 : 2);',
+          'const ext = sub(box.max, box.min);\nconst axis = ext[0] <= ext[1] && ext[0] <= ext[2]\n  ? 0\n  : (ext[1] <= ext[2] ? 1 : 2);',
+          'const ext = sub(box.max, box.min);\nconst axis = Math.max(ext[0], ext[1], ext[2]);',
+        ] },
+        { find: `  // TODO 3: sort prims by center[axis], split at mid = Math.floor(prims.length / 2).`, options: [
+          'prims.sort((a, b) => a.center[axis] - b.center[axis]);\nconst mid = Math.floor(prims.length / 2);',
+          'prims.sort((a, b) => a.center[axis] - b.center[axis]);\nconst mid = Math.floor(prims.length / 4);',
+          'prims.slice().sort((a, b) => a.center[axis] - b.center[axis]);\nconst mid = Math.floor(prims.length / 2);',
+          'prims.sort((a, b) => a.center - b.center);\nconst mid = Math.floor(prims.length / 2);',
+        ] },
+        { find: `  // TODO 4: return { min: box.min, max: box.max, left: buildBVH(first half), right: buildBVH(second half) }.
+  return { min: box.min, max: box.max, prims: prims };`, options: [
+          'return {\n  min: box.min, max: box.max,\n  left: buildBVH(prims.slice(0, mid)),\n  right: buildBVH(prims.slice(mid)),\n};',
+          'return {\n  min: box.min, max: box.max,\n  left: buildBVH(prims.slice(0, mid)),\n  right: buildBVH(prims.slice(mid + 1)),\n};',
+          'return {\n  min: box.min, max: box.max,\n  left: buildBVH(prims.slice(0, mid + 1)),\n  right: buildBVH(prims.slice(mid)),\n};',
+          'return {\n  min: prims[0].min, max: prims[0].max,\n  left: buildBVH(prims.slice(0, mid)),\n  right: buildBVH(prims.slice(mid)),\n};',
+        ] },
+      ],
       check: `const leavesOf = (n, out) => { if (n.prims) out.push(n); else { leavesOf(n.left, out); leavesOf(n.right, out); } return out; };
 const depthOf = n => n.prims ? 0 : 1 + Math.max(depthOf(n.left), depthOf(n.right));
 const P = makeSpheres(64, 1);
@@ -19095,7 +20066,10 @@ const line = [0, 1, 2, 3, 4, 5, 6, 7].map(i => sphereItem([i * 2, 0, 0], 0.5, [1
 const r2 = buildBVH(line.slice().reverse());
 const xs = n => leavesOf(n, []).flatMap(l => l.prims.map(p => p.center[0]));
 const a = xs(r2.left), b = xs(r2.right);
-expect(a.length === 4 && b.length === 4 && (Math.max(...a) < Math.min(...b) || Math.max(...b) < Math.min(...a)), 'Eight spheres on the x axis are split 4 | 4 by position along x (the longest axis)');`,
+expect(a.length === 4 && b.length === 4 && (Math.max(...a) < Math.min(...b) || Math.max(...b) < Math.min(...a)), 'Eight spheres on the x axis are split 4 | 4 by position along x (the longest axis)');
+const r3 = buildBVH([5, 1, 6, 2, 7, 0, 4, 3].map(i => line[i]));
+const a3 = xs(r3.left), b3 = xs(r3.right);
+expect(a3.length === 4 && b3.length === 4 && (Math.max(...a3) < Math.min(...b3) || Math.max(...b3) < Math.min(...a3)), 'The same eight spheres in shuffled order are still split 4 | 4 by position along x (the prims really get sorted)');`,
     },
     { type: 'callout', kind: 'nerd', title: 'Better trees: SAH, near-first traversal, flattening', html: `<p>The median split is balanced but not optimal: it may cut right through a cluster and create big overlapping boxes. Production builders use the [[sah|Surface Area Heuristic]] (Goldsmith and Salmon 1987, MacDonald and Booth 1990): try many split positions and pick the one with the lowest expected cost <code>C = C_box + (A_left/A)·N_left·C_prim + (A_right/A)·N_right·C_prim</code>, where A is surface area, because a random ray hits a box with probability proportional to its surface area. Traversal visits the nearer child first, so the far child can often be skipped. And the tree is “flattened” into one array with child indices, which is how you get a BVH onto the GPU. Jacco Bikker's <i>How to build a BVH</i> series walks through all of it.</p>` },
     { type: 'quiz', q: 'Your scene grows from 1,000 to 1,000,000 triangles (1000× more). With a good BVH, roughly how does the cost of tracing one ray change?', options: [
@@ -19324,6 +20298,22 @@ render((x, y) => {
         'In JavaScript: <code>Math.atan2(n[2], n[0])</code> and <code>Math.asin(n[1])</code>. Divide by <code>2 * PI</code> and <code>PI</code>.',
         'For the checker: <code>const s = Math.floor(u * 16) + Math.floor(v * 8);</code> and test <code>s % 2 === 0</code>.',
         'Floating-point can make <code>n[1]</code> a hair above 1, and <code>Math.asin(1.0000001)</code> is NaN. Use <code>clamp(n[1], -1, 1)</code>.',
+      ],
+      slots: [
+        { find: `  // TODO: u = 0.5 + atan2(n_z, n_x) / (2π),  v = 0.5 + asin(n_y) / π
+  return [0, 0];`, options: [
+          'const u = 0.5 + Math.atan2(n[2], n[0]) / (2 * PI);\nconst v = 0.5 + Math.asin(clamp(n[1], -1, 1)) / PI;\nreturn [u, v];',
+          'const u = 0.5 + Math.atan2(n[2], n[0]) / PI;\nconst v = 0.5 + Math.asin(clamp(n[1], -1, 1)) / (2 * PI);\nreturn [u, v];',
+          'const u = 0.5 + Math.atan2(n[0], n[2]) / (2 * PI);\nconst v = 0.5 + Math.asin(clamp(n[1], -1, 1)) / PI;\nreturn [u, v];',
+          'const u = 0.5 + Math.atan2(n[2], n[0]) / (2 * PI);\nconst v = 0.5 + Math.acos(clamp(n[1], -1, 1)) / PI;\nreturn [u, v];',
+        ] },
+        { find: `  // TODO: 16 squares around, 8 from pole to pole
+  return CREAM;`, options: [
+          'const s = Math.floor(u * 16) + Math.floor(v * 8);\nreturn s % 2 === 0 ? CREAM : RUST;',
+          'const s = Math.floor(u * 8) + Math.floor(v * 16);\nreturn s % 2 === 0 ? CREAM : RUST;',
+          'const s = Math.floor(u * 16) * Math.floor(v * 8);\nreturn s % 2 === 0 ? CREAM : RUST;',
+          'const s = Math.floor(u * 16) + Math.floor(v * 8);\nreturn s % 2 === 1 ? CREAM : RUST;',
+        ] },
       ],
       check: `expect(near(sphereUV([1, 0, 0]), [0.5, 0.5]), 'The point facing +x on the equator has u = 0.5, v = 0.5');
 expect(near(sphereUV([0, 0, 1]), [0.75, 0.5]), 'A quarter turn further (+z) has u = 0.75');

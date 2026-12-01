@@ -248,6 +248,12 @@ render((x, y) => {
   return k > 0 ? [k, 0.45 * k, 0.1 * k] : [0.1 * -k, 0.35 * -k, -k];
 }, { gamma: true });`,
       hints: ['<code>return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];</code>', 'In <code>angleBetween</code>: <code>const c = dot(a, b) / (length(a) * length(b));</code> then <code>Math.min(1, Math.max(-1, c))</code>.', '<code>return Math.acos(safe) * 180 / Math.PI;</code>'],
+      slots: [
+        { find: `  return 0;   // TODO: multiply matching components, add them up`, options: ['return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];', 'return [a[0] * b[0], a[1] * b[1], a[2] * b[2]];', 'return a[0] * b[1] + a[1] * b[2] + a[2] * b[0];', 'return (a[0] + b[0]) * (a[1] + b[1]) * (a[2] + b[2]);'] },
+        { find: `  // TODO: cos = dot / (length(a) * length(b)), clamp it to [-1, 1],
+  //       Math.acos, then convert radians to degrees (* 180 / Math.PI)
+  return 0;`, options: ['const c = dot(a, b) / (length(a) * length(b));\nconst safe = Math.min(1, Math.max(-1, c));\nreturn Math.acos(safe) * 180 / Math.PI;', 'const c = dot(a, b) / (length(a) * length(b));\nconst safe = Math.max(-1, c);\nreturn Math.acos(safe) * 180 / Math.PI;', 'const c = dot(a, b) / (length(a) * length(b));\nconst safe = Math.min(1, Math.max(-1, c));\nreturn Math.acos(safe) * Math.PI / 180;', 'const c = dot(a, b);\nconst safe = Math.min(1, Math.max(-1, c));\nreturn Math.acos(safe) * 180 / Math.PI;'] },
+      ],
       check: `expect(near(dot([1, 2, 3], [4, -5, 6]), 12), 'dot([1,2,3], [4,-5,6]) = 4 - 10 + 18 = 12');
 expect(near(dot([1, 0, 0], [0, 1, 0]), 0) && near(dot([2, 3, 0], [-3, 2, 5]), 0), 'perpendicular vectors have dot product 0');
 expect(near(dot([0, 3, 4], [0, 3, 4]), 25), 'v · v = |v|²: (0,3,4)·(0,3,4) = 25');
@@ -427,6 +433,10 @@ render((x, y) => {
   return [(0.5 + 0.5 * around[0]) * stripes, (0.5 + 0.5 * around[1]) * stripes, 0.6 * stripes];
 }, { gamma: true });`,
       hints: ['Three components, each a difference of two products: <code>[a[1] * b[2] - a[2] * b[1], …, …]</code>.', 'The second one is <code>a[2] * b[0] - a[0] * b[2]</code> (z x minus x z), the third <code>a[0] * b[1] - a[1] * b[0]</code>.'],
+      slots: [
+        { find: `  // TODO: [ay*bz - az*by,  az*bx - ax*bz,  ax*by - ay*bx]
+  return [0, 0, 0];`, options: ['return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];', 'return [a[2] * b[1] - a[1] * b[2], a[0] * b[2] - a[2] * b[0], a[1] * b[0] - a[0] * b[1]];', 'return [a[1] * b[2] - a[2] * b[1], a[0] * b[2] - a[2] * b[0], a[0] * b[1] - a[1] * b[0]];', 'return [a[1] * b[2] + a[2] * b[1], a[2] * b[0] + a[0] * b[2], a[0] * b[1] + a[1] * b[0]];'] },
+      ],
       check: `expect(near(cross([1, 0, 0], [0, 1, 0]), [0, 0, 1]), 'x × y = z');
 expect(near(cross([0, 1, 0], [0, 0, 1]), [1, 0, 0]) && near(cross([0, 0, 1], [1, 0, 0]), [0, 1, 0]), 'y × z = x and z × x = y');
 expect(near(cross([0, 1, 0], [1, 0, 0]), [0, 0, -1]), 'swapping the order flips the result: y × x = -z');
@@ -545,6 +555,13 @@ draw((ctx, w, h) => {
   }
 });`,
       hints: ['Helper: <code>const helper = Math.abs(n[0]) &gt; 0.9 ? [0, 1, 0] : [1, 0, 0];</code>', '<code>const t = normalize(cross(helper, n));</code>', 'Then <code>const b = cross(n, t);</code> (in this order, so that cross(t, b) = n).'],
+      slots: [
+        { find: `  // TODO: 1) pick a helper axis that is not (nearly) parallel to n
+  //       2) t = normalize(cross(helper, n))
+  //       3) b = cross(n, t)
+  const t = [1, 0, 0];
+  const b = [0, 1, 0];`, options: ['const helper = Math.abs(n[0]) > 0.9 ? [0, 1, 0] : [1, 0, 0];\nconst t = normalize(cross(helper, n));\nconst b = cross(n, t);', 'const helper = Math.abs(n[1]) > 0.9 ? [0, 1, 0] : [1, 0, 0];\nconst t = normalize(cross(helper, n));\nconst b = cross(n, t);', 'const helper = Math.abs(n[0]) > 0.9 ? [0, 1, 0] : [1, 0, 0];\nconst t = normalize(cross(helper, n));\nconst b = cross(t, n);', 'const helper = Math.abs(n[0]) > 0.9 ? [0, 1, 0] : [1, 0, 0];\nconst t = cross(helper, n);\nconst b = cross(n, t);'] },
+      ],
       check: `expect(typeof onb === 'function', 'onb(n) is defined');
 const ns = [[0, 0, 1], [0, 0, -1], [0, 1, 0], [0, -1, 0], [1, 0, 0], [-1, 0, 0], normalize([1, 2, 3]), normalize([-0.3, 0.95, 0.1]), normalize([0.99, 0.01, 0.1]), normalize([0.2, -0.5, -0.8])];
 const bad = (test) => ns.filter(n => { const r = onb(n); return !Array.isArray(r) || !test(r[0], r[1], n); }).map(n => '(' + n.map(v => +v.toFixed(2)).join(', ') + ')');
@@ -736,6 +753,13 @@ render((x, y) => {
   return [COLOR[0] * k, COLOR[1] * k, COLOR[2] * k];
 }, { gamma: true });`,
       hints: ['<code>const r2 = u * u + v * v; if (r2 &gt; 1) return null;</code>', 'Inside: <code>return [u, v, Math.sqrt(1 - r2)];</code>', '<code>return Math.max(0, dot(n, normalize(l)));</code>'],
+      slots: [
+        { find: `  // TODO: outside the disc (u*u + v*v > 1) -> null
+  //       inside -> [u, v, Math.sqrt(1 - u*u - v*v)]
+  return null;`, options: ['const r2 = u * u + v * v;\nif (r2 > 1) return null;\nreturn [u, v, Math.sqrt(1 - r2)];', 'const r2 = u * u + v * v;\nif (r2 > 1) return null;\nreturn [u, v, 1 - r2];', 'const r2 = u * u + v * v;\nif (r2 > 1) return null;\nreturn [u, v, -Math.sqrt(1 - r2)];', 'const r2 = u * u + v * v;\nif (r2 < 1) return null;\nreturn [u, v, Math.sqrt(1 - r2)];'] },
+        { find: `  // TODO: max(0, dot(n, normalize(l)))
+  return 1;`, options: ['return Math.max(0, dot(n, normalize(l)));', 'return Math.max(0, dot(n, l));', 'return Math.abs(dot(n, normalize(l)));', 'return dot(n, normalize(l));'] },
+      ],
       check: `expect(typeof sphereNormal === 'function' && typeof lambert === 'function', 'sphereNormal and lambert are defined');
 expect(near(sphereNormal(0, 0), [0, 0, 1]), 'the centre of the disc faces the camera: n = (0, 0, 1)');
 expect(near(sphereNormal(0.6, 0), [0.6, 0, 0.8]) && near(sphereNormal(0, -0.8), [0, -0.8, 0.6]), 'n(0.6, 0) = (0.6, 0, 0.8) and n(0, -0.8) = (0, -0.8, 0.6)');

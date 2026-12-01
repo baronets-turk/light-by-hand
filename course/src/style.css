@@ -233,6 +233,24 @@ body.dragging{-webkit-user-select:none;user-select:none}
 .cl.bad{color:var(--bad)}
 .cl.mute{color:var(--mute)}
 @media(max-width:860px){.cb-body{grid-template-columns:minmax(0,1fr)}.cb-right{border-left:0;border-top:1px solid #22242a}}
+.cb-mode{display:inline-flex;border:1px solid var(--line);border-radius:999px;overflow:hidden;order:9}
+.cb-mode button{font:inherit;font-size:13px;padding:4px 11px;border:0;background:transparent;color:var(--mute);cursor:pointer}
+.cb-mode button.on{background:var(--ink);color:var(--bg);font-weight:600}
+.asm{position:relative;background:var(--ed-bg)}
+.asm-code{margin:0;padding:12px 14px;font-size:13.5px;line-height:21px;color:var(--ed-ink);white-space:pre;overflow-x:auto;tab-size:2;max-height:none}
+.asm-slot{display:inline-block;vertical-align:top;font:inherit;line-height:21px;white-space:pre;text-align:left;color:var(--ed-ink);background:rgba(255,179,138,.12);border:1px dashed #ffb38a;border-radius:6px;padding:0 8px 0 4px;margin:-1px 0;cursor:pointer}
+.asm-slot.empty{background:rgba(255,179,138,.2)}
+.asm-slot.open{border-style:solid;box-shadow:0 0 0 2px rgba(255,179,138,.35)}
+.asm-slot.sol{border-color:#a98bff;background:rgba(169,139,255,.16);cursor:default}
+.asm-n{display:inline-block;min-width:16px;margin-right:6px;padding:0 4px;border-radius:4px;background:#ffb38a;color:#1a1b1f;font-weight:700;font-size:11.5px;text-align:center}
+.asm-given{background:rgba(169,139,255,.12);border-radius:4px}
+.asm-empty{color:#ffb38a;font-style:italic}
+.asm-menu{display:none;position:absolute;left:10px;right:10px;z-index:5;background:#24262d;border:1px solid #3a3d46;border-radius:10px;padding:8px;box-shadow:0 10px 30px rgba(0,0,0,.45)}
+.asm-menu.in{display:flex;flex-direction:column;gap:6px}
+.asm-mh{font-size:12.5px;color:#9a9da6;padding:2px 4px 4px}
+.asm-opt{font:inherit;text-align:left;background:#1b1c21;border:1px solid #33363e;border-radius:8px;padding:0;cursor:pointer;color:var(--ed-ink)}
+.asm-opt:hover,.asm-opt.on{border-color:#ffb38a}
+.asm-opt pre{margin:0;padding:8px 10px;font-size:13px;line-height:19px;white-space:pre-wrap;overflow-wrap:anywhere}
 
 /* editor */
 .ed{display:flex;font-family:var(--mono);font-size:13.5px;line-height:21px;background:var(--ed-bg);color:var(--ed-ink);max-height:620px;overflow-y:auto;position:relative}

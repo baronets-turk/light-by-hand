@@ -397,6 +397,10 @@ Course.lesson({
       starter: AA_STARTER,
       solution: AA_SOLUTION,
       hints: ['<code>random()</code> is in [0, 1); <code>random() - 0.5</code> is in [−0.5, 0.5).', 'Two at once: <code>vec2 px = fragCoord + vec2(random(), random()) - 0.5;</code>'],
+      slots: [
+        { find: `  // TODO: jitter: add a random offset in [-0.5, 0.5) to both coordinates
+  vec2 px = fragCoord;`, options: ['vec2 px = fragCoord + vec2(random(), random()) - 0.5;', 'vec2 px = fragCoord + vec2(random(), random());', 'vec2 px = fragCoord + 2.0 * vec2(random(), random()) - 1.0;', 'vec2 px = floor(fragCoord) + vec2(random(), random()) - 0.5;'] },
+      ],
       probes: [
         { at: [0.0677083, 0.0314815], rgb: [0.594, 0.594, 0.594], tol: 0.07, msg: 'test strip, pixel column 32: a quarter covered, so its average is 0.25 (0.59 on screen after the display curve)' },
         { at: [0.0656250, 0.0314815], rgb: [0.888, 0.888, 0.888], tol: 0.03, msg: 'test strip, column 31: fully on the white side' },
@@ -483,9 +487,20 @@ vec3 o = cam.pos + r * (cos(a) * cam.right + sin(a) * cam.up);`)}` },
       starter: LENS_STARTER,
       solution: LENS_SOLUTION,
       hints: ['Focus point: <code>vec3 focusPoint = cam.pos + d * (FOCUS / dot(d, cam.forward));</code>', 'Lens point and new ray: <code>float r = APERTURE * sqrt(random()); float a = 2.0 * PI * random(); vec3 o = cam.pos + r * (cos(a) * cam.right + sin(a) * cam.up); d = normalize(focusPoint - o);</code>'],
+      slots: [
+        { find: `  // TODO (depth of field): find where this pinhole ray meets the focus plane,
+  //   pick a random point on the lens disc (radius APERTURE, in the right/up plane),
+  //   and shoot from there through the focus point.`, options: [
+          'vec3 focusPoint = cam.pos + d * (FOCUS / dot(d, cam.forward));\nfloat r = APERTURE * sqrt(random());\nfloat a = 2.0 * PI * random();\no = cam.pos + r * (cos(a) * cam.right + sin(a) * cam.up);\nd = normalize(focusPoint - o);',
+          'vec3 focusPoint = cam.pos + d * (FOCUS / dot(d, cam.forward));\nfloat r = APERTURE * sqrt(random());\nfloat a = 2.0 * PI * random();\no = cam.pos + r * (cos(a) * cam.right + sin(a) * cam.up);\nd = normalize(o - focusPoint);',
+          'vec3 focusPoint = cam.pos + d * (FOCUS / dot(d, cam.forward));\nfloat r = APERTURE * sqrt(random());\nfloat a = 2.0 * PI * random();\no = cam.pos + r * (cos(a) * cam.right + sin(a) * cam.up);\nd = normalize(focusPoint - cam.pos);',
+          'vec3 focusPoint = cam.pos + d * (FOCUS / dot(d, cam.forward));\nfloat r = APERTURE * sqrt(random());\nfloat a = 2.0 * PI * random();\no = cam.pos + r * (cos(a) * cam.right + sin(a) * cam.up);\nd = normalize(focusPoint + o);',
+        ] },
+      ],
       probes: [
         { at: [0.476, 0.369], rgb: [0.55, 0.56, 0.61], tol: 0.12, msg: 'just beside the glass ball’s contact shadow: a pinhole camera shows deep shadow here, the out-of-focus lens blends it with the bright floor' },
         { at: [0.395, 0.469], rgb: [0.48, 0.5, 0.57], tol: 0.12, msg: 'next to the out-of-focus gold ball the edge has melted into a soft halo' },
+        { at: [0.5531, 0.3035], rgb: [0.72, 0.21, 0.19], tol: 0.1, msg: 'the silver ball sits on the focus plane, so the red ball reflected in it stays crisp' },
       ] },
     { type: 'callout', kind: 'try', title: 'Experiments', html: `<p>Set <code>FOCUS = 7.9</code> to focus on the gold ball, or <code>3.0</code> for a macro shot of the floor in front. Push <code>APERTURE</code> to 0.5 and look at the sun’s reflection in the silver ball when it is out of focus: it becomes a bright disc, the shape of the lens. That is <b>bokeh</b>. Replace the disc by a hexagon and the bokeh turns hexagonal, like a real lens with six aperture blades.</p>` },
     { type: 'quiz', q: 'You double <code>APERTURE</code>. What happens to the blur of a ball that is twice as far away as the focus plane?', options: [
@@ -631,6 +646,19 @@ function reinhardLum(c) {
 
 render((x, y) => toSRGB(reinhardLum(exposure(hdrChart(x, y, height), 0))));`,
       hints: ['<code>Math.pow(2, ev)</code> is 2<sup>ev</sup>. Then multiply each channel: <code>c.map(x =&gt; x * k)</code>.', '<code>reinhard</code>: <code>return c.map(x =&gt; x / (1 + x));</code>', '<code>reinhardLum</code>: <code>const L = luminance(c); if (L &lt;= 0) return [0, 0, 0]; const Lt = L / (1 + L); return c.map(x =&gt; x * Lt / L);</code>'],
+      slots: [
+        { find: `  // TODO: multiply by 2 to the power ev
+  return c;`, options: ['return c.map(x => x * Math.pow(2, ev));', 'return c.map(x => x * Math.pow(ev, 2));', 'return c.map(x => x * 2 * ev);', 'return c.map(x => x + Math.pow(2, ev));'] },
+        { find: `  // TODO: x / (1 + x) for each channel
+  return c;`, options: ['return c.map(x => x / (1 + x));', 'return c.map(x => 1 / (1 + x));', 'return c.map(x => x / (1 + luminance(c)));', 'return c.map(x => Math.min(x, 1));'] },
+        { find: `  // TODO: tone map the luminance, keep the colour ratios
+  return c;`, options: [
+          'const L = luminance(c);\nif (L <= 0) return [0, 0, 0];\nconst Lt = L / (1 + L);\nreturn c.map(x => x * Lt / L);',
+          'const L = luminance(c);\nif (L < 0) return [0, 0, 0];\nconst Lt = L / (1 + L);\nreturn c.map(x => x * Lt / L);',
+          'const L = luminance(c);\nif (L <= 0) return [0, 0, 0];\nconst Lt = L / (1 + L);\nreturn c.map(x => x * L / Lt);',
+          'const L = luminance(c);\nif (L <= 0) return [0, 0, 0];\nconst Lt = L / (1 + L);\nreturn c.map(x => x * Lt);',
+        ] },
+      ],
       check: `expect(near(exposure([1, 0.5, 0.25], 1), [2, 1, 0.5]), '+1 stop doubles: exposure([1, 0.5, 0.25], 1) = [2, 1, 0.5]');
 expect(near(exposure([1, 1, 1], -2), [0.25, 0.25, 0.25]), '−2 stops is a quarter');
 expect(near(reinhard([1, 3, 0]), [0.5, 0.75, 0]), 'reinhard([1, 3, 0]) = [0.5, 0.75, 0]');
@@ -699,6 +727,32 @@ expect(near(reinhardLum([0, 0, 0]), [0, 0, 0]), 'black stays black (no 0 / 0)');
       starter: CHART_STARTER,
       solution: CHART_SOLUTION,
       hints: ['GLSL operators work per component on vectors: <code>return x / (1.0 + x);</code> is the whole Reinhard function.', 'ACES: <code>return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0);</code>', 'sRGB: <code>c = clamp(c, 0.0, 1.0); vec3 lo = 12.92 * c; vec3 hi = 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055; return mix(lo, hi, step(0.0031308, c));</code>'],
+      slots: [
+        { find: `// TODO: x / (1 + x), per channel
+vec3 tonemapReinhard(vec3 x) {
+  return x;`, options: [
+          'vec3 tonemapReinhard(vec3 x) {\n  return x / (1.0 + x);',
+          'vec3 tonemapReinhard(vec3 x) {\n  return 1.0 / (1.0 + x);',
+          'vec3 tonemapReinhard(vec3 x) {\n  return x / (1.0 - x);',
+          'vec3 tonemapReinhard(vec3 x) {\n  float L = dot(x, vec3(0.2126, 0.7152, 0.0722));\n  return x / (1.0 + L);',
+        ] },
+        { find: `// TODO: Narkowicz's ACES fit: (x (2.51 x + 0.03)) / (x (2.43 x + 0.59) + 0.14), clamped to 0..1
+vec3 tonemapACES(vec3 x) {
+  return x;`, options: [
+          'vec3 tonemapACES(vec3 x) {\n  vec3 y = (x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14);\n  return clamp(y, 0.0, 1.0);',
+          'vec3 tonemapACES(vec3 x) {\n  vec3 y = (x * (2.43 * x + 0.59)) / (x * (2.51 * x + 0.03) + 0.14);\n  return clamp(y, 0.0, 1.0);',
+          'vec3 tonemapACES(vec3 x) {\n  vec3 y = (2.51 * x + 0.03) / (x * (2.43 * x + 0.59) + 0.14);\n  return clamp(y, 0.0, 1.0);',
+          'vec3 tonemapACES(vec3 x) {\n  vec3 y = x / (1.0 + x);\n  return clamp(y, 0.0, 1.0);',
+        ] },
+        { find: `// TODO: sRGB encoding: 12.92 c below 0.0031308, else 1.055 c^(1/2.4) - 0.055 (clamp c to 0..1 first)
+vec3 toSRGB(vec3 c) {
+  return c;`, options: [
+          'vec3 toSRGB(vec3 c) {\n  c = clamp(c, 0.0, 1.0);\n  vec3 lo = 12.92 * c;\n  vec3 hi = 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055;\n  return mix(lo, hi, step(0.0031308, c));',
+          'vec3 toSRGB(vec3 c) {\n  c = clamp(c, 0.0, 1.0);\n  vec3 lo = 12.92 * c;\n  vec3 hi = 1.055 * pow(c, vec3(2.4)) - 0.055;\n  return mix(lo, hi, step(0.0031308, c));',
+          'vec3 toSRGB(vec3 c) {\n  c = clamp(c, 0.0, 1.0);\n  vec3 lo = 12.92 * c;\n  vec3 hi = 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055;\n  return mix(lo, hi, step(c, vec3(0.0031308)));',
+          'vec3 toSRGB(vec3 c) {\n  c = clamp(c, 0.0, 1.0);\n  vec3 lo = 12.92 * c;\n  vec3 hi = 1.055 * pow(c, vec3(1.0 / 2.4)) + 0.055;\n  return mix(lo, hi, step(0.0031308, c));',
+        ] },
+      ],
       probes: [
         { at: [0.75, 0.75], rgb: [1.0, 1.0, 0.55], tol: 0.03, msg: 'clipping, orange at +3.5 stops: red and green are cut off, the flame turns yellow (1, 1, 0.55)' },
         { at: [0.15, 0.917], rgb: [0.197, 0.197, 0.197], tol: 0.03, msg: 'clipping, grey at −2.5 stops: just the sRGB encoding, 0.197' },

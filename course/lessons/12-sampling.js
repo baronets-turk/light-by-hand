@@ -420,6 +420,22 @@ draw((ctx, w, h) => {
         'Local direction: <code>const r = Math.sqrt(u1), phi = 2 * PI * u2; const x = r * Math.cos(phi), y = r * Math.sin(phi), z = Math.sqrt(1 - u1);</code>',
         'Rotate: <code>const [t, b] = onb(n); return add(add(mul(t, x), mul(b, y)), mul(n, z));</code>',
       ],
+      slots: [
+        { find: `  // TODO: pick a helper axis, t = normalize(cross(a, n)), b = cross(n, t)
+  return [[1, 0, 0], [0, 1, 0]];`, options: [
+          'const a = Math.abs(n[0]) > 0.9 ? [0, 1, 0] : [1, 0, 0];\nconst t = normalize(cross(a, n));\nreturn [t, cross(n, t)];',
+          'const a = [1, 0, 0];\nconst t = normalize(cross(a, n));\nreturn [t, cross(n, t)];',
+          'const a = Math.abs(n[0]) > 0.9 ? [0, 1, 0] : [1, 0, 0];\nconst t = cross(a, n);\nreturn [t, cross(n, t)];',
+          'const a = Math.abs(n[0]) > 0.9 ? [0, 1, 0] : [1, 0, 0];\nconst t = normalize(cross(a, n));\nreturn [t, cross(a, t)];',
+        ] },
+        { find: `  // TODO: r = sqrt(u1), phi = 2π u2, local (x, y, z), then rotate into the frame of n
+  return n;`, options: [
+          'const r = Math.sqrt(u1), phi = 2 * PI * u2;\nconst x = r * Math.cos(phi), y = r * Math.sin(phi);\nconst z = Math.sqrt(1 - u1);\nconst [t, b] = onb(n);\nreturn add(add(mul(t, x), mul(b, y)), mul(n, z));',
+          'const r = u1, phi = 2 * PI * u2;\nconst x = r * Math.cos(phi), y = r * Math.sin(phi);\nconst z = Math.sqrt(1 - u1 * u1);\nconst [t, b] = onb(n);\nreturn add(add(mul(t, x), mul(b, y)), mul(n, z));',
+          'const r = Math.sqrt(u1), phi = PI * u2;\nconst x = r * Math.cos(phi), y = r * Math.sin(phi);\nconst z = Math.sqrt(1 - u1);\nconst [t, b] = onb(n);\nreturn add(add(mul(t, x), mul(b, y)), mul(n, z));',
+          'const r = Math.sqrt(u1), phi = 2 * PI * u2;\nconst x = r * Math.cos(phi), y = r * Math.sin(phi);\nconst z = 1 - u1;\nconst [t, b] = onb(n);\nreturn add(add(mul(t, x), mul(b, y)), mul(n, z));',
+        ] },
+      ],
       check: `const ns = [[0, 1, 0], [0, 0, -1], [1, 0, 0], [-1, 0, 0], normalize([0.3, -0.8, 0.52]), normalize([0.95, 0.3, 0.1])];
 let frameOK = true;
 for (const n of ns) { const [t, b] = onb(n); if (!(near(length(t), 1, 1e-6) && near(length(b), 1, 1e-6) && Math.abs(dot(t, n)) < 1e-6 && Math.abs(dot(b, n)) < 1e-6 && Math.abs(dot(t, b)) < 1e-6)) frameOK = false; }
@@ -488,6 +504,16 @@ for (const [name, fn] of [['uniform', radianceUniform], ['cosine ', radianceCos]
       hints: [
         'Replace the two lines that pick <code>wi</code> and update <code>T</code>: <code>const wi = sampleCosine(hit.n); T = mul(T, hit.obj.material.color);</code>',
         'Keep the rest: move <code>o</code> slightly above the hit point and set <code>d = wi</code>.',
+      ],
+      slots: [
+        { find: `    // TODO: cosine-weighted direction, weight = albedo
+    const wi = sampleHemisphere(hit.n);
+    T = mul(T, mul(hit.obj.material.color, 2 * dot(wi, hit.n)));`, options: [
+          'const wi = sampleCosine(hit.n);\nT = mul(T, hit.obj.material.color);',
+          'const wi = sampleCosine(hit.n);\nT = mul(T, mul(hit.obj.material.color, 2 * dot(wi, hit.n)));',
+          'const wi = sampleCosine(hit.n);\nT = mul(T, mul(hit.obj.material.color, dot(wi, hit.n)));',
+          'const wi = sampleCosine(hit.n);\nT = mul(T, mul(hit.obj.material.color, 1 / PI));',
+        ] },
       ],
       check: `const floorOf = a => ({ type: 'plane', point: [0, 0, 0], normal: [0, 1, 0], material: { color: a } });
 const grey = { objects: [floorOf([0.5, 0.5, 0.5])], sky: d => [1, 1, 1], maxDepth: 4 };
@@ -568,6 +594,9 @@ progressive((x, y) => {
       hints: [
         'One line, right after the miss test: <code>L = add(L, mul(T, emitted(hit.obj)));</code>',
         'It must come before <code>if (depth &gt;= scene.maxDepth) return L;</code>, so that the last surface a path reaches still adds its glow.',
+      ],
+      slots: [
+        { find: `    // TODO: add emitted light, weighted by T`, options: ['L = add(L, mul(T, emitted(hit.obj)));', 'L = add(L, emitted(hit.obj));', 'L = mul(T, emitted(hit.obj));', 'L = add(L, mul(T, hit.obj.material.color));'] },
       ],
       check: `expect(near(radiance({ objects: [], sky: d => [0.2, 0.4, 0.6], maxDepth: 5 }, [0, 0, 0], [0, 1, 0]), [0.2, 0.4, 0.6]), 'A miss returns the sky');
 const fur = k => ({ maxDepth: k, objects: [{ type: 'sphere', center: [0, 0, 0], radius: 1, material: { color: [0.5, 0.5, 0.5], emit: [1, 1, 1] } }] });
@@ -762,6 +791,14 @@ progressive((x, y) => {
         'The roulette goes right after <code>T = mul(T, hit.obj.material.color);</code> and before the new ray is set up.',
         'Roulette after the albedo multiplication: <code>if (depth &gt;= 3) { const q = Math.min(1, Math.max(T[0], T[1], T[2])); if (random() &gt;= q) return L; T = div(T, q); }</code>',
         'A black material (albedo 0) gives q = 0: then <code>random() &gt;= 0</code> is always true and the path ends before dividing by zero. Good.',
+      ],
+      slots: [
+        { find: `    // TODO: Russian roulette from depth 3 on`, options: [
+          'if (depth >= 3) {\n  const q = Math.min(1, Math.max(T[0], T[1], T[2]));\n  if (random() >= q) return L;\n  T = div(T, q);\n}',
+          'if (depth >= 3) {\n  const q = Math.min(1, Math.max(T[0], T[1], T[2]));\n  if (random() >= q) return L;\n  T = mul(T, q);\n}',
+          'if (depth >= 3) {\n  const q = Math.min(1, Math.max(T[0], T[1], T[2]));\n  if (random() < q) return L;\n  T = div(T, q);\n}',
+          'if (depth >= 3) {\n  const q = Math.min(1, Math.max(T[0], T[1], T[2]));\n  if (random() >= q) return L;\n  L = div(L, q);\n}',
+        ] },
       ],
       check: `expect(near(radiance({ objects: [], sky: d => [0.2, 0.4, 0.6], maxDepth: 1000 }, [0, 0, 0], [0, 1, 0]), [0.2, 0.4, 0.6]), 'A miss returns the sky');
 const furnace = { maxDepth: 1000, objects: [{ type: 'sphere', center: [0, 0, 0], radius: 1, material: { color: [0.5, 0.5, 0.5], emit: [1, 1, 1] } }] };

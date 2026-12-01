@@ -351,6 +351,23 @@ render((x, y) => {
         '<code>const t = dot(sub(plane.point, o), plane.normal) / denom; return t &gt; 1e-4 ? t : Infinity;</code>',
         'For the checker: <code>return (Math.floor(p[0]) + Math.floor(p[2])) &amp; 1;</code> Using <code>% 2</code> gives −1 for negative sums.',
       ],
+      slots: [
+        { find: `  // TODO: denom = d . n; parallel -> Infinity`, options: [
+          'const denom = dot(d, plane.normal);\nif (Math.abs(denom) < 1e-9) return Infinity;',
+          'const denom = dot(d, plane.normal);\nif (denom < 1e-9) return Infinity;',
+          'const denom = dot(d, plane.normal);\nif (Math.abs(denom) > 1e-9) return Infinity;',
+          'const denom = dot(sub(plane.point, o), plane.normal);\nif (Math.abs(denom) < 1e-9) return Infinity;',
+        ] },
+        { find: `  // TODO: t = (point - o) . n / denom; only t > 1e-4 counts
+  return Infinity;`, options: [
+          'const t = dot(sub(plane.point, o), plane.normal) / denom;\nreturn t > 1e-4 ? t : Infinity;',
+          'const t = dot(sub(o, plane.point), plane.normal) / denom;\nreturn t > 1e-4 ? t : Infinity;',
+          'const t = Math.abs(dot(sub(plane.point, o), plane.normal) / denom);\nreturn t > 1e-4 ? t : Infinity;',
+          'const t = dot(sub(plane.point, o), d) / denom;\nreturn t > 1e-4 ? t : Infinity;',
+        ] },
+        { find: `  // TODO: (floor(x) + floor(z)) & 1
+  return 0;`, options: ['return (Math.floor(p[0]) + Math.floor(p[2])) & 1;', 'return (Math.floor(p[0]) + Math.floor(p[2])) % 2;', 'return (Math.floor(p[0]) + Math.floor(p[1])) & 1;', 'return Math.floor(p[0] + p[2]) & 1;'] },
+      ],
       check: `const F = { point: [0, 0, 0], normal: [0, 1, 0] };
 expect(near(hitPlane([0, 1, 0], [0, -1, 0], F), 1), 'a ray 1 unit above the floor pointing straight down hits at t = 1');
 expect(near(hitPlane([0, 1, 0], normalize([1, -1, 0]), F), Math.SQRT2), 'the same ray at 45° hits at t = √2 ≈ 1.414');
@@ -552,6 +569,27 @@ render((x, y) => {
         'Then: <code>let t0 = (box.min[i] - o[i]) / d[i], t1 = (box.max[i] - o[i]) / d[i];</code> swap if <code>t0 &gt; t1</code>, then <code>tNear = Math.max(tNear, t0); tFar = Math.min(tFar, t1);</code>',
         'After the loop: <code>if (tNear &gt; tFar) return Infinity; if (tNear &gt; 1e-4) return tNear; if (tFar &gt; 1e-4) return tFar; return Infinity;</code>',
       ],
+      slots: [
+        { find: `    // TODO: parallel case (d[i] === 0)`, options: [
+          'if (d[i] === 0) {\n  if (o[i] < box.min[i] || o[i] > box.max[i]) return Infinity;\n  continue;\n}',
+          'if (d[i] === 0) {\n  if (o[i] < box.min[i] && o[i] > box.max[i]) return Infinity;\n  continue;\n}',
+          'if (d[i] === 0) {\n  if (o[i] > box.min[i] && o[i] < box.max[i]) return Infinity;\n  continue;\n}',
+          'if (d[i] === 0) {\n  if (o[i] < box.min[i] || o[i] > box.max[i]) return Infinity;\n  break;\n}',
+        ] },
+        { find: `    // TODO: t0, t1 for this slab; swap if t0 > t1; tighten tNear and tFar`, options: [
+          'let t0 = (box.min[i] - o[i]) / d[i];\nlet t1 = (box.max[i] - o[i]) / d[i];\nif (t0 > t1) { const tmp = t0; t0 = t1; t1 = tmp; }\ntNear = Math.max(tNear, t0);\ntFar = Math.min(tFar, t1);',
+          'let t0 = (box.min[i] - o[i]) / d[i];\nlet t1 = (box.max[i] - o[i]) / d[i];\nif (t0 < t1) { const tmp = t0; t0 = t1; t1 = tmp; }\ntNear = Math.max(tNear, t0);\ntFar = Math.min(tFar, t1);',
+          'let t0 = (box.min[i] - o[i]) / d[i];\nlet t1 = (box.max[i] - o[i]) / d[i];\nif (t0 > t1) { const tmp = t0; t0 = t1; t1 = tmp; }\ntNear = Math.min(tNear, t0);\ntFar = Math.max(tFar, t1);',
+          'let t0 = (o[i] - box.min[i]) / d[i];\nlet t1 = (o[i] - box.max[i]) / d[i];\nif (t0 > t1) { const tmp = t0; t0 = t1; t1 = tmp; }\ntNear = Math.max(tNear, t0);\ntFar = Math.min(tFar, t1);',
+        ] },
+        { find: `  // TODO: miss if tNear > tFar; then tNear if > 1e-4, else tFar if > 1e-4, else Infinity
+  return Infinity;`, options: [
+          'if (tNear > tFar) return Infinity;\nif (tNear > 1e-4) return tNear;\nreturn tFar > 1e-4 ? tFar : Infinity;',
+          'if (tNear < tFar) return Infinity;\nif (tNear > 1e-4) return tNear;\nreturn tFar > 1e-4 ? tFar : Infinity;',
+          'if (tNear > tFar) return Infinity;\nif (tFar > 1e-4) return tFar;\nreturn tNear > 1e-4 ? tNear : Infinity;',
+          'if (tNear > tFar) return Infinity;\nif (tNear > 1e-4) return tNear;\nreturn Infinity;',
+        ] },
+      ],
       check: `const B = { min: [-1, -1, -6], max: [1, 1, -4] };
 expect(near(hitBox([0, 0, 0], [0, 0, -1], B), 4), 'a ray straight at the front face 4 units away hits at t = 4');
 expect(near(hitBox([0, 0, -5], [0, 0, -1], B), 1), 'a ray starting at the box centre exits at t = 1 (origin inside: use tFar)');
@@ -638,6 +676,15 @@ render((x, y) => {
         'Start with <code>let best = Infinity, n = [0, 1, 0];</code> and loop <code>for (let i = 0; i &lt; 3; i++)</code>.',
         'For each axis compare <code>Math.abs(p[i] - box.min[i])</code> (normal −1 on axis i) and <code>Math.abs(p[i] - box.max[i])</code> (normal +1).',
         'When a distance beats <code>best</code>: <code>best = lo; n = [0, 0, 0]; n[i] = -1;</code> (and <code>n[i] = 1</code> for the max face). Return <code>n</code>.',
+      ],
+      slots: [
+        { find: `  // TODO: find the face plane p is closest to (6 candidates); return its outward axis
+  return [0, 1, 0];`, options: [
+          'let best = Infinity, n = [0, 1, 0];\nfor (let i = 0; i < 3; i++) {\n  const lo = Math.abs(p[i] - box.min[i]);\n  const hi = Math.abs(p[i] - box.max[i]);\n  if (lo < best) { best = lo; n = [0, 0, 0]; n[i] = -1; }\n  if (hi < best) { best = hi; n = [0, 0, 0]; n[i] = 1; }\n}\nreturn n;',
+          'let best = Infinity, n = [0, 1, 0];\nfor (let i = 0; i < 3; i++) {\n  const lo = Math.abs(p[i] - box.min[i]);\n  const hi = Math.abs(p[i] - box.max[i]);\n  if (lo < best) { best = lo; n = [0, 0, 0]; n[i] = 1; }\n  if (hi < best) { best = hi; n = [0, 0, 0]; n[i] = -1; }\n}\nreturn n;',
+          'let best = Infinity, n = [0, 1, 0];\nfor (let i = 0; i < 3; i++) {\n  const lo = p[i] - box.min[i];\n  const hi = p[i] - box.max[i];\n  if (lo < best) { best = lo; n = [0, 0, 0]; n[i] = -1; }\n  if (hi < best) { best = hi; n = [0, 0, 0]; n[i] = 1; }\n}\nreturn n;',
+          'let best = Infinity, n = [0, 1, 0];\nfor (let i = 0; i < 3; i++) {\n  const lo = Math.abs(p[i] - box.min[i]);\n  const hi = Math.abs(p[i] - box.max[i]);\n  if (lo < best) { n = [0, 0, 0]; n[i] = -1; }\n  if (hi < best) { n = [0, 0, 0]; n[i] = 1; }\n}\nreturn n;',
+        ] },
       ],
       check: `const B = { min: [-1, -1, -6], max: [1, 1, -4] };
 expect(near(boxNormal(B, [0.3, 0.2, -4]), [0, 0, 1]), 'a point on the front face (z = max.z = −4) has normal (0, 0, 1)');
@@ -774,6 +821,28 @@ render((x, y) => {
         'Normals: <code>div(sub(p, obj.center), obj.radius)</code>, <code>normalize(obj.normal)</code>, <code>boxNormal(obj, p)</code>.',
         '<code>const front = dot(n, d) &lt; 0; if (!front) n = mul(n, -1);</code> (declare <code>n</code> with <code>let</code>).',
       ],
+      slots: [
+        { find: `    // TODO: t from hitSphere / hitPlane / hitBox, depending on ob.type`, options: [
+          "if (ob.type === 'sphere') t = hitSphere(o, d, ob);\nelse if (ob.type === 'plane') t = hitPlane(o, d, ob);\nelse if (ob.type === 'box') t = hitBox(o, d, ob);",
+          "if (ob.type === 'sphere') t = hitSphere(d, o, ob);\nelse if (ob.type === 'plane') t = hitPlane(d, o, ob);\nelse if (ob.type === 'box') t = hitBox(d, o, ob);",
+          "if (ob.type === 'sphere') t = hitSphere(o, d, ob);\nif (ob.type === 'plane') t = hitPlane(o, d, ob);\nelse t = hitBox(o, d, ob);",
+          "if (ob.type === 'sphere') t = hitSphere(o, d, ob);\nelse if (ob.type === 'plane') t = hitPlane(o, d, ob);\nelse if (ob.type === 'box') t = hitPlane(o, d, ob);",
+        ] },
+        { find: `    // TODO: keep the nearest`, options: ['if (t < bestT) { bestT = t; obj = ob; }', 'if (t > bestT) { bestT = t; obj = ob; }', 'if (t < bestT) bestT = t; obj = ob;', 'if (t < bestT) { bestT = t; obj = ob; break; }'] },
+        { find: `  // TODO: outward normal for each type (sphere: (p - center) / radius, plane: normal, box: boxNormal)`, options: [
+          "if (obj.type === 'sphere') n = div(sub(p, obj.center), obj.radius);\nelse if (obj.type === 'plane') n = normalize(obj.normal);\nelse n = boxNormal(obj, p);",
+          "if (obj.type === 'sphere') n = div(sub(obj.center, p), obj.radius);\nelse if (obj.type === 'plane') n = normalize(obj.normal);\nelse n = boxNormal(obj, p);",
+          "if (obj.type === 'sphere') n = div(sub(p, obj.center), obj.radius);\nelse if (obj.type === 'plane') n = normalize(obj.point);\nelse n = boxNormal(obj, p);",
+          "if (obj.type === 'sphere') n = div(sub(p, obj.center), obj.radius);\nelse if (obj.type === 'plane') n = normalize(obj.normal);\nelse n = boxNormal(obj, o);",
+        ] },
+        { find: `  // TODO: front = n . d < 0; if not front, flip n
+  const front = true;`, options: [
+          'const front = dot(n, d) < 0;\nif (!front) n = mul(n, -1);',
+          'const front = dot(n, d) > 0;\nif (!front) n = mul(n, -1);',
+          'const front = dot(n, d) < 0;\nif (front) n = mul(n, -1);',
+          'const front = dot(n, p) < 0;\nif (!front) n = mul(n, -1);',
+        ] },
+      ],
       check: `const S = { type: 'sphere', center: [0, 0, -5], radius: 1, material: { color: [1, 0, 0] } };
 const S2 = { type: 'sphere', center: [0, 0, -9], radius: 1, material: { color: [0, 1, 0] } };
 const P = { type: 'plane', point: [0, -1, 0], normal: [0, 1, 0], material: { color: [1, 1, 1] } };
@@ -890,6 +959,15 @@ render((x, y) => {
       hints: [
         '<code>if (!m.color2) return m.color;</code>',
         '<code>return checker(hit.p) ? m.color : m.color2;</code> (<code>checker</code> is in the prelude).',
+      ],
+      slots: [
+        { find: `  // TODO: if m.color2 exists, choose between m.color (checker 1) and m.color2 (checker 0)
+  return [1, 0, 1];`, options: [
+          'if (!m.color2) return m.color;\nreturn checker(hit.p) ? m.color : m.color2;',
+          'if (!m.color2) return m.color;\nreturn checker(hit.p) ? m.color2 : m.color;',
+          'if (m.color2) return m.color;\nreturn checker(hit.p) ? m.color : m.color2;',
+          'if (!m.color2) return m.color;\nreturn checker(hit.n) ? m.color : m.color2;',
+        ] },
       ],
       check: `const red = { material: { color: [0.9, 0.1, 0.1] } };
 expect(near(albedoAt({ p: [0, 0, 0], obj: red }), [0.9, 0.1, 0.1]), 'a plain material returns its color');

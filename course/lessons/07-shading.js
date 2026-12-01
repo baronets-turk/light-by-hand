@@ -372,6 +372,11 @@ render(function (x, y) {
         '<code>mul(albedo, light.color)</code> multiplies two colours channel by channel; <code>mul(colour, number)</code> scales a colour.',
         '<code>return mul(mul(albedo, light.color), Math.max(0, dot(hit.n, light.dir)));</code>',
       ],
+      slots: [
+        { find: `  // TODO 1: cosine = n · L, but never below 0`, options: ['var cosine = Math.max(0, dot(hit.n, light.dir));', 'var cosine = dot(hit.n, light.dir);', 'var cosine = Math.abs(dot(hit.n, light.dir));', 'var cosine = Math.max(0, -dot(hit.n, light.dir));'] },
+        { find: `  // TODO 2: return albedo ⊙ light.color · cosine   (mul works on arrays and numbers)
+  return albedo;`, options: ['return mul(mul(albedo, light.color), cosine);', 'return mul(add(albedo, light.color), cosine);', 'return div(mul(albedo, light.color), cosine);', 'return mul(albedo, cosine);'] },
+      ],
       check: `const __h = (n, c) => ({ t: 1, p: [0, 0, 0], n: n, obj: { material: { color: c } } });
 expect(near(lambert(__h([0, 1, 0], [0.5, 0.5, 0.5]), { dir: [0, 1, 0], color: [1, 1, 1] }), [0.5, 0.5, 0.5]), 'Sun straight overhead, grey floor (albedo 0.5), white light: 0.5');
 expect(near(lambert(__h([0, 1, 0], [1, 1, 1]), { dir: [Math.sin(PI / 3), Math.cos(PI / 3), 0], color: [1, 1, 1] }), [0.5, 0.5, 0.5]), 'Light 60° away from the normal: cos 60° = 0.5, so a white surface gives 0.5');
@@ -667,6 +672,12 @@ render(function (x, y) {
         '<code>var hit = intersect(scene, origin, toLight);</code> then think: what if <code>hit</code> is <code>null</code>?',
         '<code>return hit !== null &amp;&amp; hit.t &lt; maxDist;</code>',
       ],
+      slots: [
+        { find: `  // TODO 1: origin = p moved a tiny bit along n`, options: ['var origin = add(p, mul(n, EPS));', 'var origin = sub(p, mul(n, EPS));', 'var origin = add(n, mul(p, EPS));', 'var origin = add(p, mul(n, EPS * EPS));'] },
+        { find: `  // TODO 2: hit = intersect(scene, origin, toLight)`, options: ['var hit = intersect(scene, origin, toLight);', 'var hit = intersect(scene, p, toLight);', 'var hit = intersect(scene, toLight, origin);', 'var hit = intersect(scene, origin, mul(toLight, -1));'] },
+        { find: `  // TODO 3: blocked if there is a hit and hit.t < maxDist
+  return false;`, options: ['return hit !== null && hit.t < maxDist;', 'return hit !== null;', 'return hit !== null && hit.t > maxDist;', 'return hit === null || hit.t < maxDist;'] },
+      ],
       check: `const __sc = { objects: [
   { type: 'plane', point: [0, 0, 0], normal: [0, 1, 0], material: { color: [1, 1, 1] } },
   { type: 'sphere', center: [0, 2, 0], radius: 1, material: { color: [1, 1, 1] } } ] };
@@ -822,6 +833,17 @@ render(function (x, y) {
         '<code>var v = sub(light.pos, hit.p); dist = length(v); toL = div(v, dist);</code> and remove the <code>continue</code>.',
         '<code>E = div(light.power, dist * dist);</code> divides each channel of the power by d².',
         'Before the <code>return</code>: <code>total = add(total, scene.ambient);</code>',
+      ],
+      slots: [
+        { find: `      // TODO 1: a bulb at light.pos with strength light.power
+      //         toL = unit vector towards the bulb, dist = distance, E = power / dist²
+      continue;`, options: [
+          'var v = sub(light.pos, hit.p);\ndist = length(v);\ntoL = div(v, dist);\nE = div(light.power, dist * dist);',
+          'var v = sub(hit.p, light.pos);\ndist = length(v);\ntoL = div(v, dist);\nE = div(light.power, dist * dist);',
+          'var v = sub(light.pos, hit.p);\ndist = length(v);\ntoL = div(v, dist);\nE = div(light.power, dist);',
+          'var v = sub(light.pos, hit.p);\ndist = length(v);\ntoL = v;\nE = div(light.power, dist * dist);',
+        ] },
+        { find: `  // TODO 2: add the ambient light scene.ambient to total`, options: ['total = add(total, scene.ambient);', 'total = mul(total, scene.ambient);', 'total = add(total, mul(scene.ambient, albedo));', 'total = add(total, mul(scene.ambient, cosine));'] },
       ],
       check: `const __sc = { ambient: [0, 0, 0], objects: [
   { type: 'plane', point: [0, 0, 0], normal: [0, 1, 0], material: { color: [1, 1, 1] } },

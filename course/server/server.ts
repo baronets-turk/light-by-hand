@@ -12,18 +12,23 @@ type Progress = {
   done: Record<string, boolean>;
   code: Record<string, string>;
   codeT: Record<string, number>;
+  asm: Record<string, number[]>;
+  asmT: Record<string, number>;
+  asmMode?: boolean;
   last: string | null;
   lastT: number;
 };
 
-const empty = (): Progress => ({ done: {}, code: {}, codeT: {}, last: null, lastT: 0 });
+const empty = (): Progress => ({ done: {}, code: {}, codeT: {}, asm: {}, asmT: {}, last: null, lastT: 0 });
 
-/** Merges two progress snapshots: finished items are never lost, and for code and the last opened lesson the newer edit wins. */
+/** Merges two progress snapshots: finished items are never lost, and for code, Assemble choices and the last opened lesson the newer edit wins. */
 export function mergeProgress(base: Progress, incoming: Partial<Progress>): Progress {
   const out: Progress = {
     done: { ...base.done },
     code: { ...base.code },
     codeT: { ...base.codeT },
+    asm: { ...(base.asm || {}) },
+    asmT: { ...(base.asmT || {}) },
     last: base.last,
     lastT: base.lastT || 0,
   };
@@ -33,6 +38,12 @@ export function mergeProgress(base: Progress, incoming: Partial<Progress>): Prog
     if (typeof v !== 'string') continue;
     const t = Number(inT[k]) || 0;
     if (out.code[k] === undefined || t > (out.codeT[k] || 0)) { out.code[k] = v; out.codeT[k] = t; }
+  }
+  const inA = incoming.asmT || {};
+  for (const [k, v] of Object.entries(incoming.asm || {})) {
+    if (!Array.isArray(v) || !v.every(x => Number.isInteger(x))) continue;
+    const t = Number(inA[k]) || 0;
+    if (out.asm[k] === undefined || t > (out.asmT[k] || 0)) { out.asm[k] = v; out.asmT[k] = t; }
   }
   if ((Number(incoming.lastT) || 0) > out.lastT && typeof incoming.last === 'string') { out.last = incoming.last; out.lastT = Number(incoming.lastT); }
   return out;

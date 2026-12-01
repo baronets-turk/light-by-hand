@@ -295,6 +295,11 @@ void main() { mainImage(colour, gl_FragCoord.xy); /* then accumulate or show */ 
   fragColor = vec4(uv, 1.0 - uv.x, 1.0);          // (r, g) = uv, b = 1 - u, alpha = 1
 }`,
       hints: ['<code>vec2 uv = fragCoord / iResolution.xy;</code> divides each component separately.', 'Blue is <code>1.0 - uv.x</code>. Note the <code>1.0</code>: <code>1 - uv.x</code> is an int minus a float and does not compile.', '<code>fragColor = vec4(uv, 1.0 - uv.x, 1.0);</code>'],
+      slots: [
+        { find: `  vec2 uv = vec2(0.0);   // TODO: divide fragCoord by the image size, iResolution.xy`, options: ['vec2 uv = fragCoord / iResolution.xy;', 'vec2 uv = fragCoord / iResolution.y;', 'vec2 uv = iResolution.xy / fragCoord;', 'vec2 uv = fragCoord / iResolution.yx;'] },
+        { find: `  // TODO: red = uv.x, green = uv.y, blue = 1 - uv.x
+  fragColor = vec4(0.0, 0.0, 0.5, 1.0);`, options: ['fragColor = vec4(uv, 1.0 - uv.x, 1.0);', 'fragColor = vec4(uv.yx, 1.0 - uv.x, 1.0);', 'fragColor = vec4(uv, 1.0 - uv.y, 1.0);', 'fragColor = vec4(uv, 1 - uv.x, 1.0);'] },
+      ],
       probes: [
         { at: [0.1, 0.1], rgb: [0.1, 0.1, 0.9], tol: 0.05, msg: 'bottom-left area is (0.1, 0.1, 0.9): little red, little green, lots of blue' },
         { at: [0.9, 0.2], rgb: [0.9, 0.2, 0.1], tol: 0.05, msg: 'bottom-right area is mostly red' },
@@ -399,6 +404,16 @@ void main() { mainImage(colour, gl_FragCoord.xy); /* then accumulate or show */ 
   fragColor = vec4(mix(background, disc, inside), 1.0);
 }`,
       hints: ['<code>float d = length(p);</code> is the distance from (0, 0).', '<code>smoothstep(a, b, d)</code> goes from 0 to 1 as d goes from a to b. You want the opposite (1 inside), so use <code>1.0 - smoothstep(...)</code>.', '<code>float px = 2.0 / iResolution.y; float inside = 1.0 - smoothstep(r - px, r + px, d);</code>'],
+      slots: [
+        { find: `  // TODO 1: d = distance from p to the centre
+  // TODO 2: inside = 1.0 in the disc, 0.0 outside, a smooth ramp ~1 pixel wide at the edge
+  float inside = 0.0;`, options: [
+          'float d = length(p);\nfloat px = 2.0 / iResolution.y;\nfloat inside = 1.0 - smoothstep(r - px, r + px, d);',
+          'float d = length(p);\nfloat px = 2.0 / iResolution.y;\nfloat inside = smoothstep(r - px, r + px, d);',
+          'float d = length(p) - r;\nfloat px = 2.0 / iResolution.y;\nfloat inside = 1.0 - smoothstep(r - px, r + px, d);',
+          'float d = length(p);\nfloat px = 1.0;\nfloat inside = 1.0 - smoothstep(r - px, r + px, d);',
+        ] },
+      ],
       probes: [
         { at: [0.5, 0.5], rgb: [1.0, 0.5, 0.1], tol: 0.05, msg: 'the centre is orange' },
         { at: [0.6, 0.5], rgb: [1.0, 0.5, 0.1], tol: 0.05, msg: 'a point inside, right of centre, is orange' },
@@ -489,6 +504,18 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
   float t = hitSphere(o, d, center, 1.0);
 ` + SHADE_SOLUTION_BODY,
       hints: ['The body of <code>hitSphere</code> is lesson 5 line by line: <code>vec3 oc = o - center; float b = dot(oc, d); float c = dot(oc, oc) - radius * radius; float h = b * b - c;</code>', 'Then <code>if (h &lt; 0.0) return INF; h = sqrt(h); float t = -b - h; if (t &gt; 1e-4) return t; t = -b + h; return t &gt; 1e-4 ? t : INF;</code>', 'Normal: <code>vec3 n = (p - center) / 1.0;</code> (radius 1). Lambert: <code>float diffuse = max(dot(n, sunDir), 0.0);</code>'],
+      slots: [
+        { find: `  // TODO: oc = o - center, b = dot(oc, d), c = dot(oc, oc) - radius^2, h = b*b - c
+  //       miss if h < 0; else try t = -b - sqrt(h), then t = -b + sqrt(h)
+  return INF;`, options: [
+          'vec3 oc = o - center;\nfloat b = dot(oc, d);\nfloat c = dot(oc, oc) - radius * radius;\nfloat h = b * b - c;\nif (h < 0.0) return INF;\nh = sqrt(h);\nfloat t = -b - h;\nif (t > 1e-4) return t;\nt = -b + h;\nreturn t > 1e-4 ? t : INF;',
+          'vec3 oc = center - o;\nfloat b = dot(oc, d);\nfloat c = dot(oc, oc) - radius * radius;\nfloat h = b * b - c;\nif (h < 0.0) return INF;\nh = sqrt(h);\nfloat t = -b - h;\nif (t > 1e-4) return t;\nt = -b + h;\nreturn t > 1e-4 ? t : INF;',
+          'vec3 oc = o - center;\nfloat b = dot(oc, d);\nfloat c = dot(oc, oc) + radius * radius;\nfloat h = b * b - c;\nif (h < 0.0) return INF;\nh = sqrt(h);\nfloat t = -b - h;\nif (t > 1e-4) return t;\nt = -b + h;\nreturn t > 1e-4 ? t : INF;',
+          'vec3 oc = o - center;\nfloat b = dot(oc, d);\nfloat c = dot(oc, oc) - radius * radius;\nfloat h = b * b - c;\nif (h < 0.0) return INF;\nh = sqrt(h);\nfloat t = -b + h;\nif (t > 1e-4) return t;\nt = -b - h;\nreturn t > 1e-4 ? t : INF;',
+        ] },
+        { find: `    vec3 n = vec3(0.0, 0.0, 1.0);   // TODO: the real normal`, options: ['vec3 n = p - center;', 'vec3 n = center - p;', 'vec3 n = p - o;', 'vec3 n = -d;'] },
+        { find: `    float diffuse = 1.0;            // TODO: Lambert`, options: ['float diffuse = max(dot(n, sunDir), 0.0);', 'float diffuse = dot(n, sunDir);', 'float diffuse = max(dot(n, -sunDir), 0.0);', 'float diffuse = max(dot(n, d), 0.0);'] },
+      ],
       probes: [
         { at: [0.5, 0.5], rgb: [0.8, 0.52, 0.42], tol: 0.08, msg: 'the centre of the sphere faces the camera and is lit (sun at 55° from it)' },
         { at: [0.38, 0.32], rgb: [0.42, 0.25, 0.2], tol: 0.08, msg: 'the lower-left of the sphere faces away from the sun and gets only ambient light' },
@@ -593,6 +620,27 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
   fragColor = vec4(col, 1.0);
 }`,
       hints: ['<code>hitPlane</code>: <code>if (d.y &gt;= 0.0) return INF; float t = -o.y / d.y; return t &gt; 1e-4 ? t : INF;</code>', 'In <code>intersect</code>, copy the sphere line and adapt it: <code>float tp = hitPlane(o, d); if (tp &lt; h.t) { h.t = tp; h.p = o + tp * d; h.n = vec3(0.0, 1.0, 0.0); h.mat = 0; }</code>', 'Shadow: <code>Hit s = intersect(h.p + 1e-3 * h.n, SUN_DIR); float lit = s.t &lt; INF ? 0.0 : 1.0;</code>'],
+      slots: [
+        { find: `  // TODO: the floor y = 0. Only rays going down (d.y < 0) can hit it.
+  return INF;`, options: [
+          'if (d.y >= 0.0) return INF;\nfloat t = -o.y / d.y;\nreturn t > 1e-4 ? t : INF;',
+          'if (d.y >= 0.0) return INF;\nfloat t = o.y / d.y;\nreturn t > 1e-4 ? t : INF;',
+          'if (d.y <= 0.0) return INF;\nfloat t = -o.y / d.y;\nreturn t > 1e-4 ? t : INF;',
+          'if (d.y >= 0.0) return INF;\nfloat t = -o.y * d.y;\nreturn t > 1e-4 ? t : INF;',
+        ] },
+        { find: `  // TODO: the floor (mat = 0), if it is nearer`, options: [
+          'float tp = hitPlane(o, d);\nif (tp < h.t) { h.t = tp; h.p = o + tp * d; h.n = vec3(0.0, 1.0, 0.0); h.mat = 0; }',
+          'float tp = hitPlane(o, d);\nif (tp > h.t) { h.t = tp; h.p = o + tp * d; h.n = vec3(0.0, 1.0, 0.0); h.mat = 0; }',
+          'float tp = hitPlane(o, d);\nif (tp < h.t) { h.t = tp; h.p = o + tp * d; h.n = vec3(0.0, -1.0, 0.0); h.mat = 0; }',
+          'float tp = hitPlane(o, d);\nif (tp < h.t) { h.t = tp; h.p = o + tp * d; h.n = vec3(0.0, 1.0, 0.0); h.mat = 1; }',
+        ] },
+        { find: `    float lit = 1.0;   // TODO: 0.0 if the way to the sun is blocked`, options: [
+          'Hit s = intersect(h.p + 1e-3 * h.n, SUN_DIR);\nfloat lit = s.t < INF ? 0.0 : 1.0;',
+          'Hit s = intersect(h.p + 1e-3 * h.n, -SUN_DIR);\nfloat lit = s.t < INF ? 0.0 : 1.0;',
+          'Hit s = intersect(h.p + 1e-3 * h.n, SUN_DIR);\nfloat lit = s.t < INF ? 1.0 : 0.0;',
+          'Hit s = intersect(o, SUN_DIR);\nfloat lit = s.t < INF ? 0.0 : 1.0;',
+        ] },
+      ],
       probes: [
         { at: [0.85, 0.15], rgb: [0.85, 0.84, 0.8], tol: 0.1, msg: 'open floor in front-right is in sunlight' },
         { at: [0.62, 0.37], rgb: [0.17, 0.24, 0.32], tol: 0.08, msg: 'the floor right behind the sphere lies in its shadow (only bluish sky light)' },

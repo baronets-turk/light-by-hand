@@ -8,6 +8,8 @@ const store = (() => {
   s.done = s.done || {};
   s.code = s.code || {};
   s.codeT = s.codeT || {};
+  s.asm = s.asm || {};
+  s.asmT = s.asmT || {};
   s.last = s.last || null;
   s.lastT = s.lastT || 0;
   return s;
@@ -22,6 +24,11 @@ function mergeInto(remote) {
   for (const k in remote.code || {}) {
     const t = Number(rt[k]) || 0;
     if (typeof remote.code[k] === 'string' && (store.code[k] === undefined || t > (store.codeT[k] || 0))) { store.code[k] = remote.code[k]; store.codeT[k] = t; }
+  }
+  const at = remote.asmT || {};
+  for (const k in remote.asm || {}) {
+    const t = Number(at[k]) || 0;
+    if (Array.isArray(remote.asm[k]) && (store.asm[k] === undefined || t > (store.asmT[k] || 0))) { store.asm[k] = remote.asm[k]; store.asmT[k] = t; }
   }
   if ((Number(remote.lastT) || 0) > store.lastT && typeof remote.last === 'string') { store.last = remote.last; store.lastT = Number(remote.lastT); }
 }
@@ -292,7 +299,7 @@ function Editor(parent, opts) {
     root,
     get value() { return ta.value; },
     set(v) { ta.focus(); ta.select(); insert(v); ta.setSelectionRange(0, 0); ta.scrollTop = 0; scroller.scrollLeft = 0; },
-    setError(line) { errLine = line || 0; paintErr(); if (line) { const r = root.getBoundingClientRect(); const y = r.top + PAD + (line - 1) * LH; if (y < 60 || y > innerHeight - 60) window.scrollBy({ top: y - innerHeight / 2, behavior: 'smooth' }); } },
+    setError(line) { errLine = line || 0; paintErr(); if (line && root.offsetParent) { const r = root.getBoundingClientRect(); const y = r.top + PAD + (line - 1) * LH; if (y < 60 || y > innerHeight - 60) window.scrollBy({ top: y - innerHeight / 2, behavior: 'smooth' }); } },
     focus() { ta.focus(); },
   };
 }
@@ -647,6 +654,81 @@ function renderQuiz(b, lesson, i) {
   return d;
 }
 
+/** Builds the program for Assemble mode: each slot's `find` text in the starter is replaced by the chosen option, indented like `find`. pick(k) returns the option text for slot k, or null for an empty slot. */
+function assembleCode(starter, slots, pick) {
+  let s = starter;
+  slots.forEach((sl, k) => {
+    const ind = (sl.find.match(/^[ \t]*/) || [''])[0];
+    const opt = pick(k);
+    const txt = opt === null ? ind + '/* choose */' : opt.split('\n').map(l => ind + l).join('\n');
+    s = s.replace(sl.find, () => txt);
+  });
+  return s;
+}
+function seededOrder(seed, n) {
+  let x = 0;
+  for (const ch of seed) x = (x * 31 + ch.charCodeAt(0)) >>> 0;
+  const a = [...Array(n).keys()];
+  for (let i = n - 1; i > 0; i--) { x = (x * 1103515245 + 12345) >>> 0; const j = (x >>> 8) % (i + 1); [a[i], a[j]] = [a[j], a[i]]; }
+  return a;
+}
+const COARSE = matchMedia('(pointer: coarse)').matches;
+const asmPreferred = () => store.asmMode !== undefined ? store.asmMode : COARSE;
+
+function AsmView(parent, b, key, lang, onChange) {
+  const root = h('div', 'asm');
+  const pre = h('pre', 'hl asm-code');
+  const menu = h('div', 'asm-menu');
+  root.append(pre, menu);
+  parent.append(root);
+  const n = b.slots.length;
+  let picks = Array.isArray(store.asm[key]) && store.asm[key].length === n ? store.asm[key].slice() : Array(n).fill(-1);
+  let reveal = false, open = -1;
+  const orders = b.slots.map((sl, k) => seededOrder(key + ':' + k, sl.options.length));
+  const chosen = k => reveal || b.slots[k].given ? 0 : picks[k];
+  function paint() {
+    let html = '', pos = 0, vis = 0;
+    b.slots.forEach((sl, k) => {
+      const at = b.starter.indexOf(sl.find, pos);
+      const ind = (sl.find.match(/^[ \t]*/) || [''])[0];
+      html += highlight(b.starter.slice(pos, at), lang) + ind;
+      const c = chosen(k);
+      if (sl.given) { html += `<span class="asm-given">${highlight(sl.options[0].split('\n').join('\n' + ind), lang)}</span>`; pos = at + sl.find.length; return; }
+      const body = c < 0 ? '<span class="asm-empty">tap to choose</span>' : highlight(sl.options[c].split('\n').join('\n' + ind), lang);
+      html += `<button class="asm-slot${c < 0 ? ' empty' : ''}${open === k ? ' open' : ''}${reveal ? ' sol' : ''}" data-k="${k}"><span class="asm-n">${++vis}</span>${body}</button>`;
+      pos = at + sl.find.length;
+    });
+    html += highlight(b.starter.slice(pos), lang);
+    pre.innerHTML = html;
+    pre.querySelectorAll('.asm-slot').forEach(btn => { btn.onclick = () => toggle(+btn.dataset.k); });
+    placeMenu();
+  }
+  function placeMenu() {
+    if (open < 0) { menu.classList.remove('in'); menu.innerHTML = ''; root.style.minHeight = ''; return; }
+    const sl = b.slots[open];
+    menu.innerHTML = `<div class="asm-mh">Slot ${b.slots.slice(0, open + 1).filter(s => !s.given).length}: pick the line that fits</div>`;
+    orders[open].forEach(j => {
+      const o = h('button', 'asm-opt' + (picks[open] === j ? ' on' : ''), `<pre class="hl">${highlight(sl.options[j], lang)}</pre>`);
+      o.dataset.i = j;
+      o.onclick = () => { picks[open] = j; store.asm[key] = picks.slice(); store.asmT[key] = Date.now(); save(); const nx = b.slots.findIndex((_, q) => chosen(q) < 0); open = -1; paint(); onChange(); if (nx >= 0) toggle(nx); };
+      menu.append(o);
+    });
+    const btn = pre.querySelector(`.asm-slot[data-k="${open}"]`);
+    menu.style.top = (btn.offsetTop + btn.offsetHeight + 4) + 'px';
+    menu.classList.add('in');
+    root.style.minHeight = (menu.offsetTop + menu.offsetHeight + 12) + 'px';
+  }
+  function toggle(k) { if (reveal) return; open = open === k ? -1 : k; paint(); }
+  paint();
+  return {
+    root,
+    get value() { return assembleCode(b.starter, b.slots, k => chosen(k) < 0 ? null : b.slots[k].options[chosen(k)]); },
+    get complete() { return b.slots.every((_, k) => chosen(k) >= 0); },
+    reveal(on) { reveal = on; open = -1; paint(); },
+    reset() { picks = Array(n).fill(-1); store.asm[key] = picks.slice(); store.asmT[key] = Date.now(); save(); open = -1; paint(); },
+  };
+}
+
 function renderCode(b, lesson, i) {
   const key = blockKey(lesson, b, i);
   const lang = b.lang || 'js';
@@ -656,6 +738,13 @@ function renderCode(b, lesson, i) {
   head.append(h('b', 'cb-title', esc(b.title || 'Exercise')));
   const state = h('span', 'cb-state', b.optional ? 'optional' : (store.done[key] ? 'passed' : 'to do'));
   head.append(state);
+  const hasAsm = Array.isArray(b.slots) && b.slots.length > 0;
+  let asmOn = hasAsm && asmPreferred();
+  let modeSw = null;
+  if (hasAsm) {
+    modeSw = h('div', 'cb-mode', '<button data-m="0">⌨️ Write</button><button data-m="1">🧩 Assemble</button>');
+    head.append(modeSw);
+  }
   d.append(head);
   if (b.task) d.append(h('div', 'cb-task prose', rich(b.task)));
   if (b.prelude) {
@@ -681,6 +770,18 @@ function renderCode(b, lesson, i) {
     onChange: v => { if (!showingSolution) { mine = v; store.code[key] = v; store.codeT[key] = Date.now(); save(); } },
     onRun: () => run(),
   });
+  const asm = hasAsm ? AsmView(left, b, key, lang, () => {}) : null;
+  const setMode = on => {
+    asmOn = on;
+    ed.root.style.display = on ? 'none' : '';
+    asm.root.style.display = on ? '' : 'none';
+    modeSw.querySelectorAll('button').forEach(x => x.classList.toggle('on', (x.dataset.m === '1') === on));
+    d.classList.toggle('asm-on', on);
+  };
+  if (hasAsm) {
+    modeSw.querySelectorAll('button').forEach(x => { x.onclick = () => { const on = x.dataset.m === '1'; store.asmMode = on; save(); setMode(on); }; });
+    setMode(asmOn);
+  }
   const [cw, ch] = b.canvas || (lang === 'glsl' ? [480, 270] : [320, 180]);
   const outWrap = h('div', 'cb-out');
   let canvas = null;
@@ -735,7 +836,8 @@ function renderCode(b, lesson, i) {
   bHint.onclick = () => { if (hintN < b.hints.length) { hintBox.append(h('div', 'hint prose', `<b>Hint ${hintN + 1}.</b> ` + rich(b.hints[hintN]))); hintN++; updHint(); } };
   bSol.onclick = () => {
     showingSolution = !showingSolution;
-    ed.set(showingSolution ? b.solution : mine);
+    if (asm && asmOn) asm.reveal(showingSolution);
+    else ed.set(showingSolution ? b.solution : mine);
     bSol.textContent = showingSolution ? 'Back to my code' : 'Show solution';
     d.classList.toggle('sol', showingSolution);
   };
@@ -744,6 +846,7 @@ function renderCode(b, lesson, i) {
     if (Date.now() - armed > 3000) { armed = Date.now(); bReset.textContent = 'Click again to reset'; setTimeout(() => { bReset.textContent = 'Reset'; }, 3000); return; }
     armed = 0; bReset.textContent = 'Reset';
     showingSolution = false; bSol.textContent = 'Show solution'; d.classList.remove('sol');
+    if (asm && asmOn) { asm.reveal(false); asm.reset(); return; }
     mine = b.starter; store.code[key] = b.starter; store.codeT[key] = Date.now(); save(); ed.set(b.starter);
   };
 
@@ -764,7 +867,8 @@ function renderCode(b, lesson, i) {
     stop();
     ed.setError(0);
     cons.innerHTML = '';
-    const code = ed.value;
+    if (asm && asmOn && !asm.complete) { line('mute', 'Pick a line for every numbered slot first: tap a slot to see the choices.'); return; }
+    const code = asm && asmOn ? asm.value : ed.value;
     if (lang === 'glsl') {
       if (!gl) {
         try { gl = GLRunner(canvas, b, (t, data) => {

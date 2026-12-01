@@ -308,6 +308,33 @@ render((x, y) => {
         'Compute <code>const inv = 1 / det</code> once, then multiply: <code>u = dot(tv, pv) * inv</code>, <code>v = dot(d, qv) * inv</code>, <code>t = dot(e2, qv) * inv</code>.',
         'Order matters for early exits: <code>pv = cross(d, e2)</code>, <code>det = dot(e1, pv)</code>, <code>tv = sub(o, a)</code>, <code>u</code>, then <code>qv = cross(tv, e1)</code>, <code>v</code>, <code>t</code>. Return <code>{ t, u, v }</code>.',
       ],
+      slots: [
+        { find: `  // TODO 1: pv = d × e2, det = e1 · pv. If |det| < 1e-9, return null.`, options: [
+          'const pv = cross(d, e2);\nconst det = dot(e1, pv);\nif (Math.abs(det) < 1e-9) return null;',
+          'const pv = cross(d, e2);\nconst det = dot(e1, pv);\nif (det < 1e-9) return null;',
+          'const pv = cross(e2, d);\nconst det = dot(e1, pv);\nif (Math.abs(det) < 1e-9) return null;',
+          'const pv = cross(d, e2);\nconst det = dot(d, pv);\nif (Math.abs(det) < 1e-9) return null;',
+        ] },
+        { find: `  // TODO 2: tv = o − a, u = (tv · pv) / det. If u is outside [0, 1], return null.`, options: [
+          'const tv = sub(o, a);\nconst u = dot(tv, pv) / det;\nif (u < 0 || u > 1) return null;',
+          'const tv = sub(a, o);\nconst u = dot(tv, pv) / det;\nif (u < 0 || u > 1) return null;',
+          'const tv = sub(o, a);\nconst u = dot(tv, pv);\nif (u < 0 || u > 1) return null;',
+          'const tv = sub(o, b);\nconst u = dot(tv, pv) / det;\nif (u < 0 || u > 1) return null;',
+        ] },
+        { find: `  // TODO 3: qv = tv × e1, v = (d · qv) / det. If v < 0 or u + v > 1, return null.`, options: [
+          'const qv = cross(tv, e1);\nconst v = dot(d, qv) / det;\nif (v < 0 || u + v > 1) return null;',
+          'const qv = cross(tv, e1);\nconst v = dot(d, qv) / det;\nif (v < 0 || v > 1) return null;',
+          'const qv = cross(e1, tv);\nconst v = dot(d, qv) / det;\nif (v < 0 || u + v > 1) return null;',
+          'const qv = cross(tv, e2);\nconst v = dot(d, qv) / det;\nif (v < 0 || u + v > 1) return null;',
+        ] },
+        { find: `  // TODO 4: t = (e2 · qv) / det. If t <= 1e-4, return null.
+  return null;`, options: [
+          'const t = dot(e2, qv) / det;\nif (t <= 1e-4) return null;\nreturn { t, u, v };',
+          'const t = dot(e1, qv) / det;\nif (t <= 1e-4) return null;\nreturn { t, u, v };',
+          'const t = dot(e2, qv) / det;\nif (t > 1e-4) return null;\nreturn { t, u, v };',
+          'const t = dot(e2, qv) / det;\nif (t <= 1e-4) return null;\nreturn { t, u: v, v: u };',
+        ] },
+      ],
       check: `const A = [-1, -1, -5], B = [1, -1, -5], C = [0, 1, -5];
 const h1 = hitTriangle([0, 0, 0], [0, 0, -1], A, B, C);
 expect(h1 && near(h1.t, 5), 'A ray straight down −z hits the triangle at z = −5, so t = 5');
@@ -643,6 +670,27 @@ render((x, y) => {
         'Then <code>tEnter = Math.max(tEnter, t1)</code> and <code>tExit = Math.min(tExit, t2)</code>.',
         'After the loop: <code>if (tExit &lt; tEnter || tExit &lt; 0) return Infinity; return Math.max(tEnter, 0);</code>',
       ],
+      slots: [
+        { find: `    // TODO: t1 and t2 for the two planes of slab i.`, options: [
+          'let t1 = (box.min[i] - o[i]) / d[i];\nlet t2 = (box.max[i] - o[i]) / d[i];\nif (t1 > t2) { const tmp = t1; t1 = t2; t2 = tmp; }',
+          'let t1 = (box.min[i] - o[i]) / d[i];\nlet t2 = (box.max[i] - o[i]) / d[i];\nif (t1 < t2) { const tmp = t1; t1 = t2; t2 = tmp; }',
+          'let t1 = (box.min[i] - o[i]) * d[i];\nlet t2 = (box.max[i] - o[i]) * d[i];\nif (t1 > t2) { const tmp = t1; t1 = t2; t2 = tmp; }',
+          'let t1 = (o[i] - box.min[i]) / d[i];\nlet t2 = (o[i] - box.max[i]) / d[i];\nif (t1 > t2) { const tmp = t1; t1 = t2; t2 = tmp; }',
+        ] },
+        { find: `    // TODO: tEnter = the largest entry so far, tExit = the smallest exit so far.`, options: [
+          'tEnter = Math.max(tEnter, t1);\ntExit = Math.min(tExit, t2);',
+          'tEnter = Math.min(tEnter, t1);\ntExit = Math.max(tExit, t2);',
+          'tEnter = Math.max(tEnter, t2);\ntExit = Math.min(tExit, t1);',
+          'tEnter = Math.max(tEnter, t1);\ntExit = Math.max(tExit, t2);',
+        ] },
+        { find: `  // TODO: miss if tExit < tEnter or tExit < 0. Otherwise return max(tEnter, 0).
+  return Infinity;`, options: [
+          'if (tExit < tEnter || tExit < 0) return Infinity;\nreturn Math.max(tEnter, 0);',
+          'if (tExit < tEnter || tEnter < 0) return Infinity;\nreturn Math.max(tEnter, 0);',
+          'if (tExit < tEnter) return Infinity;\nreturn Math.max(tEnter, 0);',
+          'if (tExit < tEnter || tExit < 0) return Infinity;\nreturn Math.min(tEnter, 0);',
+        ] },
+      ],
       check: `const box = { min: [-1, -1, -6], max: [1, 1, -4] };
 expect(near(hitAABB([0, 0, 0], [0, 0, -1], box), 4), 'A ray straight at the box enters its front face z = −4 at t = 4');
 expect(near(hitAABB([0, 0, 0], normalize([0.1, 0, -1]), box), 4 * Math.sqrt(1.01)), 'A slightly tilted ray enters the front face at t = 4·√1.01 ≈ 4.02');
@@ -799,6 +847,31 @@ log('Average tests per ray: ' + (tests / rays).toFixed(1) + ' (brute force would
         'Sort in place with <code>prims.sort((a, b) =&gt; a.center[axis] - b.center[axis])</code>, then <code>prims.slice(0, mid)</code> and <code>prims.slice(mid)</code>.',
         'Recursion does the rest: <code>left: buildBVH(prims.slice(0, mid)), right: buildBVH(prims.slice(mid))</code>. The leaf case must come first, or the recursion never ends.',
       ],
+      slots: [
+        { find: `  // TODO 1: if prims.length <= 2, return a leaf { min: box.min, max: box.max, prims }.`, options: [
+          'if (prims.length <= 2) return { min: box.min, max: box.max, prims };',
+          'if (prims.length > 2) return { min: box.min, max: box.max, prims };',
+          'if (prims.length <= 8) return { min: box.min, max: box.max, prims };',
+        ] },
+        { find: `  // TODO 2: find the longest axis of the box (0 = x, 1 = y, 2 = z).`, options: [
+          'const ext = sub(box.max, box.min);\nconst axis = ext[0] >= ext[1] && ext[0] >= ext[2]\n  ? 0\n  : (ext[1] >= ext[2] ? 1 : 2);',
+          'const ext = sub(box.max, box.min);\nconst axis = ext[0] <= ext[1] && ext[0] <= ext[2]\n  ? 0\n  : (ext[1] <= ext[2] ? 1 : 2);',
+          'const ext = sub(box.max, box.min);\nconst axis = Math.max(ext[0], ext[1], ext[2]);',
+        ] },
+        { find: `  // TODO 3: sort prims by center[axis], split at mid = Math.floor(prims.length / 2).`, options: [
+          'prims.sort((a, b) => a.center[axis] - b.center[axis]);\nconst mid = Math.floor(prims.length / 2);',
+          'prims.sort((a, b) => a.center[axis] - b.center[axis]);\nconst mid = Math.floor(prims.length / 4);',
+          'prims.slice().sort((a, b) => a.center[axis] - b.center[axis]);\nconst mid = Math.floor(prims.length / 2);',
+          'prims.sort((a, b) => a.center - b.center);\nconst mid = Math.floor(prims.length / 2);',
+        ] },
+        { find: `  // TODO 4: return { min: box.min, max: box.max, left: buildBVH(first half), right: buildBVH(second half) }.
+  return { min: box.min, max: box.max, prims: prims };`, options: [
+          'return {\n  min: box.min, max: box.max,\n  left: buildBVH(prims.slice(0, mid)),\n  right: buildBVH(prims.slice(mid)),\n};',
+          'return {\n  min: box.min, max: box.max,\n  left: buildBVH(prims.slice(0, mid)),\n  right: buildBVH(prims.slice(mid + 1)),\n};',
+          'return {\n  min: box.min, max: box.max,\n  left: buildBVH(prims.slice(0, mid + 1)),\n  right: buildBVH(prims.slice(mid)),\n};',
+          'return {\n  min: prims[0].min, max: prims[0].max,\n  left: buildBVH(prims.slice(0, mid)),\n  right: buildBVH(prims.slice(mid)),\n};',
+        ] },
+      ],
       check: `const leavesOf = (n, out) => { if (n.prims) out.push(n); else { leavesOf(n.left, out); leavesOf(n.right, out); } return out; };
 const depthOf = n => n.prims ? 0 : 1 + Math.max(depthOf(n.left), depthOf(n.right));
 const P = makeSpheres(64, 1);
@@ -814,7 +887,10 @@ const line = [0, 1, 2, 3, 4, 5, 6, 7].map(i => sphereItem([i * 2, 0, 0], 0.5, [1
 const r2 = buildBVH(line.slice().reverse());
 const xs = n => leavesOf(n, []).flatMap(l => l.prims.map(p => p.center[0]));
 const a = xs(r2.left), b = xs(r2.right);
-expect(a.length === 4 && b.length === 4 && (Math.max(...a) < Math.min(...b) || Math.max(...b) < Math.min(...a)), 'Eight spheres on the x axis are split 4 | 4 by position along x (the longest axis)');`,
+expect(a.length === 4 && b.length === 4 && (Math.max(...a) < Math.min(...b) || Math.max(...b) < Math.min(...a)), 'Eight spheres on the x axis are split 4 | 4 by position along x (the longest axis)');
+const r3 = buildBVH([5, 1, 6, 2, 7, 0, 4, 3].map(i => line[i]));
+const a3 = xs(r3.left), b3 = xs(r3.right);
+expect(a3.length === 4 && b3.length === 4 && (Math.max(...a3) < Math.min(...b3) || Math.max(...b3) < Math.min(...a3)), 'The same eight spheres in shuffled order are still split 4 | 4 by position along x (the prims really get sorted)');`,
     },
     { type: 'callout', kind: 'nerd', title: 'Better trees: SAH, near-first traversal, flattening', html: `<p>The median split is balanced but not optimal: it may cut right through a cluster and create big overlapping boxes. Production builders use the [[sah|Surface Area Heuristic]] (Goldsmith and Salmon 1987, MacDonald and Booth 1990): try many split positions and pick the one with the lowest expected cost <code>C = C_box + (A_left/A)·N_left·C_prim + (A_right/A)·N_right·C_prim</code>, where A is surface area, because a random ray hits a box with probability proportional to its surface area. Traversal visits the nearer child first, so the far child can often be skipped. And the tree is “flattened” into one array with child indices, which is how you get a BVH onto the GPU. Jacco Bikker's <i>How to build a BVH</i> series walks through all of it.</p>` },
     { type: 'quiz', q: 'Your scene grows from 1,000 to 1,000,000 triangles (1000× more). With a good BVH, roughly how does the cost of tracing one ray change?', options: [
@@ -1043,6 +1119,22 @@ render((x, y) => {
         'In JavaScript: <code>Math.atan2(n[2], n[0])</code> and <code>Math.asin(n[1])</code>. Divide by <code>2 * PI</code> and <code>PI</code>.',
         'For the checker: <code>const s = Math.floor(u * 16) + Math.floor(v * 8);</code> and test <code>s % 2 === 0</code>.',
         'Floating-point can make <code>n[1]</code> a hair above 1, and <code>Math.asin(1.0000001)</code> is NaN. Use <code>clamp(n[1], -1, 1)</code>.',
+      ],
+      slots: [
+        { find: `  // TODO: u = 0.5 + atan2(n_z, n_x) / (2π),  v = 0.5 + asin(n_y) / π
+  return [0, 0];`, options: [
+          'const u = 0.5 + Math.atan2(n[2], n[0]) / (2 * PI);\nconst v = 0.5 + Math.asin(clamp(n[1], -1, 1)) / PI;\nreturn [u, v];',
+          'const u = 0.5 + Math.atan2(n[2], n[0]) / PI;\nconst v = 0.5 + Math.asin(clamp(n[1], -1, 1)) / (2 * PI);\nreturn [u, v];',
+          'const u = 0.5 + Math.atan2(n[0], n[2]) / (2 * PI);\nconst v = 0.5 + Math.asin(clamp(n[1], -1, 1)) / PI;\nreturn [u, v];',
+          'const u = 0.5 + Math.atan2(n[2], n[0]) / (2 * PI);\nconst v = 0.5 + Math.acos(clamp(n[1], -1, 1)) / PI;\nreturn [u, v];',
+        ] },
+        { find: `  // TODO: 16 squares around, 8 from pole to pole
+  return CREAM;`, options: [
+          'const s = Math.floor(u * 16) + Math.floor(v * 8);\nreturn s % 2 === 0 ? CREAM : RUST;',
+          'const s = Math.floor(u * 8) + Math.floor(v * 16);\nreturn s % 2 === 0 ? CREAM : RUST;',
+          'const s = Math.floor(u * 16) * Math.floor(v * 8);\nreturn s % 2 === 0 ? CREAM : RUST;',
+          'const s = Math.floor(u * 16) + Math.floor(v * 8);\nreturn s % 2 === 1 ? CREAM : RUST;',
+        ] },
       ],
       check: `expect(near(sphereUV([1, 0, 0]), [0.5, 0.5]), 'The point facing +x on the equator has u = 0.5, v = 0.5');
 expect(near(sphereUV([0, 0, 1]), [0.75, 0.5]), 'A quarter turn further (+z) has u = 0.75');

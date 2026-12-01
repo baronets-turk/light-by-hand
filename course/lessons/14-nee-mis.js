@@ -594,6 +594,19 @@ progressive((x, y) => {
         'The contribution is <code>mul(mul(e.f, SUN.radiance), nl / SUN.pdf)</code>: BRDF times radiance (per channel), times the cosine, divided by the pdf.',
         'With NEE on, a BSDF-sampled bounce that hits the sun must add nothing: <code>return 0;</code> in <code>sunHitWeight</code>. The mirror case is handled by the prelude.',
       ],
+      slots: [
+        { find: `  // TODO: sample a sun direction, test it with a shadow ray,
+  //       return f · L_sun · (n·wi) / pdf_sun
+  return [0, 0, 0];`, options: [
+          'const wi = sampleSunDir();\nconst nl = dot(n, wi);\nif (nl <= 0) return [0, 0, 0];\nif (intersect(scene, p, wi)) return [0, 0, 0];\nconst e = evalBsdf(m, n, wo, wi);\nreturn mul(mul(e.f, SUN.radiance), nl / SUN.pdf);',
+          'const wi = sampleSunDir();\nconst nl = dot(n, wi);\nif (nl <= 0) return [0, 0, 0];\nif (!intersect(scene, p, wi)) return [0, 0, 0];\nconst e = evalBsdf(m, n, wo, wi);\nreturn mul(mul(e.f, SUN.radiance), nl / SUN.pdf);',
+          'const wi = sampleSunDir();\nconst nl = dot(n, wo);\nif (nl <= 0) return [0, 0, 0];\nif (intersect(scene, p, wi)) return [0, 0, 0];\nconst e = evalBsdf(m, n, wo, wi);\nreturn mul(mul(e.f, SUN.radiance), nl / SUN.pdf);',
+          'const wi = sampleSunDir();\nconst nl = dot(n, wi);\nif (nl <= 0) return [0, 0, 0];\nif (intersect(scene, p, wi)) return [0, 0, 0];\nconst e = evalBsdf(m, n, wo, wi);\nreturn mul(mul(e.f, SUN.radiance), nl * SUN.pdf);',
+        ] },
+        { find: `  // How much of the sun counts when a random bounce flies into it?
+  // (Right now NEE does nothing, so 1 is correct. After your NEE works...?)
+  return 1;`, options: ['return 0;', 'return 1;', 'return 0.5;'] },
+      ],
       check: `const keep = SUN;
 SUN = makeSun([0.5, 1, 0.2], 5, 2, [1, 1, 1]);
 const empty = { objects: [] }, up = [0, 1, 0], wo = normalize([0.2, 1, 0.1]);
@@ -785,6 +798,29 @@ progressive((x, y) => {
         'In <code>directSun</code>, compute <code>const w = misWeight(SUN.pdf, e.pdf)</code> and multiply it into the factor: <code>nl / SUN.pdf * w</code>.',
         '<code>sunHitWeight</code> is the same function with the arguments swapped: <code>return misWeight(bsdfPdf, SUN.pdf);</code> For any direction, the two weights add up to 1.',
       ],
+      slots: [
+        { find: `  // TODO: power heuristic
+  return 1;`, options: [
+          'const a = pa * pa, b = pb * pb;\nreturn a / (a + b);',
+          'const a = pa, b = pb;\nreturn a / (a + b);',
+          'const a = pa * pa, b = pb * pb;\nreturn b / (a + b);',
+          'const a = pa * pa, b = pb * pb;\nreturn a / ((pa + pb) * (pa + pb));',
+        ] },
+        { find: `  // TODO: multiply by the MIS weight of the light strategy
+  return mul(mul(e.f, SUN.radiance), nl / SUN.pdf);`, options: [
+          'const w = misWeight(SUN.pdf, e.pdf);\nreturn mul(mul(e.f, SUN.radiance), nl / SUN.pdf * w);',
+          'const w = misWeight(e.pdf, SUN.pdf);\nreturn mul(mul(e.f, SUN.radiance), nl / SUN.pdf * w);',
+          'const w = misWeight(SUN.pdf, e.pdf);\nreturn mul(mul(e.f, SUN.radiance), nl / e.pdf * w);',
+          'const w = misWeight(SUN.pdf, e.pdf);\nreturn mul(mul(e.f, SUN.radiance), nl * w);',
+        ] },
+        { find: `  // TODO: the MIS weight of the BSDF strategy
+  return 0;`, options: [
+          'return misWeight(bsdfPdf, SUN.pdf);',
+          'return misWeight(SUN.pdf, bsdfPdf);',
+          'return misWeight(bsdfPdf, bsdfPdf);',
+          'return bsdfPdf / (bsdfPdf + SUN.pdf);',
+        ] },
+      ],
       check: `expect(near(misWeight(1, 1), 0.5, 1e-9), 'misWeight(1, 1) = 0.5: equal pdfs share equally');
 expect(near(misWeight(3, 1), 0.9, 1e-9) && near(misWeight(1, 3), 0.1, 1e-9), 'misWeight(3, 1) = 9/10 and misWeight(1, 3) = 1/10 (power heuristic, not balance)');
 expect(near(misWeight(2, 0), 1, 1e-9), 'If the other strategy cannot produce the direction (pdf 0), this one gets all the weight');
@@ -880,6 +916,21 @@ chart({ lines, logx: true, logy: true, xlabel: 'samples per pixel', ylabel: 'rel
       hints: [
         '<code>stdDev</code>: compute the mean <code>m</code> first, then the square root of the average of <code>(x - m)²</code>.',
         'Inside the pixel loop: <code>for (let k = 0; k < 64; k++) { let s = 0; for (let i = 0; i < N; i++) s += luminance(samplePixel(px, py, mode)); estimates.push(s / N); }</code>',
+      ],
+      slots: [
+        { find: `  // TODO: population standard deviation
+  return 0;`, options: [
+          'const m = xs.reduce((a, b) => a + b, 0) / xs.length;\nconst sq = xs.reduce((a, x) => a + (x - m) * (x - m), 0);\nreturn Math.sqrt(sq / xs.length);',
+          'const m = xs.reduce((a, b) => a + b, 0) / xs.length;\nconst sq = xs.reduce((a, x) => a + (x - m) * (x - m), 0);\nreturn Math.sqrt(sq / (xs.length - 1));',
+          'const m = xs.reduce((a, b) => a + b, 0) / xs.length;\nconst sq = xs.reduce((a, x) => a + (x - m) * (x - m), 0);\nreturn sq / xs.length;',
+          'const m = xs.reduce((a, b) => a + b, 0) / xs.length;\nconst sq = xs.reduce((a, x) => a + Math.abs(x - m), 0);\nreturn Math.sqrt(sq / xs.length);',
+        ] },
+        { find: `      // TODO: 64 times: push the average luminance of N samples of this pixel`, options: [
+          'for (let k = 0; k < 64; k++) {\n  let s = 0;\n  for (let i = 0; i < N; i++) s += luminance(samplePixel(px, py, mode));\n  estimates.push(s / N);\n}',
+          'let s = 0;\nfor (let k = 0; k < 64; k++) {\n  for (let i = 0; i < N; i++) s += luminance(samplePixel(px, py, mode));\n  estimates.push(s / N);\n}',
+          'for (let k = 0; k < N; k++) {\n  let s = 0;\n  for (let i = 0; i < 64; i++) s += luminance(samplePixel(px, py, mode));\n  estimates.push(s / 64);\n}',
+          'for (let k = 0; k < 64; k++) {\n  const L = luminance(samplePixel(px, py, mode));\n  let s = 0;\n  for (let i = 0; i < N; i++) s += L;\n  estimates.push(s / N);\n}',
+        ] },
       ],
       check: `expect(near(stdDev([2, 4, 4, 4, 5, 5, 7, 9]), 2, 1e-9), 'stdDev([2, 4, 4, 4, 5, 5, 7, 9]) = 2 (population formula, divide by K)');
 expect(near(stdDev([3, 3, 3]), 0, 1e-12), 'No spread, no noise: stdDev([3, 3, 3]) = 0');

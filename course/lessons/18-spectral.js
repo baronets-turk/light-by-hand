@@ -464,6 +464,25 @@ B =  0.0557·X − 0.2040·Y + 1.0570·Z`)}` },
       starter: SPEC_STARTER,
       solution: SPEC_SOLUTION,
       hints: ['In <code>iorAt</code>: <code>float lu = lambda * 1e-3;</code> converts nm to µm; then <code>return 1.5 + CAUCHY_B * (1.0 / (lu * lu) - 1.0 / (0.55 * 0.55));</code>', 'In <code>sampleWavelength</code>: <code>float lambda = 380.0 + 320.0 * random();</code>', 'Then <code>T *= spectrumRGB(lambda) / SPEC_NORM; return lambda;</code>'],
+      slots: [
+        { find: `// TODO 1: Cauchy's law with lambda in micrometres, shifted so that n(550 nm) = 1.5:
+//         n = 1.5 + CAUCHY_B * (1 / λµm² - 1 / 0.55²)
+float iorAt(float lambda) {
+  return 1.5;`, options: [
+          'float iorAt(float lambda) {\n  float lu = lambda * 1e-3;\n  return 1.5 + CAUCHY_B * (1.0 / (lu * lu) - 1.0 / (0.55 * 0.55));',
+          'float iorAt(float lambda) {\n  float lu = lambda;\n  return 1.5 + CAUCHY_B * (1.0 / (lu * lu) - 1.0 / (0.55 * 0.55));',
+          'float iorAt(float lambda) {\n  float lu = lambda * 1e-3;\n  return 1.5 + CAUCHY_B * (1.0 / (0.55 * 0.55) - 1.0 / (lu * lu));',
+          'float iorAt(float lambda) {\n  float lu = lambda * 1e-3;\n  return 1.5 + CAUCHY_B / (lu * lu);',
+        ] },
+        { find: `// TODO 2: pick lambda uniformly in [380, 700) nm, multiply T by spectrumRGB(lambda) / SPEC_NORM, return lambda
+float sampleWavelength(inout vec3 T) {
+  return 550.0;`, options: [
+          'float sampleWavelength(inout vec3 T) {\n  float lambda = 380.0 + 320.0 * random();\n  T *= spectrumRGB(lambda) / SPEC_NORM;\n  return lambda;',
+          'float sampleWavelength(inout vec3 T) {\n  float lambda = 380.0 + 320.0 * random();\n  T *= spectrumRGB(lambda);\n  return lambda;',
+          'float sampleWavelength(inout vec3 T) {\n  float lambda = 380.0 + 700.0 * random();\n  T *= spectrumRGB(lambda) / SPEC_NORM;\n  return lambda;',
+          'float sampleWavelength(inout vec3 T) {\n  float lambda = 380.0 + 320.0 * random();\n  T *= SPEC_NORM / spectrumRGB(lambda);\n  return lambda;',
+        ] },
+      ],
       probes: [
         { at: [0.66, 0.6], rgb: [0.4, 0.42, 0.46], tol: 0.07, msg: 'seen through the crystal, the plain floor still looks neutral grey: white stays white' },
         { at: [0.739, 0.502], rgb: [0.4, 0.4, 0.34], tol: 0.07, msg: 'near the bottom of the crystal, the refracted edge of the shadow has a warm fringe (red bends less than blue)' },

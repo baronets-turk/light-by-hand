@@ -290,10 +290,17 @@ function disc(x, y) {
 
 render(disc);`,
       hints: ['<code>const dx = px - cx, dy = py - cy;</code> then <code>Math.sqrt(dx * dx + dy * dy)</code>.', 'Then <code>if (d &lt; R) return [1, 0.5, 0.1];</code> before the last return.'],
+      slots: [
+        { find: `  // TODO: distance from (px, py) to (cx, cy)
+  const d = 0;`, options: ['const dx = px - cx, dy = py - cy;\nconst d = Math.sqrt(dx * dx + dy * dy);', 'const dx = px - cx, dy = py - cy;\nconst d = dx * dx + dy * dy;', 'const dx = px - cx, dy = py - cy;\nconst d = Math.abs(dx) + Math.abs(dy);', 'const dx = px - cx, dy = py - cy;\nconst d = Math.sqrt(dx * dx + dy * dy) - R;'] },
+        { find: `  // TODO: inside (d < R) -> orange, outside -> dark blue
+  return [0.05, 0.05, 0.15];`, options: ['if (d < R) return [1, 0.5, 0.1];\nreturn [0.05, 0.05, 0.15];', 'if (d > R) return [1, 0.5, 0.1];\nreturn [0.05, 0.05, 0.15];', 'if (d < 2 * R) return [1, 0.5, 0.1];\nreturn [0.05, 0.05, 0.15];', 'if (d < R * R) return [1, 0.5, 0.1];\nreturn [0.05, 0.05, 0.15];'] },
+      ],
       check: `expect(typeof disc === 'function', 'disc(x, y) is defined');
 const X = Math.floor(width / 2), Y = Math.floor(height / 2);
 expect(near(disc(X, Y), [1, 0.5, 0.1], 0.05), 'the pixel at the centre is orange [1, 0.5, 0.1]');
 expect(near(disc(X, Math.floor(height / 2 - 0.3 * height)), [1, 0.5, 0.1], 0.05), 'a pixel 0.3 × height above the centre is still inside (orange)');
+expect(near(disc(X + Math.floor(0.2 * height), Y - Math.floor(0.2 * height)), [1, 0.5, 0.1], 0.05), 'a pixel 0.2 × height right and 0.2 × height up (0.28 × height away diagonally) is inside: the disc is round');
 expect(near(disc(Math.floor(width / 2 + 0.45 * height), Y), [0.05, 0.05, 0.15], 0.05), 'a pixel 0.45 × height right of the centre is outside (dark blue)');
 expect(near(disc(0, 0), [0.05, 0.05, 0.15], 0.05), 'the top-left corner is outside (dark blue)');`,
     },
@@ -359,9 +366,17 @@ function checker(x, y) {
 
 render(checker);`,
       hints: ['<code>const col = Math.floor(x / S);</code> and the same for <code>row</code> with <code>y</code>.', '<code>return (col + row) % 2 === 0 ? 0.85 : 0.15;</code>'],
+      slots: [
+        { find: `  // TODO: which column of squares is x in? which row is y in?
+  const col = 0;
+  const row = 0;`, options: ['const col = Math.floor(x / S);\nconst row = Math.floor(y / S);', 'const col = Math.floor(x * S);\nconst row = Math.floor(y * S);', 'const col = Math.round(x / S);\nconst row = Math.round(y / S);', 'const col = x % S;\nconst row = y % S;'] },
+        { find: `  // TODO: (col + row) even -> 0.85, odd -> 0.15.   Hint: n % 2 is 0 for even n
+  return 0.85;`, options: ['return (col + row) % 2 === 0 ? 0.85 : 0.15;', 'return (col + row) % 2 === 1 ? 0.85 : 0.15;', 'return (col * row) % 2 === 0 ? 0.85 : 0.15;', 'return col % 2 === 0 ? 0.85 : 0.15;'] },
+      ],
       check: `expect(typeof checker === 'function', 'checker(x, y) is defined');
 const g = v => typeof v === 'number' ? v : v[0];
 expect(near(g(checker(0, 0)), 0.85, 0.01), 'the top-left square is light (0.85)');
+expect(near(g(checker(15, 5)), 0.85, 0.01), 'pixel (15, 5) is in the first square too: light');
 expect(near(g(checker(19, 19)), 0.85, 0.01), 'pixel (19, 19) is still in the first square: light');
 expect(near(g(checker(20, 0)), 0.15, 0.01), 'pixel (20, 0) starts the second column: dark (0.15)');
 expect(near(g(checker(5, 25)), 0.15, 0.01), 'pixel (5, 25) is in the second row: dark');
@@ -512,6 +527,11 @@ render((x, y) => {
   return toScreen(light);
 });`,
       hints: ['Use an <code>if</code>: <code>if (v &lt;= 0.0031308) return 12.92 * v;</code>', 'The power is <code>Math.pow(v, 1 / 2.4)</code>; then multiply by 1.055 and subtract 0.055.'],
+      slots: [
+        { find: `  // TODO:  v <= 0.0031308  ->  12.92 * v
+  //        otherwise       ->  1.055 * v^(1/2.4) - 0.055   (use Math.pow)
+  return v;`, options: ['if (v <= 0.0031308) return 12.92 * v;\nreturn 1.055 * Math.pow(v, 1 / 2.4) - 0.055;', 'if (v <= 0.0031308) return 12.92 * v;\nreturn 1.055 * Math.pow(v, 2.4) - 0.055;', 'if (v <= 0.0031308) return v / 12.92;\nreturn 1.055 * Math.pow(v, 1 / 2.4) - 0.055;', 'if (v <= 0.0031308) return 12.92 * v;\nreturn Math.pow(v, 1 / 2.2);'] },
+      ],
       check: `expect(typeof toScreen === 'function', 'toScreen(v) is defined');
 expect(near(toScreen(0), 0) && near(toScreen(1), 1), 'black stays 0 and white stays 1');
 expect(near(toScreen(0.5), 0.7354), 'half the light is stored as 0.735 (byte 188)');
@@ -624,6 +644,13 @@ render((x, y) => {
   return mixLinear(RED, GREEN, t);
 });`,
       hints: ['<code>toLinear</code> mirrors <code>toScreen</code>: <code>if (s &lt;= 0.04045) return s / 12.92;</code> otherwise <code>Math.pow((s + 0.055) / 1.055, 2.4)</code>.', 'In <code>mixLinear</code>: <code>const la = a.map(v =&gt; toLinear(v));</code>, the same for <code>b</code>, then <code>mix(la, lb, t)</code>.', 'Finish with <code>return m.map(v =&gt; toScreen(v));</code>'],
+      slots: [
+        { find: `  // TODO:  s <= 0.04045  ->  s / 12.92
+  //        otherwise     ->  ((s + 0.055) / 1.055)^2.4
+  return s;`, options: ['if (s <= 0.04045) return s / 12.92;\nreturn Math.pow((s + 0.055) / 1.055, 2.4);', 'if (s <= 0.04045) return s / 12.92;\nreturn Math.pow((s + 0.055) / 1.055, 1 / 2.4);', 'if (s <= 0.04045) return s * 12.92;\nreturn Math.pow((s + 0.055) / 1.055, 2.4);', 'if (s <= 0.04045) return s / 12.92;\nreturn Math.pow((s - 0.055) / 1.055, 2.4);'] },
+        { find: `  // TODO: 1) decode both colours (a.map(toLinear))  2) mix  3) encode back with toScreen
+  return mix(a, b, t);`, options: ['const m = mix(a.map(toLinear), b.map(toLinear), t);\nreturn m.map(toScreen);', 'const m = mix(a.map(toScreen), b.map(toScreen), t);\nreturn m.map(toLinear);', 'const m = mix(a.map(toLinear), b.map(toLinear), t);\nreturn m;', 'const m = mix(a, b, t);\nreturn m.map(toScreen);'] },
+      ],
       check: `expect(typeof toLinear === 'function' && typeof mixLinear === 'function', 'toLinear and mixLinear are defined');
 expect(near(toLinear(0.5), 0.2140), 'stored 0.5 decodes to 0.214 of the light');
 expect(near(toLinear(0.02), 0.02 / 12.92, 1e-5), 'very dark values use the straight part: 0.02 / 12.92');

@@ -9,7 +9,7 @@ const put = (file: string, body: unknown) => handle(new Request('http://x/api/pr
 
 test('empty server returns an empty snapshot', async () => {
   const r = await handle(new Request('http://x/api/progress'), tmpFile());
-  expect(await r.json()).toEqual({ done: {}, code: {}, codeT: {}, last: null, lastT: 0 });
+  expect(await r.json()).toEqual({ done: {}, code: {}, codeT: {}, asm: {}, asmT: {}, last: null, lastT: 0 });
 });
 
 test('two browsers never erase each other', async () => {

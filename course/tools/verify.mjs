@@ -53,6 +53,31 @@ async function runJS(b, code, withCheck) {
   return { checks: rt.checks, logs, error };
 }
 
+function assembleCode(starter, slots, pick) {
+  let s = starter;
+  slots.forEach((sl, k) => {
+    const ind = (sl.find.match(/^[ \t]*/) || [''])[0];
+    s = s.replace(sl.find, () => pick(k).split('\n').map(l => ind + l).join('\n'));
+  });
+  return s;
+}
+function checkSlots(w, b) {
+  if (b.slots === undefined) return false;
+  if (!Array.isArray(b.slots) || !b.slots.length) { err(w, 'slots must be a non-empty array'); return false; }
+  let pos = 0, ok = true;
+  for (const [k, sl] of b.slots.entries()) {
+    const at = typeof sl.find === 'string' && sl.find ? b.starter.indexOf(sl.find, pos) : -1;
+    if (at < 0) { err(w, `slot ${k + 1}: find text not found in the starter after the previous slot: ${JSON.stringify(sl.find)}`); ok = false; continue; }
+    if (b.starter.indexOf(sl.find, at + 1) >= 0) { err(w, `slot ${k + 1}: find text occurs more than once in the starter`); ok = false; }
+    pos = at + sl.find.length;
+    if (sl.given) { if (!Array.isArray(sl.options) || sl.options.length !== 1) { err(w, `slot ${k + 1}: a given slot has exactly one option`); ok = false; } continue; }
+    if (!Array.isArray(sl.options) || sl.options.length < 3 || sl.options.length > 4) { err(w, `slot ${k + 1}: needs 3 or 4 options (first one right)`); ok = false; continue; }
+    if (new Set(sl.options.map(o => o.replace(/\s+/g, ''))).size !== sl.options.length) { err(w, `slot ${k + 1}: options repeat`); ok = false; }
+    if (sl.options.some(o => /TODO/.test(o))) { err(w, `slot ${k + 1}: an option contains TODO`); ok = false; }
+  }
+  return ok;
+}
+
 const nums = new Set(), ids = new Set();
 for (const l of lessons) {
   const where = `${l.__file} ${l.id || '?'}`;
@@ -85,6 +110,8 @@ for (const l of lessons) {
       if (!b.id) err(w, 'code block needs an id');
       if (typeof b.starter !== 'string') err(w, 'code block needs starter');
       if (!b.optional && typeof b.solution !== 'string') err(w, 'required code block needs a solution');
+      const slotsOk = checkSlots(w, b);
+      if (!b.optional && !b.slots && /TODO/.test(b.starter || '')) warn(w, 'no slots: this exercise has no Assemble mode');
       if (b.lang === 'glsl') {
         for (const k of ['starter', 'solution']) if (b[k] && !/void\s+mainImage\s*\(/.test(b[k])) err(w, `${k} has no mainImage()`);
         continue;
@@ -105,6 +132,19 @@ for (const l of lessons) {
         if (b.check && b.solution) {
           const r2 = await runJS(b, b.starter, true);
           if (!r2.error && r2.checks.length && r2.checks.every(c => c.ok)) warn(w, 'starter already passes every check');
+        }
+      }
+      if (slotsOk && b.check) {
+        const good = assembleCode(b.starter, b.slots, k => b.slots[k].options[0]);
+        const r = await runJS(b, good, true);
+        const bad = r.checks.filter(c => !c.ok);
+        if (r.error) err(w, `assembled with the right options it throws: ${r.error.message}`);
+        else if (!r.checks.length || bad.length) err(w, `assembled with the right options it fails: ${bad.map(c => c.msg).join(' | ') || 'no checks ran'}`);
+        for (const [k, sl] of b.slots.entries()) for (let j = 1; j < sl.options.length; j++) {
+          const code = assembleCode(b.starter, b.slots, q => b.slots[q].options[q === k ? j : 0]);
+          const rr = await runJS(b, code, true);
+          if (rr.error && /SyntaxError/.test(rr.error.name || '')) err(w, `slot ${k + 1} option ${j + 1} is not valid JS: ${rr.error.message}`);
+          else if (!rr.error && rr.checks.length && rr.checks.every(c => c.ok)) err(w, `slot ${k + 1} wrong option ${j + 1} passes every check: ${JSON.stringify(sl.options[j])}`);
         }
       }
     }

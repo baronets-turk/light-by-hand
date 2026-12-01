@@ -455,6 +455,17 @@ render((x, y) => {
         'The cosine between two unit vectors is their dot product: <code>const cos = dot(n, sunDir);</code>',
         'Return <code>cos &gt; 0 ? L * cos * omega : 0</code>.',
       ],
+      slots: [
+        { find: `  // TODO
+  return 0;`, options: ['return 2 * PI * (1 - Math.cos(alpha));', 'return PI * (1 - Math.cos(alpha));', 'return 2 * PI * (1 - Math.sin(alpha));', 'return PI * alpha * alpha;'] },
+        { find: `  // TODO: L * cos(theta) * omega, and never negative
+  return 0;`, options: [
+          'const cos = dot(n, sunDir);\nreturn cos > 0 ? L * cos * omega : 0;',
+          'const cos = dot(n, sunDir);\nreturn Math.abs(L * cos * omega);',
+          'const cos = dot(n, sunDir);\nreturn cos > 0 ? L * cos / omega : 0;',
+          'const cos = dot(n, sunDir);\nreturn cos > 0 ? L * omega : 0;',
+        ] },
+      ],
       check: `const om = coneSolidAngle(SUN_ALPHA);
 expect(near(om, 6.80e-5, 0.02e-5), 'The Sun covers about 6.80e-5 sr (you got ' + om.toExponential(3) + ')');
 expect(near(coneSolidAngle(PI / 2), 2 * PI, 1e-9), 'A cone with half-angle 90° is the whole hemisphere: 2π sr');
@@ -719,6 +730,14 @@ chart({ lines: [{ points: pts, label: '|error|' }], logx: true, logy: true, xlab
         'Inside the outer loop: <code>const theta = (i + 0.5) * dTheta;</code> Inside the inner loop: <code>const phi = (j + 0.5) * dPhi;</code>',
         'Then <code>sum += f(theta, phi) * Math.sin(theta) * dTheta * dPhi;</code>',
       ],
+      slots: [
+        { find: `      // TODO: theta, phi at the cell centre; add f * sin(theta) * dTheta * dPhi`, options: [
+          'const theta = (i + 0.5) * dTheta;\nconst phi = (j + 0.5) * dPhi;\nsum += f(theta, phi) * Math.sin(theta) * dTheta * dPhi;',
+          'const theta = (i + 0.5) * dTheta;\nconst phi = (j + 0.5) * dPhi;\nsum += f(theta, phi) * theta * dTheta * dPhi;',
+          'const theta = i * dTheta;\nconst phi = j * dPhi;\nsum += f(theta, phi) * Math.sin(theta) * dTheta * dPhi;',
+          'const theta = (i + 0.5) * dTheta;\nconst phi = (j + 0.5) * dTheta;\nsum += f(theta, phi) * Math.sin(theta) * dTheta * dPhi;',
+        ] },
+      ],
       check: `expect(near(integrateHemisphere((t, p) => 1, 100), 2 * PI, 1e-3), 'Integrating 1 gives the solid angle of the hemisphere, 2π ≈ 6.2832');
 expect(near(integrateHemisphere((t, p) => Math.cos(t), 100), PI, 1e-3), '∫ cos θ dω = π ≈ 3.1416: the number behind albedo / π');
 expect(near(integrateHemisphere((t, p) => Math.cos(t) ** 2, 100), 2 * PI / 3, 1e-3), '∫ cos² θ dω = 2π/3 ≈ 2.0944');
@@ -819,6 +838,22 @@ chart({ lines, xlabel: 'viewing angle θo (degrees)', ylabel: 'directional albed
       hints: [
         'It is the integral from the previous exercise with an extra factor: inside the double loop, <code>const wi = dirFromAngles(theta, phi);</code> and <code>sum += brdf(wi, wo) * Math.cos(theta) * Math.sin(theta) * dTheta * dPhi;</code>',
         '<code>conservesEnergy</code>: loop <code>for (let deg = 0; deg &lt;= 80; deg += 10)</code>, build <code>wo = dirFromAngles(deg * PI / 180, 0)</code>, and return false as soon as an albedo exceeds 1.001.',
+      ],
+      slots: [
+        { find: `  // TODO: Riemann sum of brdf(wi, wo) * cos(theta) * sin(theta) * dTheta * dPhi
+  return 0;`, options: [
+          'const dTheta = (PI / 2) / n, dPhi = 2 * PI / (2 * n);\nlet sum = 0;\nfor (let i = 0; i < n; i++) {\n  const theta = (i + 0.5) * dTheta;\n  for (let j = 0; j < 2 * n; j++) {\n    const wi = dirFromAngles(theta, (j + 0.5) * dPhi);\n    const f = brdf(wi, wo);\n    sum += f * Math.cos(theta) * Math.sin(theta) * dTheta * dPhi;\n  }\n}\nreturn sum;',
+          'const dTheta = (PI / 2) / n, dPhi = 2 * PI / (2 * n);\nlet sum = 0;\nfor (let i = 0; i < n; i++) {\n  const theta = (i + 0.5) * dTheta;\n  for (let j = 0; j < 2 * n; j++) {\n    const wi = dirFromAngles(theta, (j + 0.5) * dPhi);\n    const f = brdf(wi, wo);\n    sum += f * Math.sin(theta) * Math.sin(theta) * dTheta * dPhi;\n  }\n}\nreturn sum;',
+          'const dTheta = (PI / 2) / n, dPhi = 2 * PI / (2 * n);\nlet sum = 0;\nfor (let i = 0; i < n; i++) {\n  const theta = (i + 0.5) * dTheta;\n  for (let j = 0; j < 2 * n; j++) {\n    const wi = dirFromAngles(theta, (j + 0.5) * dPhi);\n    const f = brdf(wi, wo);\n    sum += f * Math.cos(theta) * Math.cos(theta) * dTheta * dPhi;\n  }\n}\nreturn sum;',
+          'const dTheta = (PI / 2) / n, dPhi = PI / (2 * n);\nlet sum = 0;\nfor (let i = 0; i < n; i++) {\n  const theta = (i + 0.5) * dTheta;\n  for (let j = 0; j < 2 * n; j++) {\n    const wi = dirFromAngles(theta, (j + 0.5) * dPhi);\n    const f = brdf(wi, wo);\n    sum += f * Math.cos(theta) * Math.sin(theta) * dTheta * dPhi;\n  }\n}\nreturn sum;',
+        ] },
+        { find: `  // TODO: check every viewing angle 0°, 10°, ..., 80°
+  return true;`, options: [
+          'for (let deg = 0; deg <= 80; deg += 10) {\n  const wo = dirFromAngles(deg * PI / 180, 0);\n  if (directionalAlbedo(brdf, wo, 60) > 1.001) return false;\n}\nreturn true;',
+          'for (let deg = 0; deg <= 80; deg += 10) {\n  const wo = dirFromAngles(deg * PI / 180, 0);\n  if (directionalAlbedo(brdf, wo, 60) < 1.001) return false;\n}\nreturn true;',
+          'for (let deg = 0; deg <= 80; deg += 10) {\n  const wo = dirFromAngles(deg * PI / 180, 0);\n  if (directionalAlbedo(brdf, wo, 60) <= 1.001) return true;\n}\nreturn false;',
+          'for (let deg = 0; deg <= 80; deg += 10) {\n  const wo = dirFromAngles(deg * PI / 180, 0);\n  if (directionalAlbedo(brdf, wo, 60) > 1.001) return true;\n}\nreturn false;',
+        ] },
       ],
       check: `const up = [0, 0, 1];
 expect(near(directionalAlbedo(lambert(0.8), up, 60), 0.8, 2e-3), 'Lambert with albedo 0.8 reflects 0.8 of the light');

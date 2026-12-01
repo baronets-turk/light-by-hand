@@ -407,6 +407,15 @@ draw((ctx, w, h) => {
   }
 });`,
       hints: ['Component by component: <code>return [a[0] + b[0], a[1] + b[1], a[2] + b[2]];</code> and the same shape for <code>sub</code> and <code>scale</code>.', '<code>Math.sqrt(a[0] * a[0] + a[1] * a[1] + a[2] * a[2])</code>', 'In <code>normalize</code>, compute <code>const l = length(a);</code> once, then divide each component by <code>l</code>.'],
+      slots: [
+        { find: `function add(a, b) {
+  return [0, 0, 0];   // TODO`, options: ['function add(a, b) {\n  return [a[0] + b[0], a[1] + b[1], a[2] + b[2]];', 'function add(a, b) {\n  return [a[0] * b[0], a[1] * b[1], a[2] * b[2]];', 'function add(a, b) {\n  return [a[0] + b[2], a[1] + b[1], a[2] + b[0]];', 'function add(a, b) {\n  return [a[0] + b[0], a[1] + b[1]];'] },
+        { find: `function sub(a, b) {
+  return [0, 0, 0];   // TODO`, options: ['function sub(a, b) {\n  return [a[0] - b[0], a[1] - b[1], a[2] - b[2]];', 'function sub(a, b) {\n  return [b[0] - a[0], b[1] - a[1], b[2] - a[2]];', 'function sub(a, b) {\n  return [a[0] / b[0], a[1] / b[1], a[2] / b[2]];', 'function sub(a, b) {\n  return [a[0] - b[0], a[1] - b[1]];'] },
+        { find: `  return [0, 0, 0];   // TODO: multiply each component by s`, options: ['return [a[0] * s, a[1] * s, a[2] * s];', 'return [a[0] + s, a[1] + s, a[2] + s];', 'return [a[0] / s, a[1] / s, a[2] / s];', 'return [a[0] * s, a[1], a[2]];'] },
+        { find: `  return 0;           // TODO: Pythagoras in 3D`, options: ['return Math.sqrt(a[0] * a[0] + a[1] * a[1] + a[2] * a[2]);', 'return a[0] * a[0] + a[1] * a[1] + a[2] * a[2];', 'return Math.sqrt(a[0] * a[0] + a[1] * a[1]);', 'return Math.sqrt(a[0] + a[1] + a[2]);'] },
+        { find: `  return a;           // TODO: divide by length(a)`, options: ['const l = length(a);\nreturn [a[0] / l, a[1] / l, a[2] / l];', 'const l = length(a);\nreturn [a[0] * l, a[1] * l, a[2] * l];', 'const l = a[0] + a[1] + a[2];\nreturn [a[0] / l, a[1] / l, a[2] / l];', 'const l = Math.max(a[0], a[1], a[2]);\nreturn [a[0] / l, a[1] / l, a[2] / l];'] },
+      ],
       check: `expect(near(add([1, 2, 3], [4, 5, 6]), [5, 7, 9]), 'add([1,2,3], [4,5,6]) = [5, 7, 9]');
 expect(near(sub([5, 7, 9], [4, 5, 6]), [1, 2, 3]), 'sub([5,7,9], [4,5,6]) = [1, 2, 3]');
 expect(near(scale([1, -2, 3], 2), [2, -4, 6]) && near(scale([1, -2, 3], -1), [-1, 2, -3]), 'scale([1,-2,3], 2) = [2, -4, 6], and scaling by -1 flips the arrow');
@@ -497,6 +506,12 @@ function glow(x, y) {
 
 render(glow, { gamma: true });`,
       hints: ['<code>const d = length(sub(p, C));</code>', '<code>const b = 1 / (1 + (d / 20) * (d / 20));</code>'],
+      slots: [
+        { find: `  // TODO: distance from p to C  (use sub and length)
+  const d = 0;`, options: ['const d = length(sub(p, C));', 'const d = sub(p, C);', 'const d = length(p) - length(C);', 'const d = length(sub(p, C)) / width;'] },
+        { find: `  // TODO: brightness = 1 / (1 + (d / 20)^2)
+  const b = 1;`, options: ['const b = 1 / (1 + (d / 20) * (d / 20));', 'const b = 1 / (1 + d / 20);', 'const b = 1 - (d / 20) * (d / 20);', 'const b = (d / 20) * (d / 20);'] },
+      ],
       check: `expect(typeof glow === 'function', 'glow(x, y) is defined');
 const X = Math.floor(width / 2), Y = Math.floor(height / 2);
 expect(near(glow(X, Y), [1, 0.55, 0.2], 0.01), 'at the centre the glow is the full colour [1, 0.55, 0.2]');
@@ -585,6 +600,10 @@ render((x, y) => {
   return col;
 });`,
       hints: ['The distance from p to c is <code>length(sub(p, c))</code>.', '<code>return length(sub(p, c)) - r;</code>'],
+      slots: [
+        { find: `  // TODO: distance from p to c, minus the radius
+  return 0;`, options: ['return length(sub(p, c)) - r;', 'return r - length(sub(p, c));', 'return length(sub(p, c));', 'return length(p) - length(c) - r;'] },
+      ],
       check: `expect(typeof sdCircle === 'function', 'sdCircle(p, c, r) is defined');
 expect(near(sdCircle([8, 0, 0], [0, 0, 0], 5), 3), 'a point 8 from the centre of a radius-5 circle is 3 outside');
 expect(near(sdCircle([0, 0, 0], [0, 0, 0], 5), -5), 'the centre is 5 inside: -5');
@@ -757,6 +776,13 @@ render((x, y) => {
   return mix(sky, [square, square, square], fog);
 }, { gamma: true });`,
       hints: ['<code>pointAt</code> is one line: <code>return add(o, scale(d, t));</code>', 'In <code>hitFloor</code>: <code>const t = (-1 - o[1]) / d[1];</code>', 'Guard both ends: <code>if (d[1] === 0) return Infinity;</code> first, and finish with <code>return t &gt; 0 ? t : Infinity;</code>'],
+      slots: [
+        { find: `  return o;            // TODO: o + t * d   (use add and scale)`, options: ['return add(o, scale(d, t));', 'return scale(add(o, d), t);', 'return add(d, scale(o, t));', 'return sub(o, scale(d, t));'] },
+        { find: `  // TODO: if d[1] is 0 -> Infinity
+  //       t = (-1 - o[1]) / d[1]
+  //       positive t -> t, otherwise Infinity
+  return Infinity;`, options: ['if (d[1] === 0) return Infinity;\nconst t = (-1 - o[1]) / d[1];\nreturn t > 0 ? t : Infinity;', 'if (d[1] === 0) return Infinity;\nconst t = (1 + o[1]) / d[1];\nreturn t > 0 ? t : Infinity;', 'if (d[1] === 0) return Infinity;\nconst t = (-1 - o[1]) * d[1];\nreturn t > 0 ? t : Infinity;', 'if (d[1] === 0) return Infinity;\nconst t = (-1 - o[1]) / d[1];\nreturn t;'] },
+      ],
       check: `expect(near(pointAt([1, 2, 3], [0, 0, -1], 4), [1, 2, -1]), 'from (1,2,3) going down -z for 4 units lands at (1, 2, -1)');
 expect(near(pointAt([0, 0, 0], [0.6, 0.8, 0], 5), [3, 4, 0]), 'pointAt([0,0,0], [0.6,0.8,0], 5) = [3, 4, 0]');
 expect(near(hitFloor([0, 0, 0], [0, -1, 0]), 1), 'looking straight down from the origin, the floor y = -1 is 1 away');

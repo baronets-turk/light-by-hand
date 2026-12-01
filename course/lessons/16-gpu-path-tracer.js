@@ -810,6 +810,16 @@ for (int bounce = 0; bounce < MAX; bounce++) {
 ` + MAIN_FIXED,
       solution: RAD_DIFFUSE + '\n' + MAIN_FIXED,
       hints: ['When the ray escapes: <code>L += T * sky(d); break;</code>', 'A diffuse bounce sampled with <code>sampleCosine</code> has weight = albedo, so <code>T *= m.color;</code>', 'Then <code>d = sampleCosine(n); o = h.p + EPS * n;</code> and remove the final <code>break;</code> so the loop continues.'],
+      slots: [
+        { find: `      // TODO: the ray escaped to the sky: add the sky light (weighted by T)`, options: ['L += T * sky(d);', 'L *= T * sky(d);', 'L += T * sky(-d);', 'T *= sky(d);'] },
+        { find: `    // TODO: update T, pick the new direction d, move the origin o
+    break;`, options: [
+          'T *= m.color;\nd = sampleCosine(n);\no = h.p + EPS * n;',
+          'T *= m.color / PI;\nd = sampleCosine(n);\no = h.p + EPS * n;',
+          'T += m.color;\nd = sampleCosine(n);\no = h.p + EPS * n;',
+          'T *= m.color;\nd = sampleCosine(n);\no = h.p + EPS * n;\nbreak;',
+        ] },
+      ],
       probes: [
         { at: [0.5, 0.93], rgb: [0.74, 0.75, 0.79], tol: 0.08, msg: 'the top of the image is bright sky' },
         { at: [0.12, 0.12], rgb: [0.53, 0.6, 0.73], tol: 0.1, msg: 'open floor in the front-left corner is lit by the (bluish) sky' },
@@ -899,6 +909,18 @@ for (int bounce = 0; bounce < MAX; bounce++) {
       starter: GGX_FN_STARTER + RAD_METAL_CALL,
       solution: GGX_FN + RAD_METAL_CALL,
       hints: ['<code>vec3 l = reflect(-wo, hv); float NoL = dot(n, l), NoV = dot(n, wo), NoH = dot(n, hv), VoH = dot(wo, hv);</code>', '<code>if (NoL &lt;= 0.0 || VoH &lt;= 0.0) return vec3(0.0);</code>', '<code>return F_schlick(f0, VoH) * G1(NoL, alpha) * G1(NoV, alpha) * VoH / (NoV * NoH);</code>'],
+      slots: [
+        { find: `// TODO: the GGX weight for reflecting the direction wo about the microfacet normal hv:
+//   l = reflect(-wo, hv); if n·l <= 0 or v·h <= 0 return vec3(0.0) (the light is lost);
+//   otherwise return F_schlick(f0, v·h) * G1(n·l, alpha) * G1(n·v, alpha) * (v·h) / ((n·v)(n·h))
+vec3 ggxWeight(vec3 n, vec3 wo, vec3 hv, float alpha, vec3 f0) {
+  return f0;                               // a plain tinted mirror for now`, options: [
+          'vec3 ggxWeight(vec3 n, vec3 wo, vec3 hv, float alpha, vec3 f0) {\n  vec3 l = reflect(-wo, hv);\n  float NoL = dot(n, l), NoV = dot(n, wo);\n  float NoH = dot(n, hv), VoH = dot(wo, hv);\n  if (NoL <= 0.0 || VoH <= 0.0) return vec3(0.0);\n  return F_schlick(f0, VoH) * G1(NoL, alpha) * G1(NoV, alpha)\n         * VoH / (NoV * NoH);',
+          'vec3 ggxWeight(vec3 n, vec3 wo, vec3 hv, float alpha, vec3 f0) {\n  vec3 l = reflect(wo, hv);\n  float NoL = dot(n, l), NoV = dot(n, wo);\n  float NoH = dot(n, hv), VoH = dot(wo, hv);\n  if (NoL <= 0.0 || VoH <= 0.0) return vec3(0.0);\n  return F_schlick(f0, VoH) * G1(NoL, alpha) * G1(NoV, alpha)\n         * VoH / (NoV * NoH);',
+          'vec3 ggxWeight(vec3 n, vec3 wo, vec3 hv, float alpha, vec3 f0) {\n  vec3 l = reflect(-wo, hv);\n  float NoL = dot(n, l), NoV = dot(n, wo);\n  float NoH = dot(n, hv), VoH = dot(wo, hv);\n  if (NoL <= 0.0 || VoH <= 0.0) return vec3(0.0);\n  return F_schlick(f0, VoH) * G1(NoL, alpha) * G1(NoV, alpha)\n         * NoL / (NoV * NoH);',
+          'vec3 ggxWeight(vec3 n, vec3 wo, vec3 hv, float alpha, vec3 f0) {\n  vec3 l = reflect(-wo, hv);\n  float NoL = dot(n, l), NoV = dot(n, wo);\n  float NoH = dot(n, hv), VoH = dot(wo, hv);\n  if (NoL <= 0.0 || VoH <= 0.0) return vec3(0.0);\n  return F_schlick(f0, VoH) * G1(NoL, alpha) * G1(NoV, alpha)\n         * VoH / (NoL * NoH);',
+        ] },
+      ],
       probes: [
         { at: [0.5, 0.93], rgb: [0.74, 0.75, 0.79], tol: 0.08, msg: 'the sky is still bright at the top' },
         { at: [0.0510417, 0.0314815], rgb: [0.742, 0.691, 0.538], tol: 0.03, msg: 'test strip: the weight is F·G₁·G₁·(v·h)/((n·v)(n·h)) = (0.44, 0.35, 0.19), shown as (0.74, 0.69, 0.54); a tinted mirror would show (0.89, 0.86, 0.72)' },
@@ -962,6 +984,18 @@ for (int bounce = 0; bounce < MAX; bounce++) {
       starter: RAD_GLASS_STARTER + '\n' + MAIN_FIXED,
       solution: RAD_MATERIALS + '\n' + MAIN_FIXED,
       hints: ['<code>float eta = front ? 1.0 / m.ior : m.ior; float F = fresnelDielectric(dot(wo, n), eta); vec3 wt = refract(d, n, eta);</code>', 'The coin: <code>if (random() &lt; F || dot(wt, wt) == 0.0) { ... } else { ... }</code>', 'Reflect: <code>d = reflect(d, n); o = h.p + EPS * n;</code> Refract: <code>d = wt; o = h.p - EPS * n;</code> Remove the old <code>T *= m.color;</code> mirror lines.'],
+      slots: [
+        { find: `      // TODO: eta = front ? 1/ior : ior; F = fresnelDielectric(dot(wo, n), eta)
+      //   with probability F reflect, otherwise refract(d, n, eta) and step THROUGH the surface
+      T *= m.color;
+      d = reflect(d, n);
+      o = h.p + EPS * n;`, options: [
+          'float eta = front ? 1.0 / m.ior : m.ior;\nfloat F = fresnelDielectric(dot(wo, n), eta);\nvec3 wt = refract(d, n, eta);\nif (random() < F || dot(wt, wt) == 0.0) {\n  d = reflect(d, n);\n  o = h.p + EPS * n;\n} else {\n  d = wt;\n  o = h.p - EPS * n;\n}',
+          'float eta = front ? m.ior : 1.0 / m.ior;\nfloat F = fresnelDielectric(dot(wo, n), eta);\nvec3 wt = refract(d, n, eta);\nif (random() < F || dot(wt, wt) == 0.0) {\n  d = reflect(d, n);\n  o = h.p + EPS * n;\n} else {\n  d = wt;\n  o = h.p - EPS * n;\n}',
+          'float eta = front ? 1.0 / m.ior : m.ior;\nfloat F = fresnelDielectric(dot(wo, n), eta);\nvec3 wt = refract(d, n, eta);\nif (random() > F || dot(wt, wt) == 0.0) {\n  d = reflect(d, n);\n  o = h.p + EPS * n;\n} else {\n  d = wt;\n  o = h.p - EPS * n;\n}',
+          'float eta = front ? 1.0 / m.ior : m.ior;\nfloat F = fresnelDielectric(dot(wo, n), eta);\nvec3 wt = refract(d, n, eta);\nif (random() < F || dot(wt, wt) == 0.0) {\n  d = reflect(d, n);\n  o = h.p + EPS * n;\n} else {\n  d = wt;\n  o = h.p + EPS * n;\n}',
+        ] },
+      ],
       probes: [
         { at: [0.5, 0.93], rgb: [0.74, 0.75, 0.79], tol: 0.08, msg: 'the sky is still bright at the top' },
         { at: [0.205, 0.5], rgb: [0.71, 0.67, 0.52], tol: 0.1, msg: 'the gold sphere still shows a warm reflection' },
@@ -1046,6 +1080,20 @@ for (int bounce = 0; bounce < MAX; bounce++) {
 }`,
       solution: ORBIT_MAIN,
       hints: ['Default first: <code>float yaw = 0.5, pitch = 0.25;</code> then <code>if (iMouse.x &gt; 0.0 || iMouse.y &gt; 0.0) { yaw = 2.0 * PI * (iMouse.x / iResolution.x) - PI; pitch = 0.05 + 1.3 * (iMouse.y / iResolution.y); }</code>', 'Position: <code>vec3 o = target + dist * vec3(sin(yaw) * cos(pitch), sin(pitch), cos(yaw) * cos(pitch));</code>'],
+      slots: [
+        { find: `  float yaw = 0.0, pitch = 0.15;   // TODO: default yaw 0.5, pitch 0.25; take them from iMouse after a drag`, options: [
+          'float yaw = 0.5, pitch = 0.25;\nif (iMouse.x > 0.0 || iMouse.y > 0.0) {\n  yaw = 2.0 * PI * (iMouse.x / iResolution.x) - PI;\n  pitch = 0.05 + 1.3 * (iMouse.y / iResolution.y);\n}',
+          'float yaw = 0.5, pitch = 0.25;\nif (iMouse.x == 0.0 && iMouse.y == 0.0) {\n  yaw = 2.0 * PI * (iMouse.x / iResolution.x) - PI;\n  pitch = 0.05 + 1.3 * (iMouse.y / iResolution.y);\n}',
+          'float yaw = 0.25, pitch = 0.5;\nif (iMouse.x > 0.0 || iMouse.y > 0.0) {\n  yaw = 2.0 * PI * (iMouse.x / iResolution.x) - PI;\n  pitch = 0.05 + 1.3 * (iMouse.y / iResolution.y);\n}',
+          'float yaw = 0.5, pitch = 0.25;\nif (iMouse.x >= 0.0 || iMouse.y >= 0.0) {\n  yaw = 2.0 * PI * (iMouse.x / iResolution.x) - PI;\n  pitch = 0.05 + 1.3 * (iMouse.y / iResolution.y);\n}',
+        ] },
+        { find: `  vec3 o = target + vec3(0.0, 1.0, 7.0);   // TODO: the point on the sphere of radius dist given by yaw and pitch`, options: [
+          'vec3 o = target + dist * vec3(sin(yaw) * cos(pitch), sin(pitch), cos(yaw) * cos(pitch));',
+          'vec3 o = target + dist * vec3(cos(yaw) * cos(pitch), sin(pitch), sin(yaw) * cos(pitch));',
+          'vec3 o = target - dist * vec3(sin(yaw) * cos(pitch), sin(pitch), cos(yaw) * cos(pitch));',
+          'vec3 o = target + vec3(sin(yaw) * cos(pitch), sin(pitch), cos(yaw) * cos(pitch));',
+        ] },
+      ],
       probes: [
         { at: [0.5, 0.93], rgb: [0.78, 0.78, 0.79], tol: 0.08, msg: 'sky at the top of the default view' },
         { at: [0.7, 0.3], rgb: [0.35, 0.07, 0.12], tol: 0.1, msg: 'from yaw 0.5, pitch 0.25 the red ball covers this spot (lower right)' },
@@ -1116,6 +1164,19 @@ for (int bounce = 0; bounce < MAX; bounce++) {
       starter: RAD_SUN_STARTER + '\n' + SUN_MAIN,
       solution: RAD_SUN + '\n' + SUN_MAIN,
       hints: ['NEE goes before <code>T *= m.color;</code> (it must use the throughput that arrives at this surface): <code>vec3 l = sampleCone(SUN_DIR, SUN_COS); float NoL = dot(n, l);</code>', '<code>if (NoL &gt; 0.0 &amp;&amp; intersect(h.p + EPS * n, l).mat &lt; 0) { float bsdfPdf = NoL / PI; float w = sunPdf * sunPdf / (sunPdf * sunPdf + bsdfPdf * bsdfPdf); L += T * (m.color / PI) * SUN_RAD * NoL / sunPdf * w; }</code>', 'At the sun hit: <code>float w = lastPdf &gt; 0.0 ? lastPdf * lastPdf / (lastPdf * lastPdf + sunPdf * sunPdf) : 1.0;</code>'],
+      slots: [
+        { given: true, find: `        float w = 1.0;                     // TODO: MIS weight (1.0 if lastPdf == 0)`, options: [
+          'float w = lastPdf > 0.0\n  ? lastPdf * lastPdf / (lastPdf * lastPdf + sunPdf * sunPdf)\n  : 1.0;',
+        ] },
+        { find: `      // TODO next event estimation:
+      //   l = sampleCone(SUN_DIR, SUN_COS); if the sun is above the surface and the shadow ray
+      //   from h.p + EPS * n towards l escapes, add T * (albedo / PI) * SUN_RAD * NoL / sunPdf * w`, options: [
+          'vec3 l = sampleCone(SUN_DIR, SUN_COS);\nfloat NoL = dot(n, l);\nif (NoL > 0.0 && intersect(h.p + EPS * n, l).mat < 0) {\n  float bsdfPdf = NoL / PI;\n  float w = sunPdf * sunPdf / (sunPdf * sunPdf + bsdfPdf * bsdfPdf);\n  L += T * (m.color / PI) * SUN_RAD * NoL / sunPdf * w;\n}',
+          'vec3 l = sampleCone(SUN_DIR, SUN_COS);\nfloat NoL = dot(n, l);\nif (NoL > 0.0 && intersect(h.p + EPS * n, l).mat >= 0) {\n  float bsdfPdf = NoL / PI;\n  float w = sunPdf * sunPdf / (sunPdf * sunPdf + bsdfPdf * bsdfPdf);\n  L += T * (m.color / PI) * SUN_RAD * NoL / sunPdf * w;\n}',
+          'vec3 l = sampleCone(SUN_DIR, SUN_COS);\nfloat NoL = dot(n, l);\nif (NoL > 0.0 && intersect(h.p + EPS * n, l).mat < 0) {\n  float bsdfPdf = NoL / PI;\n  float w = sunPdf * sunPdf / (sunPdf * sunPdf + bsdfPdf * bsdfPdf);\n  L += T * (m.color / PI) * SUN_RAD * NoL * sunPdf * w;\n}',
+          'vec3 l = sampleCone(-SUN_DIR, SUN_COS);\nfloat NoL = dot(n, l);\nif (NoL > 0.0 && intersect(h.p + EPS * n, l).mat < 0) {\n  float bsdfPdf = NoL / PI;\n  float w = sunPdf * sunPdf / (sunPdf * sunPdf + bsdfPdf * bsdfPdf);\n  L += T * (m.color / PI) * SUN_RAD * NoL / sunPdf * w;\n}',
+        ] },
+      ],
       probes: [
         { at: [0.85, 0.12], rgb: [0.77, 0.77, 0.8], tol: 0.1, msg: 'sunlit floor in the front-right is bright' },
         { at: [0.5, 0.93], rgb: [0.51, 0.57, 0.67], tol: 0.08, msg: 'the sky at the top is blue-grey haze near the horizon' },
