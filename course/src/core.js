@@ -1085,7 +1085,7 @@ pop.hidden = true;
 let popFor = null;
 function showPop(btn) {
   const k = btn.dataset.k, def = glossary[k];
-  pop.innerHTML = `<b>${esc(btn.textContent)}</b>${def ? rich(def) : '<i>No definition yet.</i>'}<a href="#/glossary">All terms →</a>`;
+  pop.innerHTML = `<b>${esc(btn.textContent)}</b>${def ? rich(def) : '<i>No definition yet.</i>'}<a href="${GLOSSARY_HREF}">All terms →</a>`;
   pop.hidden = false;
   popFor = btn;
   const r = btn.getBoundingClientRect(), pw = Math.min(340, innerWidth - 24);
@@ -1106,6 +1106,39 @@ addEventListener('keydown', e => { if (e.key === 'Escape') hidePop(); });
 
 /* ---------------- layout & routing ---------------- */
 let sideEl, mainEl;
+const lessonHref = id => '?lesson=' + encodeURIComponent(id);
+const GLOSSARY_HREF = '?glossary';
+const HOME_HREF = '?';
+function currentRoute() {
+  const q = new URLSearchParams(location.search);
+  if (q.has('lesson')) return { kind: 'lesson', id: q.get('lesson') };
+  if (q.has('glossary')) return { kind: 'glossary' };
+  return { kind: 'home' };
+}
+const routeKey = r => r.kind === 'lesson' ? 'lesson:' + r.id : r.kind;
+const SCROLL_KEY = LS_KEY + '.scroll.';
+function saveScroll() { try { sessionStorage.setItem(SCROLL_KEY + routeKey(currentRoute()), String(Math.round(scrollY))); } catch (e) {} }
+function savedScroll() { try { return +sessionStorage.getItem(SCROLL_KEY + routeKey(currentRoute())) || 0; } catch (e) { return 0; } }
+let restoreTimers = [];
+function cancelRestore() { restoreTimers.forEach(clearTimeout); restoreTimers = []; }
+function restoreScroll(y) {
+  cancelRestore();
+  const go = () => { if (Math.abs(scrollY - y) > 2) window.scrollTo(0, y); };
+  go();
+  [50, 200, 500, 1000, 2000].forEach(ms => restoreTimers.push(setTimeout(go, ms)));
+}
+function navigate(url) {
+  saveScroll();
+  try { history.pushState(null, '', url); } catch (e) { location.href = url; return; }
+  route(false);
+}
+function upgradeLegacyHash() {
+  const m = location.hash.match(/^#\/?(lesson|glossary)(?:\/([^/?#]+))?/);
+  if (!m) { if (location.hash === '#/' || location.hash === '#') history.replaceState(null, '', location.pathname + location.search); return; }
+  const url = m[1] === 'lesson' ? lessonHref(decodeURIComponent(m[2] || '')) : GLOSSARY_HREF;
+  try { history.replaceState(null, '', url); } catch (e) {}
+}
+function closeNav() { document.body.classList.remove('nav-open'); }
 function partsOf() {
   const parts = [];
   lessons.forEach(l => { let p = parts.find(x => x.name === l.part); if (!p) { p = { name: l.part, items: [] }; parts.push(p); } p.items.push(l); });
@@ -1117,13 +1150,13 @@ function ring(p) {
 }
 function refreshSidebar() {
   if (!sideEl) return;
-  const cur = location.hash;
+  const cur = routeKey(currentRoute());
   const total = lessons.reduce((s, l) => { const p = lessonProgress(l); return [s[0] + p.done, s[1] + p.total]; }, [0, 0]);
   sideEl.innerHTML = `
-    <a class="brand" href="#/"><span class="dot"></span>Light by Hand</a>
+    <a class="brand" href="${HOME_HREF}"><span class="dot"></span>Light by Hand</a>
     <div class="overall"><div class="bar"><i style="width:${total[1] ? (100 * total[0] / total[1]).toFixed(1) : 0}%"></i></div><span>${total[0]} / ${total[1]} exercises and quizzes</span><div id="syncState"></div></div>
-    ${partsOf().map(p => `<div class="part"><div class="pn">${esc(p.name)}</div>${p.items.map(l => `<a class="li${cur === '#/lesson/' + l.id ? ' on' : ''}" href="#/lesson/${l.id}">${ring(lessonProgress(l))}<span class="n">${l.num}</span><span class="t">${esc(l.title)}</span></a>`).join('')}</div>`).join('')}
-    <div class="part"><div class="pn">Extras</div><a class="li${cur === '#/glossary' ? ' on' : ''}" href="#/glossary"><span class="n">Aa</span><span class="t">Glossary (${Object.keys(glossary).length} terms)</span></a></div>
+    ${partsOf().map(p => `<div class="part"><div class="pn">${esc(p.name)}</div>${p.items.map(l => `<a class="li${cur === 'lesson:' + l.id ? ' on' : ''}" href="${lessonHref(l.id)}">${ring(lessonProgress(l))}<span class="n">${l.num}</span><span class="t">${esc(l.title)}</span></a>`).join('')}</div>`).join('')}
+    <div class="part"><div class="pn">Extras</div><a class="li${cur === 'glossary' ? ' on' : ''}" href="${GLOSSARY_HREF}"><span class="n">Aa</span><span class="t">Glossary (${Object.keys(glossary).length} terms)</span></a></div>
     <div class="side-foot"><button class="btn ghost" id="themeBtn">Theme: ${document.documentElement.dataset.theme || 'auto'}</button></div>`;
   paintSync($('#syncState', sideEl));
   $('#themeBtn', sideEl).onclick = () => {
@@ -1144,7 +1177,7 @@ function showHome() {
   const go = last || firstOpen;
   mainEl.innerHTML = '';
   const hero = h('section', 'hero');
-  hero.innerHTML = `<div class="hero-top"><div><h1>Light by Hand</h1><p class="sub">Learn 3D rendering from zero by writing a physically based path tracer yourself, right here in the page. Math, physics and code, one small step at a time.</p><div class="hero-cta"><a class="btn pri big" href="#/lesson/${go ? go.id : ''}">${last ? `Continue: lesson ${go.num}` : 'Start lesson 0'}</a><a class="btn big" href="demo.html" target="_blank">See the final demo</a><a class="btn big" href="#/glossary">Glossary</a></div></div>
+  hero.innerHTML = `<div class="hero-top"><div><h1>Light by Hand</h1><p class="sub">Learn 3D rendering from zero by writing a physically based path tracer yourself, right here in the page. Math, physics and code, one small step at a time.</p><div class="hero-cta"><a class="btn pri big" href="${lessonHref(go ? go.id : '')}">${last ? `Continue: lesson ${go.num}` : 'Start lesson 0'}</a><a class="btn big" href="demo.html" target="_blank">See the final demo</a><a class="btn big" href="${GLOSSARY_HREF}">Glossary</a></div></div>
     <div class="facts"><div><b>${lessons.length}</b><span>lessons</span></div><div><b>${counts.code}</b><span>coding exercises</span></div><div><b>${counts.wid}</b><span>experiments</span></div><div><b>${counts.quiz}</b><span>quizzes</span></div></div></div>`;
   const stage = h('div', 'hero-stage');
   hero.append(stage);
@@ -1160,7 +1193,7 @@ function showHome() {
     <div><b>Keep it</b><span>Your code and progress are saved in this browser. Nothing leaves your machine.</span></div></div>`;
   mainEl.append(how);
   const map = h('section', 'home-sec');
-  map.innerHTML = '<h2>The map</h2>' + partsOf().map(p => `<div class="map-part"><div class="pn">${esc(p.name)}</div><div class="map">${p.items.map(l => { const pr = lessonProgress(l); return `<a href="#/lesson/${l.id}" class="${pr.total && pr.done === pr.total ? 'done' : ''}"><small>Lesson ${l.num} · ${l.minutes || 30} min</small><b>${esc(l.title)}</b><span>${esc(l.summary || '')}</span><i class="mbar"><i style="width:${pr.total ? 100 * pr.done / pr.total : 0}%"></i></i></a>`; }).join('')}</div></div>`).join('');
+  map.innerHTML = '<h2>The map</h2>' + partsOf().map(p => `<div class="map-part"><div class="pn">${esc(p.name)}</div><div class="map">${p.items.map(l => { const pr = lessonProgress(l); return `<a href="${lessonHref(l.id)}" class="${pr.total && pr.done === pr.total ? 'done' : ''}"><small>Lesson ${l.num} · ${l.minutes || 30} min</small><b>${esc(l.title)}</b><span>${esc(l.summary || '')}</span><i class="mbar"><i style="width:${pr.total ? 100 * pr.done / pr.total : 0}%"></i></i></a>`; }).join('')}</div></div>`).join('');
   mainEl.append(map);
 }
 
@@ -1199,7 +1232,7 @@ function showLesson(id) {
   const heads = l.blocks.map((b, i) => [b, i]).filter(([b]) => b.type === 'h');
   if (heads.length > 2) {
     const toc = h('nav', 'l-toc');
-    toc.innerHTML = '<span>On this page</span>' + heads.map(([b, i]) => `<a href="#/lesson/${l.id}" data-to="s-${l.id}-${i}">${esc(b.text)}</a>`).join('');
+    toc.innerHTML = '<span>On this page</span>' + heads.map(([b, i]) => `<a href="${lessonHref(l.id)}" data-to="s-${l.id}-${i}">${esc(b.text)}</a>`).join('');
     toc.addEventListener('click', e => { const a = e.target.closest('a[data-to]'); if (!a) return; e.preventDefault(); const t = document.getElementById(a.dataset.to); if (t) t.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
     s.append(toc);
   }
@@ -1225,21 +1258,22 @@ function showLesson(id) {
   const nav = h('div', 'l-nav');
   const prev = lessons[idx - 1], next = lessons[idx + 1];
   const pr = lessonProgress(l);
-  nav.innerHTML = `${prev ? `<a class="btn" href="#/lesson/${prev.id}">← ${prev.num}. ${esc(prev.title)}</a>` : '<span></span>'}<span class="l-prog">${pr.done} / ${pr.total} done</span>${next ? `<a class="btn pri" href="#/lesson/${next.id}">${next.num}. ${esc(next.title)} →</a>` : '<span></span>'}`;
+  nav.innerHTML = `${prev ? `<a class="btn" href="${lessonHref(prev.id)}">← ${prev.num}. ${esc(prev.title)}</a>` : '<span></span>'}<span class="l-prog">${pr.done} / ${pr.total} done</span>${next ? `<a class="btn pri" href="${lessonHref(next.id)}">${next.num}. ${esc(next.title)} →</a>` : '<span></span>'}`;
   s.append(nav);
   mainEl.append(s);
 }
 
-function route() {
+function route(restore) {
   dispose();
-  const hs = location.hash.replace(/^#\/?/, '');
-  const [kind, id] = hs.split('/');
-  if (kind === 'lesson') showLesson(id);
-  else if (kind === 'glossary') showGlossary();
+  cancelRestore();
+  const r = currentRoute();
+  if (r.kind === 'lesson') showLesson(r.id);
+  else if (r.kind === 'glossary') showGlossary();
   else showHome();
   refreshSidebar();
-  document.body.classList.remove('nav-open');
-  window.scrollTo(0, 0);
+  closeNav();
+  if (restore) restoreScroll(savedScroll());
+  else window.scrollTo(0, 0);
 }
 
 async function boot() {
@@ -1247,14 +1281,34 @@ async function boot() {
   await initSync();
   try { const t = localStorage.getItem(LS_KEY + '.theme'); if (t && t !== 'auto') document.documentElement.dataset.theme = t; } catch (e) {}
   document.body.innerHTML = '';
-  const top = h('header', 'topbar', '<button class="btn ghost" id="navBtn">☰ Lessons</button><a href="#/" class="brand"><span class="dot"></span>Light by Hand</a>');
+  const top = h('header', 'topbar', `<button class="btn ghost" id="navBtn">☰ Lessons</button><a href="${HOME_HREF}" class="brand"><span class="dot"></span>Light by Hand</a>`);
   sideEl = h('nav', 'side');
   mainEl = h('main', 'main');
-  document.body.append(top, sideEl, mainEl, pop);
+  const scrim = h('div', 'scrim');
+  document.body.append(top, sideEl, scrim, mainEl, pop);
   $('#navBtn').onclick = () => document.body.classList.toggle('nav-open');
+  scrim.addEventListener('click', closeNav);
+  addEventListener('keydown', e => { if (e.key === 'Escape') closeNav(); });
   if (!glossary.term) Course.glossary({ term: 'Words like this one are glossary terms. Hover or tap them for a short definition. The full list is on the Glossary page.' });
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => themeFigs.forEach(f => f.redraw()));
-  addEventListener('hashchange', route);
-  route();
+  try { history.scrollRestoration = 'manual'; } catch (e) {}
+  document.addEventListener('click', e => {
+    if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    const a = e.target.closest && e.target.closest('a[href]');
+    if (!a || a.target) return;
+    const href = a.getAttribute('href');
+    if (!href.startsWith('?')) return;
+    e.preventDefault();
+    hidePop();
+    navigate(href);
+  });
+  addEventListener('popstate', () => route(true));
+  addEventListener('hashchange', () => { if (/^#\/(lesson|glossary)?/.test(location.hash)) { saveScroll(); upgradeLegacyHash(); route(false); } });
+  let scrollT = 0;
+  addEventListener('scroll', () => { clearTimeout(scrollT); scrollT = setTimeout(saveScroll, 150); }, { passive: true });
+  ['wheel', 'touchstart', 'keydown'].forEach(ev => addEventListener(ev, cancelRestore, { passive: true }));
+  addEventListener('pagehide', saveScroll);
+  upgradeLegacyHash();
+  route(true);
 }
 })();

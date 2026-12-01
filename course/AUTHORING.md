@@ -20,7 +20,7 @@ Read `lessons/00-welcome.js` first: it is the reference example of the format an
 {
 Course.glossary({ 'albedo': 'The fraction of light a surface reflects, per colour channel. 0 = black, 1 = white.' });
 Course.lesson({
-  id: 'vectors',            // unique, used in the URL #/lesson/vectors
+  id: 'vectors',            // unique, used in the URL ?lesson=vectors (link to a lesson with <a href="?lesson=vectors">)
   num: 2,                   // order in the course (your brief gives you the numbers)
   part: 'Foundations',      // sidebar group (your brief gives you the part names)
   title: 'Vectors: arrows that do math',

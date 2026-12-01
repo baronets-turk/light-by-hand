@@ -13,7 +13,7 @@ Course.glossary({
 });
 
 const pre = s => '<pre style="background:var(--code);padding:10px 12px;border-radius:8px;overflow-x:auto;font-size:13px;line-height:1.5;margin:8px 0">' + s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') + '</pre>';
-const L = (n, t) => `<b>lesson ${n}</b> (<a href="#/lesson/${t[0]}">${t[1]}</a>)`;
+const L = (n, t) => `<b>lesson ${n}</b> (<a href="?lesson=${t[0]}">${t[1]}</a>)`;
 const LS = {
   1: ['pixels', 'Pixels, colour and light'], 3: ['dot-cross', 'Dot and cross: angles, light and frames'], 4: ['camera', 'Rays and a camera made of them'],
   5: ['sphere', 'Hitting a sphere'], 6: ['shapes', 'Planes, boxes and a whole scene'], 7: ['shading', 'Light and shadow'], 8: ['mirrors-glass', 'Mirrors and glass'],

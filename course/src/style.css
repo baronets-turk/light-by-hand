@@ -58,6 +58,8 @@ kbd{font-size:11px;opacity:.7;margin-left:6px}
   .topbar{display:flex}
   .side{transform:translateX(-100%);transition:transform .25s;box-shadow:0 0 40px rgba(0,0,0,.25)}
   body.nav-open .side{transform:none}
+  .scrim{position:fixed;inset:0;z-index:35;background:rgba(0,0,0,.35);opacity:0;pointer-events:none;transition:opacity .25s}
+  body.nav-open .scrim{opacity:1;pointer-events:auto}
   .main{margin-left:0}
 }
 
