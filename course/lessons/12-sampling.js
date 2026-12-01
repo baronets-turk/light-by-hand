@@ -164,29 +164,10 @@ Course.lesson({
   blocks: [
     { type: 'h', text: 'Where the noise in lesson 11 comes from' },
     { type: 'text', html: `<p>Your lesson 11 path tracer picks directions uniformly over the hemisphere and multiplies the throughput by <code>2 · albedo · cos θ</code>. Look at that weight. A direction near the horizon gets a weight close to 0: we paid for a whole ray (intersecting every object) and then multiplied its answer by almost nothing. A direction near the normal gets weight close to 2 · albedo. Even under a perfectly uniform sky, where every direction brings the same light, the samples disagree: the weight alone scatters between 0 and 2 · albedo.</p>
-<p>For a uniform sky we can compute that scatter exactly. With uniform directions, cos θ is uniform in [0, 1] (lesson 10), so the weight <code>2a·cos θ</code> has mean <code>a</code> and standard deviation <code>2a/√12 ≈ 0.58 · a</code>. That noise is entirely self-inflicted: the scene had none.</p>` },
-    { type: 'callout', kind: 'intuition', title: 'The fix in one sentence', html: `<p>If the cosine is going to scale samples down near the horizon anyway, take <b>fewer</b> samples near the horizon and more near the normal, and stop scaling. That is [[importance sampling]] (lesson 10) with the part of the integrand we know in advance: the cosine.</p>` },
-
-    { type: 'h', text: 'Cosine-weighted directions' },
-    { type: 'steps', title: 'Why the pdf cos θ / π makes the weight equal the albedo', items: [
-      { title: 'Choose p ∝ cos θ', html: `<p>We want a density over directions proportional to the cosine: <code>p(ω) = c · cos θ</code> for some constant c.</p>` },
-      { title: 'Normalize', html: `<p>A pdf must integrate to 1. From lesson 9, <code>∫ cos θ dω = π</code> over the hemisphere, so <code>c · π = 1</code>:</p><pre>p(ω) = cos θ / π</pre>` },
-      { title: 'Plug into the estimator', html: `<p>The one-sample estimator of a matte bounce is <code>f · Li · cos θ / p</code> with <code>f = ρ / π</code>:</p><pre>(ρ/π) · Li · cos θ / (cos θ / π) = ρ · Li</pre><p>The π's cancel and the cosines cancel. The bounce weight is just the [[albedo]] ρ.</p>` },
-      { title: 'What is left to be noisy', html: `<p>Under a uniform sky, every sample now returns exactly <code>ρ · L</code>: zero variance. In a real scene the only randomness left is <i>which</i> light <code>Li</code> the direction happens to find. We removed all the noise that came from the BRDF and the cosine.</p>` },
-      { title: 'How to generate it (Malley\'s method)', html: `<p>Pick a uniform random point in the unit disc, then lift it straight up onto the hemisphere:</p><pre>r = √u₁,  φ = 2π u₂
-x = r cos φ,  y = r sin φ,  z = √(1 − u₁)</pre><p>Why it works: uniform area on the disc means density proportional to the projected area of a patch, and the projected area of <code>dω</code> is <code>cos θ dω</code> (Nusselt's analog from lesson 9). Or via the CDF: <code>p(θ) = 2 cos θ sin θ</code>, CDF <code>sin² θ = u₁</code>, so <code>sin θ = √u₁</code>.</p>` },
-    ] },
-    { type: 'math', formula: `<span class="hl">p(ω) = cos θ / π</span>          weight = f · cos θ / p = (ρ/π) · cos θ · π / cos θ = <span class="hv">ρ</span>
-
-sampling:  r = √u₁   φ = 2π u₂   ω_local = ( r cos φ,  r sin φ,  √(1 − u₁) )`, legend: [
-      ['p(ω)', 'the [[pdf]] of [[cosine-weighted sampling]], per steradian. It is 1/π ≈ 0.32 at the normal and 0 at the horizon.'],
-      ['ρ', 'the [[albedo]] (per colour channel): all that remains of the bounce weight'],
-      ['u₁, u₂', 'two independent uniform random numbers from random()'],
-      ['ω_local', 'the direction in a frame where the normal is the z axis. It still has to be rotated around the real normal.'],
-    ], caption: 'Cosine-weighted hemisphere sampling: the standard way to bounce off a matte surface.' },
-    { type: 'widget', title: 'Uniform versus cosine-weighted directions', caption: 'Each dot is a random direction, seen from the side (left) and from above (middle). The histogram (right) counts directions by cos θ with the matching density drawn on top: flat for uniform, a ramp 2·cos θ for cosine-weighted. Tilt the normal to see the tangent frame carry the same pattern around.',
+<p>See it for yourself. The widget draws random bounce directions, and the readout measures the weight each one would get under a perfectly uniform sky.</p>` },
+    { type: 'widget', title: 'Uniform versus cosine-weighted directions', caption: 'Each dot is a random direction, seen from the side (left) and from above (middle). The histogram (right) counts directions by cos θ, with the matching density drawn on top: flat for uniform, a ramp 2·cos θ for cosine-weighted. Tilt the normal to see the same pattern carried around to a new "up".',
       setup(el, api) {
-        const st = { method: 'cos', n: 800, tilt: 0, pts: [] };
+        const st = { method: 'uniform', n: 800, tilt: 0, pts: [] };
         const V = api.v;
         const onbF = n => { const a = Math.abs(n[0]) > 0.9 ? [0, 1, 0] : [1, 0, 0]; const t = V.normalize(V.cross(a, n)); return [t, V.cross(n, t)]; };
         const gen = () => {
@@ -221,11 +202,9 @@ sampling:  r = √u₁   φ = 2π u₂   ω_local = ( r cos φ,  r sin φ,  √(
           }
           g.globalAlpha = 1;
           api.arrow(g, c1, [c1[0] + st.nrm[0] * R * 1.15, c1[1] - st.nrm[1] * R * 1.15], nrm, 2.5);
-          api.arrow(g, c1, [c1[0] + st.t[0] * R * 0.6, c1[1] - st.t[1] * R * 0.6], ink, 1.8);
           api.text(g, 'n', c1[0] + st.nrm[0] * R * 1.25, c1[1] - st.nrm[1] * R * 1.25, nrm, 'center', 13, 700);
-          api.text(g, 't', c1[0] + st.t[0] * R * 0.7, c1[1] - st.t[1] * R * 0.7, ink, 'center', 13, 700);
-          api.text(g, 'side view (x, y)', c1[0], 12, mute, 'center', 11);
-          api.text(g, 'top view (x, z)', c2[0], 12, mute, 'center', 11);
+          api.text(g, 'side view', c1[0], 12, mute, 'center', 11);
+          api.text(g, 'top view', c2[0], 12, mute, 'center', 11);
           if (!narrow) {
             const hx0 = 2 * pw + 20, hx1 = W - 12, hy0 = 24, hy1 = H - 26, B = 10;
             const counts = new Array(B).fill(0);
@@ -241,7 +220,7 @@ sampling:  r = √u₁   φ = 2π u₂   ω_local = ( r cos φ,  r sin φ,  √(
           }
         }, { height: 280 });
         const c = api.controls(el);
-        c.select({ label: 'Sampling', options: [['uniform', 'uniform, pdf 1/(2π)'], ['cos', 'cosine-weighted, pdf cos θ/π']], value: st.method, onChange: v => { st.method = v; upd(); } });
+        c.select({ label: 'Sampling', options: [['uniform', 'uniform (lesson 11), weight 2·albedo·cos θ'], ['cos', 'cosine-weighted, weight albedo']], value: st.method, onChange: v => { st.method = v; upd(); } });
         c.slider({ label: 'Samples', min: 100, max: 4000, step: 100, value: st.n, format: v => String(v), onInput: v => { st.n = v; upd(); } });
         c.slider({ label: 'Tilt the normal', min: -80, max: 80, step: 1, value: 0, format: v => v + '°', onInput: v => { st.tilt = v * Math.PI / 180; upd(); } });
         c.button({ label: 'Resample', onClick: () => upd() });
@@ -252,15 +231,131 @@ sampling:  r = √u₁   φ = 2π u₂   ω_local = ( r cos φ,  r sin φ,  √(
           const hi = st.pts.filter(p => p.z > 0.5).length / st.pts.length;
           const ws = st.pts.map(p => st.method === 'cos' ? 1 : 2 * p.z);
           const mw = ws.reduce((a, b) => a + b, 0) / ws.length, sw = Math.sqrt(ws.reduce((a, b) => a + (b - mw) ** 2, 0) / ws.length);
-          ro.innerHTML = `mean cos θ = <b>${mz.toFixed(3)}</b> (uniform: 1/2, cosine: 2/3) · within 60° of the normal: <b>${(100 * hi).toFixed(1)}%</b> (uniform 50%, cosine 75%) · bounce weight / albedo under a uniform sky: mean ${mw.toFixed(3)}, σ <b>${sw.toFixed(3)}</b>`;
+          const lo = Math.min(...ws), top = Math.max(...ws);
+          ro.innerHTML = `mean cos θ = <b>${mz.toFixed(3)}</b> · within 60° of the normal: <b>${(100 * hi).toFixed(1)}%</b><br>weight ÷ albedo under a uniform sky: ranges from ${lo.toFixed(2)} to ${top.toFixed(2)} · mean <b>${mw.toFixed(3)}</b> · σ (spread) <b>${sw.toFixed(3)}</b>`;
           f.redraw();
         }
         upd();
       } },
+    { type: 'text', html: `<p>With uniform directions the weight swings from 0 to 2 × albedo, with a spread σ of about 0.58 × albedo, under a sky that is the same everywhere. That noise is entirely self-inflicted: the scene had none. Switch to cosine-weighted: more dots near the normal, fewer near the horizon, and σ drops to exactly 0.</p>` },
+    { type: 'callout', kind: 'nerd', title: 'Where 0.58 comes from', html: `<p>With uniform directions, cos θ is uniform in [0, 1] (lesson 10). A number uniform in [0, 1] has variance 1/12, so the weight <code>2a · cos θ</code> has mean <code>a</code> and standard deviation <code>2a/√12 ≈ 0.577 · a</code>, the number in the readout.</p>` },
+    { type: 'callout', kind: 'intuition', title: 'The fix in one sentence', html: `<p>If the cosine is going to scale samples down near the horizon anyway, take <b>fewer</b> samples near the horizon and more near the normal, and stop scaling. That is [[importance sampling]] (lesson 10) with the part of the integrand we know in advance: the cosine.</p>` },
+
+    { type: 'h', text: 'Cosine-weighted directions' },
+    { type: 'steps', title: 'Why the pdf cos θ / π makes the weight equal the albedo', items: [
+      { title: 'Choose p ∝ cos θ', html: `<p>We want a density over directions proportional to the cosine: <code>p(ω) = c · cos θ</code> for some constant c.</p>` },
+      { title: 'Normalize', html: `<p>A pdf must integrate to 1. From lesson 9, <code>∫ cos θ dω = π</code> over the hemisphere, so <code>c · π = 1</code>:</p><pre>p(ω) = cos θ / π</pre>` },
+      { title: 'Plug into the estimator', html: `<p>The one-sample estimator of a matte bounce is <code>f · Li · cos θ / p</code> with <code>f = ρ / π</code>:</p><pre>(ρ/π) · Li · cos θ / (cos θ / π) = ρ · Li</pre><p>The π's cancel and the cosines cancel. The bounce weight is just the [[albedo]] ρ.</p>` },
+      { title: 'What is left to be noisy', html: `<p>Under a uniform sky, every sample now returns exactly <code>ρ · L</code>: zero variance. In a real scene the only randomness left is <i>which</i> light <code>Li</code> the direction happens to find. We removed all the noise that came from the BRDF and the cosine.</p>` },
+    ] },
+    { type: 'text', html: `<p>How do you produce directions with density <code>cos θ / π</code>? There is a beautiful trick, due to Malley: throw points uniformly onto a flat disc, then lift each one straight up until it touches the dome. Watch what lifting does.</p>` },
+    { type: 'widget', title: 'Drop on a disc, lift to the dome', caption: 'Left: random points spread evenly over a disc, seen from above. Right: the same points seen from the side, lifted straight up by the slider until they sit on the hemisphere. Lifting does not move a point sideways, so from above nothing changes; from the side, the points end up crowded near the top and sparse near the horizon.',
+      setup(el, api) {
+        const st = { n: 600, lift: 1, pts: [] };
+        let ro = null;
+        const gen = () => { st.pts = []; for (let i = 0; i < st.n; i++) { const u1 = Math.random(), u2 = Math.random(); st.pts.push({ u1, u2, r: Math.sqrt(u1), phi: 2 * Math.PI * u2 }); } f.redraw(); };
+        const f = api.fig(el, (g, W, H) => {
+          g.clearRect(0, 0, W, H);
+          const mute = api.css('--mute'), ok = api.css('--ok'), line = api.css('--line'), ray = api.css('--ray'), ink = api.css('--ink');
+          const pw = W / 2, R = Math.min(pw * 0.42, H * 0.4);
+          const c1 = [pw * 0.5, H * 0.5], c2 = [pw * 1.5, H * 0.78];
+          g.strokeStyle = line; g.lineWidth = 1;
+          g.beginPath(); g.arc(c1[0], c1[1], R, 0, 2 * Math.PI); g.stroke();
+          g.beginPath(); g.arc(c2[0], c2[1], R, Math.PI, 0); g.stroke();
+          api.line(g, [c2[0] - R * 1.1, c2[1]], [c2[0] + R * 1.1, c2[1]], mute, 1.5);
+          g.fillStyle = ok; g.globalAlpha = 0.6;
+          st.pts.forEach(p => {
+            const x = p.r * Math.cos(p.phi), y = p.r * Math.sin(p.phi), z = Math.sqrt(Math.max(0, 1 - p.u1));
+            g.fillRect(c1[0] + x * R - 1, c1[1] + y * R - 1, 2.2, 2.2);
+            g.fillRect(c2[0] + x * R - 1, c2[1] - st.lift * z * R - 1, 2.2, 2.2);
+          });
+          g.globalAlpha = 1;
+          const p0 = st.pts[0];
+          if (p0) {
+            const x = p0.r * Math.cos(p0.phi), y = p0.r * Math.sin(p0.phi), z = Math.sqrt(Math.max(0, 1 - p0.u1));
+            api.circle(g, [c1[0] + x * R, c1[1] + y * R], 5, ray, null, 2);
+            api.line(g, [c2[0] + x * R, c2[1]], [c2[0] + x * R, c2[1] - st.lift * z * R], ray, 1.5, [3, 3]);
+            api.circle(g, [c2[0] + x * R, c2[1] - st.lift * z * R], 5, ray, null, 2);
+          }
+          api.text(g, 'disc, from above', c1[0], 12, mute, 'center', 11);
+          api.text(g, 'side view, lifted', c2[0], 12, mute, 'center', 11);
+          if (ro && p0) {
+            const z = Math.sqrt(Math.max(0, 1 - p0.u1)), zs = st.pts.map(p => Math.sqrt(Math.max(0, 1 - p.u1)));
+            const mz = zs.reduce((a, b) => a + b, 0) / zs.length, hi = zs.filter(v => v > 0.5).length / zs.length;
+            ro.innerHTML = `circled point: u₁ = ${p0.u1.toFixed(3)} → distance from the centre r = √u₁ = <b>${p0.r.toFixed(3)}</b> (the √ spreads points evenly over the disc's area) · lifted height z = √(1 − r²) = √(1 − ${p0.u1.toFixed(3)}) = <b>${z.toFixed(3)}</b> = cos θ<br>all ${st.n} points after lifting: mean cos θ = <b>${mz.toFixed(3)}</b> · within 60° of the normal: <b>${(100 * hi).toFixed(1)}%</b>`;
+          }
+        }, { height: 260 });
+        ro = api.readout(el);
+        const c = api.controls(el);
+        c.slider({ label: 'Lift', min: 0, max: 1, step: 0.02, value: st.lift, format: v => (100 * v).toFixed(0) + '%', onInput: v => { st.lift = v; f.redraw(); } });
+        c.slider({ label: 'Points', min: 100, max: 3000, step: 100, value: st.n, format: v => String(v), onInput: v => { st.n = v; gen(); } });
+        c.button({ label: 'New points', primary: true, onClick: gen });
+        gen();
+      } },
+    { type: 'callout', kind: 'try', html: '<p>Slide Lift from 0% to 100%. Points near the rim of the disc barely rise and end up near the horizon; points near the centre rise to the top. Compare the readout with the first widget of this lesson in cosine-weighted mode: the same mean cos θ and the same share within 60°.</p>' },
+    { type: 'math', formula: `<span class="hl">p(ω) = cos θ / π</span>          weight = f · cos θ / p = (ρ/π) · cos θ · π / cos θ = <span class="hv">ρ</span>
+
+sampling:  r = √u₁   φ = 2π u₂   ω_local = ( r cos φ,  r sin φ,  √(1 − u₁) )`, legend: [
+      ['p(ω)', 'the [[pdf]] of [[cosine-weighted sampling]], per steradian. It is 1/π ≈ 0.32 at the normal and 0 at the horizon.'],
+      ['ρ', 'the [[albedo]] (per colour channel): all that remains of the bounce weight'],
+      ['u₁, u₂', 'two independent uniform random numbers from random()'],
+      ['r, φ', 'a uniform point on the disc: distance √u₁ from the centre, angle 2πu₂ around it'],
+      ['√(1 − u₁)', 'the lift: the height at which a point at distance r = √u₁ meets the dome, since r² + z² = 1'],
+      ['ω_local', 'the direction in a frame where the normal is the z axis. It still has to be rotated around the real normal (next section).'],
+    ], caption: 'Cosine-weighted hemisphere sampling (Malley\'s method): the standard way to bounce off a matte surface.' },
+    { type: 'callout', kind: 'nerd', title: 'Why lifting gives exactly cos θ / π', html: `<p>Uniform area on the disc means the chance of landing under a patch of the dome is proportional to the patch's <i>shadow</i> on the disc. A patch of solid angle <code>dω</code> at angle θ casts a shadow of area <code>cos θ dω</code> (Nusselt's analog from lesson 9). The disc has area π, so the density is <code>cos θ / π</code>. Or via the CDF: <code>p(θ) = 2 cos θ sin θ</code>, its CDF is <code>sin² θ</code>, and setting it to u₁ gives <code>sin θ = √u₁</code>, which is the r above.</p>` },
 
     { type: 'h', text: 'A frame around the normal' },
     { type: 'text', html: `<p>Both samplers produce directions around the z axis. A real hit point has its own normal <code>n</code>, pointing anywhere. We need two more unit vectors <code>t</code> and <code>b</code>, perpendicular to <code>n</code> and to each other: a <b>[[tangent frame]]</b> (also called an orthonormal basis, ONB). Then a local direction <code>(x, y, z)</code> becomes <code>x·t + y·b + z·n</code> in the world: the same pattern, carried around to the new "up".</p>
-<p>Building one is a cute puzzle. Take any helper vector <code>a</code> that is not parallel to <code>n</code>; <code>cross(a, n)</code> is then perpendicular to <code>n</code>; normalize it to get <code>t</code>; and <code>b = cross(n, t)</code> completes the set (already unit length, since n and t are perpendicular unit vectors). To avoid a nearly parallel helper, use <code>[1, 0, 0]</code> unless <code>n</code> points mostly along x, then use <code>[0, 1, 0]</code>.</p>` },
+<p>Building one is a cute puzzle. Take any helper vector <code>a</code> that is not parallel to <code>n</code>; <code>cross(a, n)</code> is then perpendicular to <code>n</code>; normalize it to get <code>t</code>; and <code>b = cross(n, t)</code> completes the set (already unit length, since n and t are perpendicular unit vectors). To avoid a nearly parallel helper, use <code>[1, 0, 0]</code> unless <code>n</code> points mostly along x, then use <code>[0, 1, 0]</code>. Swing the normal around and watch the three arrows follow.</p>` },
+    { type: 'widget', title: 'Build a frame around any normal', caption: 'Blue: the normal n. Grey dashed: the helper axis a. Orange: cross(a, n) before normalizing. Green t and violet b: the finished frame. Point n along the x axis, then untick the safety switch to see why the helper must change.',
+      setup(el, api) {
+        const V = api.v;
+        const st = { a: 60, b: 30, safe: true };
+        let ro = null;
+        const frame = () => {
+          const A = st.a * Math.PI / 180, B = st.b * Math.PI / 180;
+          const n = [Math.cos(A), Math.sin(A) * Math.cos(B), Math.sin(A) * Math.sin(B)];
+          const helper = st.safe && Math.abs(n[0]) > 0.9 ? [0, 1, 0] : [1, 0, 0];
+          const raw = V.cross(helper, n), len = V.length(raw);
+          const t = len > 1e-9 ? V.div(raw, len) : [NaN, NaN, NaN];
+          const b = V.cross(n, t);
+          return { n, helper, raw, len, t, b };
+        };
+        const f = api.fig(el, (g, W, H) => {
+          g.clearRect(0, 0, W, H);
+          const mute = api.css('--mute'), ray = api.css('--ray'), nrm = api.css('--nrm'), ok = api.css('--ok'), vio = api.css('--vio'), line = api.css('--line'), ink = api.css('--ink');
+          const R = Math.min(W * 0.3, H * 0.38), cx = W / 2, cy = H * 0.55;
+          const P = v => [cx + (v[0] * 0.9 - v[2] * 0.45) * R, cy - (v[1] - v[2] * 0.3) * R];
+          const O = P([0, 0, 0]);
+          [[[1.25, 0, 0], 'x'], [[0, 1.25, 0], 'y'], [[0, 0, 1.25], 'z']].forEach(([v, s]) => { api.line(g, O, P(v), line, 1, [2, 3]); api.text(g, s, P(v)[0] + 8, P(v)[1], mute, 'left', 11); });
+          const F = frame();
+          api.line(g, O, P(F.helper), mute, 1.5, [5, 4]);
+          api.text(g, 'a', P(F.helper)[0] + 8, P(F.helper)[1] - 8, mute, 'left', 12, 700);
+          api.arrow(g, O, P(F.raw), ray, 2);
+          api.arrow(g, O, P(F.n), nrm, 3);
+          api.text(g, 'n', P(F.n)[0] + 8, P(F.n)[1] - 8, nrm, 'left', 13, 700);
+          if (isFinite(F.t[0])) {
+            api.arrow(g, O, P(F.t), ok, 3);
+            api.text(g, 't', P(F.t)[0] + 8, P(F.t)[1] + 10, ok, 'left', 13, 700);
+            api.arrow(g, O, P(F.b), vio, 3);
+            api.text(g, 'b', P(F.b)[0] + 8, P(F.b)[1] + 10, vio, 'left', 13, 700);
+          }
+          if (ro) {
+            const v3 = v => `(${v.map(c => (isFinite(c) ? c : NaN).toFixed(2)).join(', ')})`;
+            const ok3 = isFinite(F.t[0]);
+            ro.innerHTML = `n = ${v3(F.n)} · |n.x| = ${Math.abs(F.n[0]).toFixed(2)} → helper a = ${v3(F.helper)}<br>` +
+              `cross(a, n) = ${v3(F.raw)}, length <b>${F.len.toFixed(3)}</b>` + (F.len < 0.2 ? ' <b style="color:var(--bad)">nearly zero: normalizing it amplifies rounding errors</b>' : '') + `<br>` +
+              (ok3 ? `t = ${v3(F.t)} · b = cross(n, t) = ${v3(F.b)} · checks: t·n = ${V.dot(F.t, F.n).toFixed(3)}, b·n = ${V.dot(F.b, F.n).toFixed(3)}, t·b = ${V.dot(F.t, F.b).toFixed(3)}, |b| = ${V.length(F.b).toFixed(3)}` : '<b style="color:var(--bad)">cross(a, n) is zero: t = NaN, the frame is broken</b>');
+          }
+        }, { height: 280 });
+        ro = api.readout(el);
+        const c = api.controls(el);
+        c.slider({ label: 'Normal: angle from the x axis', min: 0, max: 180, step: 1, value: st.a, format: v => v + '°', onInput: v => { st.a = v; f.redraw(); } });
+        c.slider({ label: 'Normal: angle around the x axis', min: 0, max: 360, step: 1, value: st.b, format: v => v + '°', onInput: v => { st.b = v; f.redraw(); } });
+        c.check({ label: 'Switch helper when |n.x| > 0.9', value: st.safe, onChange: v => { st.safe = v; f.redraw(); } });
+      } },
+    { type: 'callout', kind: 'try', html: '<p>Drag "angle from the x axis" down toward 0°: n swings onto the x axis, and at |n.x| > 0.9 the helper jumps from x to y, so cross(a, n) stays long. Untick the switch and do it again: the orange arrow shrinks to nothing, and at exactly 0° the frame breaks.</p>' },
     { type: 'math', formula: `a = |n.x| > 0.9 ? (0, 1, 0) : (1, 0, 0)
 <span class="hb">t</span> = normalize(a × n)        <span class="hb">b</span> = n × t
 
@@ -416,21 +511,76 @@ expect(sc2 < 0.9 * su, 'Cosine sampling has less noise in a real scene (σ ' + s
       { text: 'Only the noise changes', why: 'Using the wrong pdf in the weight is a bias: the average converges to the wrong value.' },
     ], answer: 1, explain: 'Every sampler comes with its own pdf, and the weight must divide by exactly that pdf. Mixing them up does not add noise, it adds bias: a white floor under a white sky would come out 33% brighter than the sky.' },
 
+    { type: 'h', text: 'Surfaces that glow' },
+    { type: 'text', html: `<p>Until now all light came from the sky. A lamp is just a surface that emits light on its own: give its material an <code>emit</code> colour (the prelude's <code>emitted(obj)</code> returns it, or black). That is the <code>Le</code> term of the rendering equation.</p>
+<p>A path can now collect light at <i>every</i> hit, not only when it escapes. So the loop keeps a running sum <code>L</code> next to the throughput: at each hit, add <code>T · emitted</code>. A path that bounces three times inside a glowing room collects light three times, each time weighted by the T it has left.</p>` },
+    { type: 'code', id: 'roulette', title: 'Collect emitted light, and measure what a bounce limit loses', canvas: [240, 135],
+      task: `<p>Complete <code>radiance(scene, o, d)</code>: at every hit, before the bounce limit test, add the emitted light <code>L = L + T · emitted(hit.obj)</code>. On a miss it already returns <code>L + T · background</code>.</p>
+<p>The check puts the camera inside a closed sphere that glows with radiance 1 and has albedo 0.5. The first hit adds 1, the second 0.5, the third 0.25, and so on: the exact answer is 1 + 0.5 + 0.25 + … = <b>2</b>. With <code>maxDepth = 3</code> your tracer can only add four terms, 1.875. The program logs what each limit gives.</p>
+<p>The render adds a glowing sphere to the scene.</p>`,
+      prelude: SM_BASE + '\n\n' + SM_ONB,
+      starter: `function radiance(scene, o, d) {
+  let T = [1, 1, 1], L = [0, 0, 0];
+  for (let depth = 0; ; depth++) {
+    const hit = intersect(scene, o, d);
+    if (!hit) return add(L, mul(T, background(scene, d)));
+    // TODO: add emitted light, weighted by T
+    if (depth >= scene.maxDepth) return L;
+    T = mul(T, hit.obj.material.color);
+    o = add(hit.p, mul(hit.n, 1e-4));
+    d = sampleCosine(hit.n);
+  }
+}
+
+const furnace = { objects: [{ type: 'sphere', center: [0, 0, 0], radius: 1, material: { color: [0.5, 0.5, 0.5], emit: [1, 1, 1] } }] };
+for (const k of [0, 1, 2, 3, 5, 10, 20]) log('maxDepth ' + k + ':  ' + radiance(Object.assign({ maxDepth: k }, furnace), [0, 0, 0], [0, 1, 0])[0].toFixed(6) + '   (exact 2)');
+
+const glow = Object.assign({}, scene, { maxDepth: 8, sky: d => mul(skyBlue(d), 0.35), objects: scene.objects.concat([
+  { type: 'sphere', center: [0.7, 0.4, -1.4], radius: 0.4, material: { color: [0, 0, 0], emit: [6, 2.7, 0.8] } },
+]) });
+progressive((x, y) => {
+  const r = cameraRay(cam, x + random() - 0.5, y + random() - 0.5);
+  return radiance(glow, r.o, r.d);
+}, { frames: 32, tonemap: 'aces', gamma: true, exposure: 0.6 });`,
+      solution: `function radiance(scene, o, d) {
+  let T = [1, 1, 1], L = [0, 0, 0];
+  for (let depth = 0; ; depth++) {
+    const hit = intersect(scene, o, d);
+    if (!hit) return add(L, mul(T, background(scene, d)));
+    L = add(L, mul(T, emitted(hit.obj)));
+    if (depth >= scene.maxDepth) return L;
+    T = mul(T, hit.obj.material.color);
+    o = add(hit.p, mul(hit.n, 1e-4));
+    d = sampleCosine(hit.n);
+  }
+}
+
+const furnace = { objects: [{ type: 'sphere', center: [0, 0, 0], radius: 1, material: { color: [0.5, 0.5, 0.5], emit: [1, 1, 1] } }] };
+for (const k of [0, 1, 2, 3, 5, 10, 20]) log('maxDepth ' + k + ':  ' + radiance(Object.assign({ maxDepth: k }, furnace), [0, 0, 0], [0, 1, 0])[0].toFixed(6) + '   (exact 2)');
+
+const glow = Object.assign({}, scene, { maxDepth: 8, sky: d => mul(skyBlue(d), 0.35), objects: scene.objects.concat([
+  { type: 'sphere', center: [0.7, 0.4, -1.4], radius: 0.4, material: { color: [0, 0, 0], emit: [6, 2.7, 0.8] } },
+]) });
+progressive((x, y) => {
+  const r = cameraRay(cam, x + random() - 0.5, y + random() - 0.5);
+  return radiance(glow, r.o, r.d);
+}, { frames: 32, tonemap: 'aces', gamma: true, exposure: 0.6 });`,
+      hints: [
+        'One line, right after the miss test: <code>L = add(L, mul(T, emitted(hit.obj)));</code>',
+        'It must come before <code>if (depth &gt;= scene.maxDepth) return L;</code>, so that the last surface a path reaches still adds its glow.',
+      ],
+      check: `expect(near(radiance({ objects: [], sky: d => [0.2, 0.4, 0.6], maxDepth: 5 }, [0, 0, 0], [0, 1, 0]), [0.2, 0.4, 0.6]), 'A miss returns the sky');
+const fur = k => ({ maxDepth: k, objects: [{ type: 'sphere', center: [0, 0, 0], radius: 1, material: { color: [0.5, 0.5, 0.5], emit: [1, 1, 1] } }] });
+expect(near(radiance(fur(0), [0, 0, 0], [0, 1, 0]), [1, 1, 1], 1e-9), 'With maxDepth 0 the path sees the glowing wall once: exactly 1');
+expect(near(radiance(fur(3), [0, 0, 0], [0, 1, 0]), [1.875, 1.875, 1.875], 1e-9), 'With maxDepth 3: 1 + 0.5 + 0.25 + 0.125 = 1.875, not 2. The bounce limit cuts off the rest of the series');
+expect(near(radiance(fur(10), [0, 0, 0], [0, 1, 0])[0], 2 - Math.pow(0.5, 10), 1e-9), 'With maxDepth 10: 2 − 0.5¹⁰ ≈ 1.999. Closer, never exact, and every extra bounce costs a ray');
+const glowing = { maxDepth: 4, objects: [{ type: 'plane', point: [0, 0, 0], normal: [0, 1, 0], material: { color: [0, 0, 0], emit: [0.3, 0.6, 0.9] } }] };
+expect(near(radiance(glowing, [0, 1, 0], [0, -1, 0]), [0.3, 0.6, 0.9], 1e-9), 'A black glowing floor returns exactly its emission colour');`,
+    },
     { type: 'h', text: 'Russian roulette: ending paths without bias' },
-    { type: 'text', html: `<p>So far paths end at <code>maxDepth</code>. That is a bias: light that needs more bounces is missing (lesson 11's table). Raising the limit costs time on paths whose throughput is already tiny: after five bounces on a 0.3-albedo surface, T ≈ 0.002 and the path can barely change the pixel.</p>
-<p><b>[[russian roulette|Russian roulette]]</b> (the name comes from James Arvo and David Kirk, 1990, borrowing an idea from 1940s neutron transport) solves both. At each bounce, flip a biased coin: with probability <code>q</code> the path continues and its throughput is divided by <code>q</code>; otherwise it stops and returns 0 from here on. The expected value is unchanged: <code>q · (X/q) + (1 − q) · 0 = X</code>. No limit, no bias, and dim paths die young.</p>` },
-    { type: 'math', formula: `continue with probability q:   T ← T / q          stop otherwise (contributes 0)
-
-E[result] = <span class="hl">q · (X / q) + (1 − q) · 0 = X</span>          Var grows by about X² · (1/q − 1)
-
-usual choice:   q = min(1, max(T.r, T.g, T.b))    after the first few bounces`, legend: [
-      ['q', 'survival probability, between 0 and 1'],
-      ['X', 'whatever the rest of the path would have contributed'],
-      ['T / q', 'survivors carry the energy of the killed paths; on average nothing is lost'],
-      ['1/q − 1', 'the price: extra variance. Small q = cheaper but noisier.'],
-      ['max(T)', 'kill paths in proportion to how little they can still contribute; after dividing, survivors have T ≈ 1 again'],
-    ], caption: 'Russian roulette trades a little variance for a lot of speed, with zero bias.' },
-    { type: 'widget', title: 'Play the roulette', caption: 'Each trial estimates a quantity whose true value is 1 (the light the rest of a path would bring). With probability q the path survives and returns 1/q; otherwise it returns 0. The histogram shows the two possible outcomes, the running average converges to 1 for every q. The readout shows the price: variance up, cost down.',
+    { type: 'text', html: `<p>So far paths end at <code>maxDepth</code>. That is a bias: light that needs more bounces is missing. You just measured it: 1.875 instead of 2 with three bounces. Raising the limit costs time on paths whose throughput is already tiny: after five bounces on a 0.3-albedo surface, T ≈ 0.002 and the path can barely change the pixel.</p>
+<p>The fix is a game. At a bounce, flip a biased coin that comes up "survive" with probability <code>q</code>. If the path dies, it contributes 0 from here on. If it survives, it must make up for the ones that died, so it carries <code>1/q</code> times its light. Does the average stay right? Play it: the thing being estimated has true value 1.</p>` },
+    { type: 'widget', title: 'Play the roulette', caption: 'Each trial estimates a quantity whose true value is 1 (the light the rest of a path would bring). With probability q the path survives and returns 1/q; otherwise it returns 0. The bars show how often each outcome happened; the running average converges to 1 for every q. The readout shows the price: more scatter, less work.',
       setup(el, api) {
         const st = { q: 0.4, n: 0, sum: 0, sum2: 0, path: [], zeros: 0 };
         const trial = () => { const v = Math.random() < st.q ? 1 / st.q : 0; st.n++; st.sum += v; st.sum2 += v * v; if (v === 0) st.zeros++; st.path.push(st.sum / st.n); };
@@ -470,27 +620,104 @@ usual choice:   q = min(1, max(T.r, T.g, T.b))    after the first few bounces`, 
         const ro = api.readout(el);
         function upd() {
           const m = st.n ? st.sum / st.n : 0, v = st.n ? st.sum2 / st.n - m * m : 0;
-          ro.innerHTML = `trials <b>${st.n}</b> · average <b>${st.n ? m.toFixed(4) : '–'}</b> (true 1) · variance measured ${st.n > 1 ? v.toFixed(3) : '–'}, theory 1/q − 1 = <b>${(1 / st.q - 1).toFixed(3)}</b> · work per trial: <b>${(100 * st.q).toFixed(0)}%</b> of always continuing`;
+          ro.innerHTML = `expected result = q · (1/q) + (1 − q) · 0 = ${st.q.toFixed(2)} · ${(1 / st.q).toFixed(2)} + ${(1 - st.q).toFixed(2)} · 0 = <b>${(st.q * (1 / st.q)).toFixed(2)}</b><br>trials <b>${st.n}</b> · average <b>${st.n ? m.toFixed(4) : '–'}</b> (true 1) · variance measured ${st.n > 1 ? v.toFixed(3) : '–'}, theory 1/q − 1 = <b>${(1 / st.q - 1).toFixed(3)}</b> · work per trial: <b>${(100 * st.q).toFixed(0)}%</b> of always continuing`;
           f.redraw();
         }
         upd();
       } },
+    { type: 'text', html: `<p>The average stays right for every q; only the scatter and the work change. So which q? A path whose throughput T has shrunk to 0.01 can barely change the pixel, so it may as well die often; a path with T ≈ 1 should almost always continue. The usual rule is <code>q = max(T.r, T.g, T.b)</code>: dim paths die young, and a survivor divided by q has its brightest channel back at 1. Follow one path and watch T.</p>` },
+    { type: 'widget', title: 'Roulette along one path', caption: 'A path bounces inside a closed room whose walls glow with radiance 1 and reflect light with the chosen albedo. Each column is one bounce: the faint bars are T after multiplying by the albedo, the solid bars T after the roulette division. From bounce 3 on, q = max(T) decides whether the path goes on. "1000 paths" compares the average with the exact answer.',
+      setup(el, api) {
+        const mats = { red: [0.85, 0.1, 0.07], grey: [0.5, 0.5, 0.5], white: [0.9, 0.9, 0.9], dark: [0.2, 0.2, 0.2] };
+        const START = 3, EMIT = 1, CAP = 1000;
+        const st = { mat: 'red', path: null, stats: null };
+        let ro = null;
+        const newPath = () => ({ T: [1, 1, 1], L: [0, 0, 0], cols: [], rows: [], done: false });
+        const step = P => {
+          if (P.done) return;
+          const k = P.cols.length, rho = mats[st.mat];
+          P.L = P.L.map((v, i) => v + P.T[i] * EMIT);
+          const Tm = P.T.map((v, i) => v * rho[i]);
+          let txt = `bounce ${k + 1}: add the glow T · 1 → L = [${P.L.map(v => v.toFixed(3)).join(', ')}] · T × albedo = [${Tm.map(v => v.toFixed(3)).join(', ')}]`;
+          let Ta = Tm, rr = null;
+          if (k + 1 >= START) {
+            const q = Math.min(1, Math.max(...Tm)), coin = Math.random();
+            rr = { q, coin, alive: coin < q };
+            if (!rr.alive || k + 1 >= CAP) { txt += ` · q = max(T) = ${q.toFixed(3)}, coin ${coin.toFixed(3)} ≥ q → <b>killed</b>`; P.done = true; }
+            else { Ta = Tm.map(v => v / q); txt += ` · q = max(T) = ${q.toFixed(3)}, coin ${coin.toFixed(3)} &lt; q → <b>survives</b>, T ÷ q = [${Ta.map(v => v.toFixed(3)).join(', ')}]`; }
+          }
+          P.T = Ta;
+          P.cols.push({ Tm, Ta: P.done ? null : Ta, rr });
+          P.rows.push(txt);
+        };
+        const f = api.fig(el, (g, W, H) => {
+          g.clearRect(0, 0, W, H);
+          const mute = api.css('--mute'), line = api.css('--line'), ink = api.css('--ink'), bad = api.css('--bad');
+          const rgb = ['#e5533d', '#3fb36b', '#4a7dff'];
+          const L = 30, R = W - 10, T0 = 16, B = H - 24;
+          const P = st.path, n = P ? P.cols.length : 0, slots = Math.max(8, n);
+          const cw = (R - L) / slots, Y = v => B - Math.min(1.2, v) / 1.2 * (B - T0);
+          api.line(g, [L, B], [R, B], line, 1);
+          api.line(g, [L, Y(1)], [R, Y(1)], line, 1, [3, 3]);
+          api.text(g, '1', L - 8, Y(1), mute, 'right', 11);
+          api.text(g, '0', L - 8, B, mute, 'right', 11);
+          if (P) P.cols.forEach((c, k) => {
+            const x0 = L + k * cw, bw = Math.max(1, (cw - 6) / 3);
+            for (let i = 0; i < 3; i++) {
+              g.fillStyle = rgb[i]; g.globalAlpha = 0.25; g.fillRect(x0 + 3 + i * bw, Y(c.Tm[i]), bw - 1, B - Y(c.Tm[i]));
+              if (c.Ta) { g.globalAlpha = 0.9; g.fillRect(x0 + 3 + i * bw + bw * 0.2, Y(c.Ta[i]), bw * 0.6, B - Y(c.Ta[i])); }
+            }
+            g.globalAlpha = 1;
+            api.text(g, String(k + 1), x0 + cw / 2, B + 12, mute, 'center', 10);
+            if (c.rr && !c.rr.alive) api.text(g, '✕', x0 + cw / 2, T0 + 6, bad, 'center', 14, 700);
+            else if (c.rr) api.text(g, 'q ' + c.rr.q.toFixed(2), x0 + cw / 2, T0 + 6, ink, 'center', 10);
+          });
+          api.text(g, 'T per channel at each bounce', L + 4, T0 - 8 < 6 ? 6 : T0 - 8, mute, 'left', 11);
+          if (ro) {
+            const rho = mats[st.mat], exact = rho.map(r => EMIT / (1 - r));
+            let h = P ? P.rows.map(r => `<div>${r}</div>`).join('') : '<div>Press Step.</div>';
+            if (st.stats) { const s = st.stats; h += `<div style="margin-top:6px">${s.n} paths: average L = <b>[${s.sum.map(v => (v / s.n).toFixed(3)).join(', ')}]</b> · exact 1 / (1 − albedo) = <b>[${exact.map(v => v.toFixed(3)).join(', ')}]</b> · average bounces per path <b>${(s.bounces / s.n).toFixed(1)}</b></div>`; }
+            ro.innerHTML = h;
+          }
+        }, { height: 220 });
+        ro = api.readout(el);
+        const c = api.controls(el);
+        c.button({ label: 'Step', primary: true, onClick: () => { if (!st.path || st.path.done) st.path = newPath(); step(st.path); f.redraw(); } });
+        c.button({ label: 'Whole path', onClick: () => { st.path = newPath(); while (!st.path.done) step(st.path); f.redraw(); } });
+        c.button({ label: '1000 paths', onClick: () => {
+          const s = st.stats || { n: 0, sum: [0, 0, 0], bounces: 0 };
+          for (let i = 0; i < 1000; i++) { const P = newPath(); while (!P.done) step(P); s.n++; s.sum = s.sum.map((v, j) => v + P.L[j]); s.bounces += P.cols.length; }
+          st.stats = s; f.redraw();
+        } });
+        c.select({ label: 'Wall albedo', options: [['red', 'red (0.85, 0.1, 0.07)'], ['grey', 'grey 0.5'], ['white', 'white 0.9'], ['dark', 'dark 0.2']], value: st.mat, onChange: v => { st.mat = v; st.path = null; st.stats = null; f.redraw(); } });
+      } },
+    { type: 'callout', kind: 'try', html: '<p>Red walls: after a few bounces green and blue are almost 0, red is still large, so q is high and the path usually survives; after the division red is back at 1 and green and blue stay tiny. Dark walls: q is small from bounce 3, and most paths die there. Press "1000 paths" a few times: the average approaches the exact answer, even though no path ran forever.</p>' },
+    { type: 'text', html: `<p>This trick is <b>[[russian roulette|Russian roulette]]</b> (the name comes from James Arvo and David Kirk, 1990, borrowing an idea from 1940s neutron transport). No depth limit, no bias, and dim paths die young.</p>` },
+    { type: 'math', formula: `continue with probability q:   T ← T / q          stop otherwise (contributes 0)
+
+E[result] = <span class="hl">q · (X / q) + (1 − q) · 0 = X</span>          Var grows by about X² · (1/q − 1)
+
+usual choice:   q = min(1, max(T.r, T.g, T.b))    after the first few bounces`, legend: [
+      ['q', 'survival probability, between 0 and 1'],
+      ['X', 'whatever the rest of the path would have contributed'],
+      ['T / q', 'survivors carry the energy of the killed paths; on average nothing is lost'],
+      ['1/q − 1', 'the price: extra variance (the readout of the first widget). Small q = cheaper but noisier.'],
+      ['max(T)', 'kill paths in proportion to how little they can still contribute; after dividing, survivors have T ≈ 1 again'],
+    ], caption: 'Russian roulette trades a little variance for a lot of speed, with zero bias.' },
     { type: 'callout', kind: 'warn', title: 'Two classic roulette bugs', html: `<ul><li><b>Forgetting to divide by q.</b> The image gets darker the more aggressive the roulette: you are throwing energy away. The check below catches it with a furnace test.</li><li><b>Using a q that can be 0.</b> A black surface (albedo 0) gives q = 0 and then T / q = NaN. Clamp q to something like ≥ 0.05, or stop the path directly when T is exactly 0.</li></ul>` },
-    { type: 'code', id: 'roulette', title: 'Russian roulette, checked in a glowing furnace', canvas: [240, 135],
-      task: `<p>Write <code>radiance(scene, o, d)</code>: cosine-weighted, with emission and Russian roulette.</p>
-<ol><li>At every hit, add the emitted light first: <code>L = L + T · emitted(hit.obj)</code> (<code>material.emit</code>, zero for ordinary objects). On a miss, return <code>L + T · background</code>.</li>
-<li>Keep the <code>scene.maxDepth</code> limit only as a safety net (the checks set it to 1000).</li>
-<li>Bounce as before: <code>T = T · albedo</code>, next direction <code>sampleCosine(hit.n)</code>.</li>
-<li>From <code>depth &gt;= 3</code> on, play roulette: <code>q = min(1, max(T))</code>; if <code>random() &gt;= q</code> return <code>L</code>; otherwise <code>T = T / q</code>.</li></ol>
-<p>The check puts the camera inside a closed sphere with albedo 0.5 that glows with radiance 1. The exact answer is 1 + 0.5 + 0.25 + … = 1/(1 − 0.5) = <b>2</b>: only an unbiased renderer with no bounce limit gets it.</p>
-<p>The render adds a glowing sphere to the scene (64 frames, about 20 seconds). The warm speckles on far-away surfaces are paths that found the glow by chance, the same problem as the sun in lesson 11; lesson 14 removes them.</p>`,
+    { type: 'code', id: 'roulette-rr', title: 'Russian roulette, checked in a glowing furnace', canvas: [240, 135],
+      task: `<p>Your emission tracer from the previous exercise is in the editor. Add Russian roulette, exactly as in the widget:</p>
+<ol><li>Keep the <code>scene.maxDepth</code> limit only as a safety net (the checks set it to 1000).</li>
+<li>From <code>depth &gt;= 3</code> on, right after <code>T = T · albedo</code>: <code>q = min(1, max(T))</code>; if <code>random() &gt;= q</code> return <code>L</code>; otherwise <code>T = T / q</code>.</li></ol>
+<p>The check uses the same furnace: a closed sphere with albedo 0.5 that glows with radiance 1. The exact answer is 1 + 0.5 + 0.25 + … = 1/(1 − 0.5) = <b>2</b>. With a bounce limit you got 2 − 0.5<sup>maxDepth</sup>; with roulette and no limit you must get 2 on average.</p>
+<p>The render is the glowing sphere again (64 frames, about 20 seconds). The warm speckles on far-away surfaces are paths that found the glow by chance, the same problem as the sun in lesson 11; lesson 14 removes them.</p>`,
       prelude: SM_BASE + '\n\n' + SM_ONB,
       starter: `function radiance(scene, o, d) {
   let T = [1, 1, 1], L = [0, 0, 0];
   for (let depth = 0; ; depth++) {
     const hit = intersect(scene, o, d);
     if (!hit) return add(L, mul(T, background(scene, d)));
-    // TODO: add emitted light
+    L = add(L, mul(T, emitted(hit.obj)));
     if (depth >= scene.maxDepth) return L;
     T = mul(T, hit.obj.material.color);
     // TODO: Russian roulette from depth 3 on
@@ -532,7 +759,7 @@ progressive((x, y) => {
   return radiance(glow, r.o, r.d);
 }, { frames: 64, tonemap: 'aces', gamma: true, exposure: 0.6 });`,
       hints: [
-        'Emission: <code>L = add(L, mul(T, emitted(hit.obj)));</code> right after the miss test.',
+        'The roulette goes right after <code>T = mul(T, hit.obj.material.color);</code> and before the new ray is set up.',
         'Roulette after the albedo multiplication: <code>if (depth &gt;= 3) { const q = Math.min(1, Math.max(T[0], T[1], T[2])); if (random() &gt;= q) return L; T = div(T, q); }</code>',
         'A black material (albedo 0) gives q = 0: then <code>random() &gt;= 0</code> is always true and the path ends before dividing by zero. Good.',
       ],
@@ -549,11 +776,11 @@ const black = { maxDepth: 1000, objects: [{ type: 'sphere', center: [0, 0, 0], r
 const vb = radiance(black, [0, 0, 0], [0, 1, 0]);
 expect(vb.every(v => isFinite(v)) && near(vb, [1, 1, 1], 1e-9), 'A black glowing surface returns exactly its emission and no NaN (q = 0 must not divide by zero)');`,
     },
-    { type: 'callout', kind: 'nerd', title: 'Is the furnace check fair?', html: `<p>The camera is inside a sphere whose inner surface glows with radiance 1 and reflects half of what it receives. Every point sees only the sphere, so the radiance L everywhere satisfies L = 1 + 0.5 · L (the rendering equation with uniform L), giving L = 2. Your path tracer adds 1 (emission) at the first hit, 0.5 at the second, and so on; roulette randomly cuts the series but reweights the survivors so the expected sum is still 2. A depth limit of 3 would give 1.75, wrong by 12.5% however many samples you take.</p>` },
+    { type: 'callout', kind: 'nerd', title: 'Is the furnace check fair?', html: `<p>The camera is inside a sphere whose inner surface glows with radiance 1 and reflects half of what it receives. Every point sees only the sphere, so the radiance L everywhere satisfies L = 1 + 0.5 · L (the rendering equation with uniform L), giving L = 2. Your path tracer adds 1 (emission) at the first hit, 0.5 at the second, and so on; roulette randomly cuts the series but reweights the survivors so the expected sum is still 2. A depth limit of 3 gives 1.875, wrong by 6% however many samples you take, as the previous exercise showed.</p>` },
 
     { type: 'h', text: 'Stratified sampling and anti-aliasing' },
     { type: 'text', html: `<p>Random samples clump. Throw 16 random points into a square and some cells get three, others none. <b>[[stratified sampling|Stratified]]</b> (or jittered) sampling splits the square into a 4 × 4 grid and puts one random point in each cell: still random, never clumped. The estimate is still unbiased, and its variance is never worse than pure random sampling and often much better.</p>
-<p>The classic place to use it is <b>[[anti-aliasing]]</b>. A pixel covers a small square of the image; its true colour is the average over that square. A single ray through the centre gives jagged staircase edges; many rays per pixel average them out. For a pixel cut by an edge, random samples converge with error ~N<sup>−1/2</sup>, while jittered ones converge like ~N<sup>−3/4</sup>: only the ~√N strata that the edge crosses are uncertain at all.</p>` },
+<p>The classic place to use it is <b>[[anti-aliasing]]</b>. A pixel covers a small square of the image; its true colour is the average over that square. A single ray through the centre gives jagged staircase edges; many rays per pixel average them out. Compare random and jittered samples on one pixel cut by an edge.</p>` },
     { type: 'widget', title: 'Random versus jittered samples on a pixel with an edge', caption: 'The square is one pixel, half-covered by a dark shape whose edge you can rotate. Each sample asks "am I inside the shape?"; the fraction estimates the coverage (the true value is computed exactly). Left: random samples. Right: one jittered sample per cell. The chart compares the RMS error of both over 400 trials as N grows (log-log).',
       setup(el, api) {
         const st = { ang: 25, k: 4, rnd: [], jit: [] };
@@ -603,12 +830,15 @@ expect(vb.every(v => isFinite(v)) && near(vb, [1, 1, 1], 1e-9), 'A black glowing
         function upd() {
           const N = st.k * st.k, cr = st.rnd.filter(p => inside(p[0], p[1])).length / N, cj = st.jit.filter(p => inside(p[0], p[1])).length / N;
           const row = curve.find(r => r[0] === N);
-          ro.innerHTML = `true coverage <b>${truth.toFixed(4)}</b> · random estimate ${cr.toFixed(3)} (error ${Math.abs(cr - truth).toFixed(3)}) · jittered ${cj.toFixed(3)} (error ${Math.abs(cj - truth).toFixed(3)})` + (row ? ` · typical error at N = ${N}: random <b>${row[1].toFixed(4)}</b>, jittered <b>${row[2].toFixed(4)}</b>` : '');
+          const slope = k => { const pts = curve.filter(r => r[k] > 0).map(r => [Math.log(r[0]), Math.log(r[k])]); const n = pts.length, mx = pts.reduce((a, p) => a + p[0], 0) / n, my = pts.reduce((a, p) => a + p[1], 0) / n; return pts.reduce((a, p) => a + (p[0] - mx) * (p[1] - my), 0) / pts.reduce((a, p) => a + (p[0] - mx) ** 2, 0); };
+          ro.innerHTML = `true coverage <b>${truth.toFixed(4)}</b> · random estimate ${cr.toFixed(3)} (error ${Math.abs(cr - truth).toFixed(3)}) · jittered ${cj.toFixed(3)} (error ${Math.abs(cj - truth).toFixed(3)})` + (row ? ` · typical error at N = ${N}: random <b>${row[1].toFixed(4)}</b>, jittered <b>${row[2].toFixed(4)}</b>` : '') +
+            `<br>slope of the error lines on the log-log chart (error ∝ N^slope): random <b>${slope(1).toFixed(2)}</b>, jittered <b>${slope(2).toFixed(2)}</b>`;
           f.redraw();
         }
         computeTruth(); computeCurve(); sampleSets(); upd();
       } },
-    { type: 'text', html: `<p>In a progressive renderer, you can stratify across frames: if you know you will take 16 frames, frame <code>f</code> uses the sub-pixel cell <code>(f mod 4, ⌊f / 4⌋)</code> plus a random jitter inside it. The same trick works for the two random numbers of every bounce direction (stratify <code>u₁, u₂</code>), although it helps less and less deeper in the path, because the dimensions multiply. Production renderers go further with low-discrepancy sequences (Halton, Sobol) that are well spread in many dimensions at once.</p>` },
+    { type: 'text', html: `<p>Read the slopes in the readout. Random samples sit near −0.5: the familiar 1/√N. Jittered samples fall faster, near −0.75. The reason: with one sample per cell, every cell that the edge does not cross is either fully inside or fully outside, so its sample is exactly right. Only the cells along the edge are uncertain, and there are about √N of them out of N.</p>
+<p>In a progressive renderer, you can stratify across frames: if you know you will take 16 frames, frame <code>f</code> uses the sub-pixel cell <code>(f mod 4, ⌊f / 4⌋)</code> plus a random jitter inside it. The same trick works for the two random numbers of every bounce direction (stratify <code>u₁, u₂</code>), although it helps less and less deeper in the path, because the dimensions multiply. Production renderers go further with low-discrepancy sequences (Halton, Sobol) that are well spread in many dimensions at once.</p>` },
     { type: 'widget', title: 'Noise comparison for one pixel', caption: 'One floor point next to a short wall, lit by a sky that is brighter at the zenith. Three estimators of its radiance: uniform directions (lesson 11), cosine-weighted, and cosine-weighted with stratified (u₁, u₂). Each curve is the RMS error over 300 independent runs at N samples, on log-log axes. Parallel lines mean the same 1/√N rate; a lower line means fewer samples for the same quality.',
       setup(el, api) {
         const st = { wallH: 1, wallX: 0.5, curve: null };

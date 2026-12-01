@@ -179,13 +179,78 @@ Course.lesson({
     { type: 'callout', kind: 'intuition', title: 'The whole lesson in three sentences', html: `<p>The light leaving a point is the sum of the light arriving from all directions, each reshaped by the surface. That sum is an integral, so we estimate it by picking <b>one</b> random direction and asking what light comes from there. Asking that question is itself the same problem one bounce further, so the code is a recursion, and averaging many such random paths per pixel converges to the true image.</p>` },
 
     { type: 'h', text: 'The rendering equation, term by term' },
+    { type: 'text', html: `<p>Before any symbols, add up the light at one point by hand. The widget is a cross-section through a point on a matte floor (a flat 2D world, so directions are just angles in a half-circle). Sky light arrives from most directions; a red wall on the left blocks some of them. Drag the arrow to pick one incoming direction and read what it brings.</p>` },
+    { type: 'widget', title: 'Light arriving at one point', caption: 'Drag the arrow: one incoming direction. The readout says what light arrives along it and how much of it the floor sends to the camera. Then cut the half-circle into patches and add them up: the same sum over directions you built in lesson 9.',
+      setup(el, api) {
+        const Lsky = 1.0;
+        const st = { th: 0.5, wallDeg: 40, alb: 0.8, wallAlb: 0.85, K: 8 };
+        let ro = null;
+        const Lwall = () => (st.wallAlb / 2) * Lsky;
+        const onWall = th => th < -(90 - st.wallDeg) * Math.PI / 180;
+        const Li = th => (onWall(th) ? Lwall() : Lsky);
+        const contrib = th => (st.alb / 2) * Li(th) * Math.cos(th);
+        const sumK = K => { let s = 0; const d = Math.PI / K; for (let i = 0; i < K; i++) s += contrib(-Math.PI / 2 + (i + 0.5) * d) * d; return s; };
+        const f = api.fig(el, (g, W, H, fig) => {
+          g.clearRect(0, 0, W, H);
+          const ink = api.css('--ink'), mute = api.css('--mute'), ray = api.css('--ray'), nrm = api.css('--nrm'), bad = api.css('--bad'), ok = api.css('--ok');
+          const cx = W * 0.56, cy = H - 30, R = Math.min(W * 0.4, H * 0.72);
+          fig.map = { cx, cy, R };
+          api.line(g, [8, cy], [W - 8, cy], mute, 2);
+          const d = Math.PI / st.K, cmax = (st.alb / 2) * Lsky;
+          for (let i = 0; i < st.K; i++) {
+            const a0 = -Math.PI / 2 + i * d, a1 = a0 + d, mid = (a0 + a1) / 2;
+            g.save(); g.globalAlpha = 0.08 + 0.5 * contrib(mid) / cmax; g.fillStyle = onWall(mid) ? bad : nrm;
+            g.beginPath(); g.moveTo(cx, cy); g.arc(cx, cy, R, -Math.PI / 2 + a0, -Math.PI / 2 + a1); g.closePath(); g.fill(); g.restore();
+            api.line(g, [cx, cy], [cx + Math.sin(a0) * R, cy - Math.cos(a0) * R], mute, 0.6);
+          }
+          const D = R * 0.75, elev = st.wallDeg * Math.PI / 180;
+          const wallTop = Math.max(8, cy - D * Math.tan(Math.min(elev, 1.45)));
+          api.line(g, [cx - D, cy], [cx - D, wallTop], bad, 6);
+          api.text(g, 'red wall', cx - D - 8, (cy + wallTop) / 2, bad, 'right', 12, 600);
+          api.text(g, 'sky', cx + R * 0.55, cy - R * 1.02, nrm, 'center', 12, 600);
+          api.arrow(g, [cx, cy], [cx, cy - R * 0.3], ink, 1.5);
+          api.text(g, 'n', cx + 8, cy - R * 0.3, ink, 'left', 12, 700);
+          const tip = [cx + Math.sin(st.th) * R, cy - Math.cos(st.th) * R];
+          if (onWall(st.th)) {
+            const e = Math.PI / 2 + st.th, hit = [cx - D, cy - D * Math.tan(e)];
+            api.line(g, [cx, cy], hit, ray, 1, [4, 3]);
+            api.arrow(g, hit, [cx + (hit[0] - cx) * 0.12, cy + (hit[1] - cy) * 0.12], ray, 3);
+            api.circle(g, hit, 5, null, bad);
+            api.text(g, 'x′', hit[0] + 10, hit[1] - 10, ink, 'left', 13, 700);
+          } else {
+            api.arrow(g, tip, [cx + Math.sin(st.th) * R * 0.08, cy - Math.cos(st.th) * R * 0.08], ray, 3);
+          }
+          api.knob(g, tip, ray);
+          api.circle(g, [cx, cy], 5, null, ink);
+          api.text(g, 'x', cx + 8, cy + 14, ink, 'left', 13, 700);
+          if (ro) {
+            const th = st.th, c = Math.cos(th), L = Li(th), fr = st.alb / 2;
+            const fine = sumK(4000);
+            const src = onWall(th)
+              ? `this direction hits the <b>red wall</b> at x′. The light arriving at x from it is the light <i>leaving</i> x′ toward x, and the wall is itself lit by the sky: Li = Lo(x′) = (wall albedo / 2) · L_sky = (${st.wallAlb} / 2) · ${Lsky.toFixed(2)} = <b>${L.toFixed(3)}</b>`
+              : `this direction sees the <b>sky</b>: Li = L_sky = <b>${L.toFixed(3)}</b>`;
+            ro.innerHTML = `angle from the normal θ = <b>${(th * 180 / Math.PI).toFixed(0)}°</b>, cos θ = ${c.toFixed(3)} · ${src}<br>` +
+              `the floor sends a share f = albedo / 2 = ${fr.toFixed(2)} of it toward the camera: f · Li · cos θ = ${fr.toFixed(2)} · ${L.toFixed(3)} · ${c.toFixed(3)} = <b>${(fr * L * c).toFixed(3)}</b> per unit of angle<br>` +
+              `${st.K} patches of width π / ${st.K} = ${(Math.PI / st.K).toFixed(3)}: Σ f · Li · cos θ · Δθ = <b>${sumK(st.K).toFixed(4)}</b> · with very many patches: <b>${fine.toFixed(4)}</b>`;
+          }
+        }, { height: 300 });
+        ro = api.readout(el);
+        const setAng = (x, y) => { const m = f.map; if (!m) return; const a = Math.atan2(x - m.cx, m.cy - y); st.th = Math.max(-Math.PI / 2 + 0.01, Math.min(Math.PI / 2 - 0.01, a)); };
+        api.drag(f, () => { const m = f.map; return m ? [{ x: m.cx + Math.sin(st.th) * m.R, y: m.cy - Math.cos(st.th) * m.R, set: setAng }] : []; }, { onEmpty: setAng });
+        const c = api.controls(el);
+        c.slider({ label: 'Patches', min: 1, max: 64, step: 1, value: st.K, format: v => String(v), onInput: v => { st.K = v; f.redraw(); } });
+        c.slider({ label: 'Wall height (blocks this many degrees)', min: 0, max: 85, step: 1, value: st.wallDeg, format: v => v + '°', onInput: v => { st.wallDeg = v; f.redraw(); } });
+        c.slider({ label: 'Floor albedo', min: 0, max: 1, step: 0.05, value: st.alb, format: v => v.toFixed(2), onInput: v => { st.alb = v; f.redraw(); } });
+      } },
+    { type: 'callout', kind: 'try', html: '<p>Drag the arrow from straight up toward the horizon: the contribution shrinks with cos θ even though the sky stays the same. Drag it onto the wall: the light comes from x′, and its value depends on how the wall itself is lit. Then set Patches to 1, 4, 16, 64 and watch the sum settle.</p>' },
+    { type: 'text', html: `<p>You just did everything the rendering equation says. Now name the pieces, one at a time.</p>` },
     { type: 'steps', title: 'Building the equation', items: [
       { title: 'The question', html: `<p>A pixel wants to know the [[radiance]] arriving at the camera. Radiance is constant along a ray in empty space (lesson 9), so that is the same as the radiance <b>leaving</b> the first surface point <code>x</code> the camera ray hits, in the direction <code>ωo</code> pointing back at the camera. Call it <code>Lo(x, ωo)</code>. That is the unknown.</p>` },
       { title: 'Light the surface makes itself', html: `<p>Some surfaces glow: a lamp, a TV, lava. Add the radiance the point <b>emits</b> on its own: <code>Le(x, ωo)</code>. For everything in today's scenes it is 0, and only the sky emits.</p><pre>Lo(x, ωo) = Le(x, ωo) + …</pre>` },
       { title: 'Light arriving from one direction', html: `<p>Pick one incoming direction <code>ωi</code> from the [[hemisphere]] above the surface. Some radiance <code>Li(x, ωi)</code> arrives along it. A thin bundle of directions <code>dωi</code> around it delivers [[irradiance]] <code>dE = Li · cos θi · dωi</code>: the cosine is the "tilted surface catches less light" factor from lesson 9.</p>` },
       { title: 'The surface redirects it', html: `<p>The [[brdf|BRDF]] <code>f(x, ωi, ωo)</code> says what fraction of that irradiance leaves toward <code>ωo</code>, per steradian. So this bundle contributes <code>f · Li · cos θi · dωi</code> to the outgoing radiance. For a matte (Lambertian) surface, <code>f = albedo / π</code>, the same in every direction.</p>` },
       { title: 'Add up all directions', html: `<p>Light arrives from the whole hemisphere at once, and the contributions simply add (light is linear). Adding infinitely many tiny bundles is an integral over the hemisphere <code>Ω</code>:</p><pre>Lo(x, ωo) = Le(x, ωo) + ∫Ω f(x, ωi, ωo) · Li(x, ωi) · cos θi dωi</pre>` },
-      { title: 'The twist: it is recursive', html: `<p>Where does <code>Li</code> come from? Follow the direction <code>ωi</code> from <code>x</code> until it hits the next surface point <code>x′</code>. The light arriving at <code>x</code> is exactly the light <b>leaving</b> <code>x′</code> toward <code>x</code>:</p><pre>Li(x, ωi) = Lo(x′, −ωi)</pre><p>So the unknown <code>Lo</code> appears on both sides. The equation describes an equilibrium: all light in the scene, bouncing forever. If the ray escapes to the sky, <code>Li</code> is just the sky's radiance.</p>` },
+      { title: 'The twist: it is recursive', html: `<p>Where does <code>Li</code> come from? You saw it when you dragged the arrow onto the wall: follow the direction <code>ωi</code> from <code>x</code> until it hits the next surface point <code>x′</code>. The light arriving at <code>x</code> is exactly the light <b>leaving</b> <code>x′</code> toward <code>x</code>:</p><pre>Li(x, ωi) = Lo(x′, −ωi)</pre><p>So the unknown <code>Lo</code> appears on both sides. The equation describes an equilibrium: all light in the scene, bouncing forever. If the ray escapes to the sky, <code>Li</code> is just the sky's radiance.</p>` },
     ] },
     { type: 'math', formula: `<span class="hl">Lo(x, ωo)</span> = Le(x, ωo) + ∫Ω <span class="hv">f(x, ωi, ωo)</span> · <span class="hb">Li(x, ωi)</span> · cos θi  dωi
 
@@ -210,24 +275,11 @@ with  <span class="hb">Li(x, ωi)</span> = <span class="hl">Lo</span>(x′, −�
     ], answer: 1, explain: 'Li(x, ωi) = Lo(x′, −ωi): the light arriving at the ceiling is the light leaving the floor and walls. That recursion is what produces indirect light.' },
 
     { type: 'h', text: 'One random direction is enough' },
-    { type: 'text', html: `<p>The integral is over infinitely many directions, and each one needs another integral at the next point. We can't compute that exactly. But lesson 10 gave us the tool: the Monte Carlo [[estimator]]. Pick one direction <code>ωi</code> at random with probability density <code>p(ωi)</code>, and use</p>` },
-    { type: 'math', formula: `Lo(x, ωo) ≈ Le + <span class="hv">f(x, ωi, ωo)</span> · <span class="hb">Li(x, ωi)</span> · cos θi / <span class="hl">p(ωi)</span>
-
-uniform hemisphere:  <span class="hl">p</span> = 1 / (2π)       Lambert:  <span class="hv">f</span> = albedo / π
-
-⇒  Lo ≈ (albedo / π) · Li · cos θi · 2π  =  <b>2 · albedo · cos θi · Li</b>`,
-      legend: [
-        ['ωi', 'one random direction, drawn uniformly over the hemisphere around the normal'],
-        ['p(ωi)', 'the [[pdf]] of that choice, per steradian. Uniform over a hemisphere of 2π sr means p = 1/(2π) everywhere.'],
-        ['f · Li · cos / p', 'the one-sample [[monte carlo]] estimate: the integrand divided by the probability density of the sample (lesson 10)'],
-        ['2 · albedo · cos θi', 'what is left after the π and 2π cancel. Directions near the normal (cos ≈ 1) count double; grazing ones (cos ≈ 0) count almost nothing.'],
-      ],
-      caption: 'The whole physics of a matte bounce, in one multiplication. On average (over random ωi) it gives exactly the integral.' },
-    { type: 'text', html: `<p>Check the average once by hand. Under a sky of constant radiance <code>L</code>, every direction brings <code>Li = L</code>. For uniformly random directions on a hemisphere, <code>cos θ</code> is uniformly distributed between 0 and 1 (a beautiful fact from lesson 10, Archimedes' hat-box theorem), so its average is 1/2. The estimator averages to <code>2 · albedo · (1/2) · L = albedo · L</code>. A white floor (albedo 1) under a uniform sky looks exactly as bright as the sky. Energy is conserved, on average, even though each single estimate is anywhere from 0 to 2·L.</p>` },
-    { type: 'widget', title: 'One point, many random guesses', caption: 'A cross-section through one point on a floor (flatland: directions are angles in a half-circle). The sky is bright, the red wall on the left blocks part of it. Each sample picks one direction and makes a guess f · L · cos / p (drawn as a ray whose length is the guess). The running average (orange line) wanders and then settles on the true integral (dashed). Switch the pdf to see a teaser of lesson 12.',
+    { type: 'text', html: `<p>Adding up patches works in a 2D toy, but in a real scene the integral is over a whole hemisphere, and every direction that hits a surface needs <i>another</i> such sum at x′, and so on. Lesson 10 has the way out: Monte Carlo. Pick <b>one</b> direction uniformly at random, measure <code>f · Li · cos θ</code> there, and multiply by the size of the domain, exactly like "width × average height". In this flat world the half-circle of directions has size π, so the uniform density is <code>p = 1/π</code>, and one guess is <code>f · Li · cos θ / p</code>.</p>` },
+    { type: 'widget', title: 'One point, many random guesses', caption: 'The same point, floor and wall. Each sample picks one random direction and makes one guess f · Li · cos θ / p (drawn as a ray whose length is the guess). The running average (orange line) wanders and then settles on the sum you computed with many patches (dashed). In this flat world the matte BRDF is albedo / 2 and the uniform pdf is 1/π; in 3D they become albedo / π and 1/(2π). Switch the pdf for a teaser of lesson 12.',
       setup(el, api) {
         const st = { samples: [], pdf: 'uniform', wallDeg: 40, alb: 0.8 };
-        const Lsky = 1.0, Lwall = 0.3;
+        const Lsky = 1.0, wallAlb = 0.85, Lwall = (wallAlb / 2) * Lsky;
         const Lof = th => (th < -(90 - st.wallDeg) * Math.PI / 180) ? Lwall : Lsky;
         const truth = () => {
           let s = 0; const n = 4000;
@@ -252,7 +304,7 @@ uniform hemisphere:  <span class="hl">p</span> = 1 / (2π)       Lambert:  <span
           const wallA = (90 - st.wallDeg) * Math.PI / 180;
           g.save(); g.globalAlpha = 0.35; g.fillStyle = bad;
           g.beginPath(); g.moveTo(cx, cy); g.arc(cx, cy, R, -Math.PI, -Math.PI + (Math.PI / 2 - wallA)); g.closePath(); g.fill(); g.restore();
-          api.text(g, 'red wall (L = ' + Lwall + ')', cx - R * 0.95, cy - R * 1.05, bad, 'left', 12);
+          api.text(g, 'red wall (L = ' + Lwall.toFixed(3) + ')',cx - R * 0.95, cy - R * 1.05, bad, 'left', 12);
           api.text(g, 'sky (L = ' + Lsky + ')', cx + R * 0.5, cy - R * 1.05, nrm, 'center', 12);
           api.arrow(g, [cx, cy], [cx, cy - R * 0.35], ink, 2);
           api.text(g, 'n', cx + 10, cy - R * 0.35, ink, 'left', 12);
@@ -299,13 +351,27 @@ uniform hemisphere:  <span class="hl">p</span> = 1 / (2π)       Lambert:  <span
           let m = 0, m2 = 0; st.samples.forEach(s => { m += s.est; m2 += s.est * s.est; });
           m = n ? m / n : 0; const sd = n > 1 ? Math.sqrt(Math.max(0, m2 / n - m * m)) : 0;
           const lastS = st.samples[n - 1];
-          ro.innerHTML = (lastS ? `last sample: angle <b>${(lastS.th * 180 / Math.PI).toFixed(1)}°</b>, cos = ${Math.cos(lastS.th).toFixed(3)}, L = ${Lof(lastS.th)}, guess = <b>${lastS.est.toFixed(3)}</b><br>` : 'Press +1 sample.<br>') +
+          const pOf = th => st.pdf === 'uniform' ? 1 / Math.PI : Math.cos(th) / 2;
+          ro.innerHTML = (lastS ? `last sample: angle <b>${(lastS.th * 180 / Math.PI).toFixed(1)}°</b> · guess = f · Li · cos θ / p = ${(st.alb / 2).toFixed(2)} · ${Lof(lastS.th).toFixed(3)} · ${Math.cos(lastS.th).toFixed(3)} / ${pOf(lastS.th).toFixed(3)} = <b>${lastS.est.toFixed(3)}</b>${st.pdf === 'uniform' ? ' (p = 1/π)' : ' (p = cos θ / 2)'}<br>` : 'Press +1 sample.<br>') +
             `samples: <b>${n}</b> · average: <b>${m.toFixed(4)}</b> · true value: <b>${tv.toFixed(4)}</b> · spread of single guesses (σ): ${sd.toFixed(3)} · expected error of the average ≈ σ/√N = ${n > 1 ? (sd / Math.sqrt(n)).toFixed(4) : '–'}`;
           f.redraw();
         }
         upd();
       } },
-    { type: 'callout', kind: 'nerd', title: 'Flatland constants', html: `<p>The widget lives in 2D, where directions are angles, a "hemisphere" is a half-circle of total angle π, and the matte BRDF is <code>albedo / 2</code> (because ∫ cos θ dθ over a half-circle is 2, not π). The uniform pdf is <code>1/π</code>. The structure of the estimator is identical to 3D; only the constants change.</p>` },
+    { type: 'text', html: `<p>In 3D the recipe is the same, with two constants swapped. The hemisphere of directions is 2π steradians, so a uniform direction has density <code>p = 1/(2π)</code>; the matte BRDF is <code>albedo / π</code> (lesson 9). Plug them in and the π's cancel.</p>` },
+    { type: 'math', formula: `Lo(x, ωo) ≈ Le + <span class="hv">f(x, ωi, ωo)</span> · <span class="hb">Li(x, ωi)</span> · cos θi / <span class="hl">p(ωi)</span>
+
+uniform hemisphere:  <span class="hl">p</span> = 1 / (2π)       Lambert:  <span class="hv">f</span> = albedo / π
+
+⇒  Lo ≈ (albedo / π) · Li · cos θi · 2π  =  <b>2 · albedo · cos θi · Li</b>`,
+      legend: [
+        ['ωi', 'one random direction, drawn uniformly over the hemisphere around the normal'],
+        ['p(ωi)', 'the [[pdf]] of that choice, per steradian. Uniform over a hemisphere of 2π sr means p = 1/(2π) everywhere.'],
+        ['f · Li · cos / p', 'the one-sample [[monte carlo]] estimate: the integrand divided by the probability density of the sample (lesson 10). In the widget, the length of one ray.'],
+        ['2 · albedo · cos θi', 'what is left after the π and 2π cancel. Directions near the normal (cos ≈ 1) count double; grazing ones (cos ≈ 0) count almost nothing.'],
+      ],
+      caption: 'The whole physics of a matte bounce, in one multiplication. On average (over random ωi) it gives exactly the integral.' },
+    { type: 'text', html: `<p>Check the average once by hand. Under a sky of constant radiance <code>L</code>, every direction brings <code>Li = L</code>. For uniformly random directions on a hemisphere, <code>cos θ</code> is uniformly distributed between 0 and 1 (lesson 10: the height z of a uniform direction is uniform), so its average is 1/2. The estimator averages to <code>2 · albedo · (1/2) · L = albedo · L</code>. A white floor (albedo 1) under a uniform sky looks exactly as bright as the sky. Energy is conserved, on average, even though each single estimate is anywhere from 0 to 2·L.</p>` },
 
     { type: 'h', text: 'Recursion = bounces, and why we follow a path, not a tree' },
     { type: 'text', html: `<p>To evaluate <code>Li</code> for our random direction we shoot a ray, find the next point <code>x′</code>, and estimate <code>Lo(x′)</code>, which picks another random direction, and so on. Each level of the recursion is one [[bounce]]. It stops when a ray escapes to the sky (whose radiance we know) or when we hit a bounce limit.</p>
@@ -536,16 +602,15 @@ progressive((x, y) => {
       { text: '0: the image has converged', why: 'Monte Carlo never reaches exactly zero error with a finite number of samples.' },
     ], answer: 1, explain: '16× the samples, √16 = 4× less noise. This 1/√N law is the central economic fact of path tracing: every halving of the noise costs four times the time.' },
 
-    { type: 'h', text: 'A sun, found by chance' },
-    { type: 'text', html: `<p>Now give the scene a sun. In lesson 7 you lit things with a sun by asking it directly ("is the sun visible from here?"). A pure path tracer has no such question: the sun is just a small, very bright patch of sky, and a path only gets its light if a random bounce direction happens to point into it.</p>
-<p>Our sun is 10° wide (the real one is 0.53°, we made it huge to give you a chance). It covers about 0.024 sr out of the hemisphere's 2π ≈ 6.28 sr, so a uniform random bounce finds it about <b>4 times in 1000</b>. When it does, the sample is enormous: radiance ~400 instead of the sky's ~0.5. The average is correct, but most pixels have not found the sun yet after 40 samples, and a few have found it once: bright [[firefly|fireflies]] on a dark background.</p>` },
-    { type: 'code', id: 'pt-sun', title: 'Throughput loop, and a sun', canvas: [240, 135],
-      task: `<p>Rewrite <code>radiance(scene, o, d)</code> as a <b>loop</b> with a throughput, exactly as in the steps above:</p>
+    { type: 'h', text: 'The same tracer as a loop' },
+    { type: 'text', html: `<p>Your recursive <code>radiance</code> works. Before adding anything new, rewrite it in the form every production path tracer uses: a loop that carries the [[throughput]] T, as in the steps "Unrolling the recursion" above. The image must come out the same.</p>` },
+    { type: 'code', id: 'pt-sun', title: 'Rewrite it as a throughput loop', canvas: [240, 135],
+      task: `<p>Rewrite <code>radiance(scene, o, d)</code> as a <b>loop</b> with a throughput:</p>
 <ol><li><code>T = [1, 1, 1]</code>. In a loop over <code>depth = 0, 1, 2, …</code>:</li>
 <li>On a miss, return <code>T · background(scene, d)</code> (per channel: <code>mul(T, …)</code>).</li>
 <li>If <code>depth &gt;= scene.maxDepth</code>, return black.</li>
 <li>Pick <code>wi</code> uniformly, multiply <code>T</code> by <code>albedo · 2 · cos</code>, move <code>o</code> to the hit point (slightly above), set <code>d = wi</code>.</li></ol>
-<p>The render uses <code>sunnySky</code>: a dimmer sky plus a sun of radiance ~400 and angular radius 5°. Run it and look at the noise.</p>`,
+<p>The render is the same sky-lit scene as before. It should look exactly like your recursive version.</p>`,
       prelude: PT_PRELUDE,
       starter: `function radiance(scene, o, d) {
   let T = [1, 1, 1];
@@ -558,12 +623,99 @@ progressive((x, y) => {
   }
 }
 
+progressive((x, y) => {
+  const r = cameraRay(cam, x + random() - 0.5, y + random() - 0.5);
+  return radiance(scene, r.o, r.d);
+}, { frames: 40, tonemap: 'aces', gamma: true, exposure: 0.4 });`,
+      solution: PT_LOOP + `
+
+progressive((x, y) => {
+  const r = cameraRay(cam, x + random() - 0.5, y + random() - 0.5);
+  return radiance(scene, r.o, r.d);
+}, { frames: 40, tonemap: 'aces', gamma: true, exposure: 0.4 });`,
+      hints: [
+        'Miss: <code>if (!hit) return mul(T, background(scene, d));</code> Limit: <code>if (depth &gt;= scene.maxDepth) return [0, 0, 0];</code>',
+        'Bounce: <code>const wi = sampleHemisphere(hit.n); T = mul(T, mul(hit.obj.material.color, 2 * dot(wi, hit.n)));</code>',
+        'Then <code>o = add(hit.p, mul(hit.n, 1e-4)); d = wi;</code> and let the loop continue (no return at the end of the loop body).',
+      ],
+      check: PT_CHECK_BASE,
+    },
+
+    { type: 'h', text: 'A sun, found by chance' },
+    { type: 'text', html: `<p>Now give the scene a sun. In lesson 7 you lit things with a sun by asking it directly ("is the sun visible from here?"). A pure path tracer has no such question: the sun is just a small, very bright patch of sky, and a path only gets its light if a random bounce direction happens to point into it.</p>
+<p>Make the sun smaller but brighter, so that the floor under it gets the same total light, and see what that does to single samples.</p>` },
+    { type: 'widget', title: 'A smaller sun, the same light, more noise', caption: 'A white floor under a black sky with one sun straight overhead. The sun\'s brightness is set so the floor\'s true brightness stays 1 whatever its size. Each cell is one uniform bounce direction: dark when it misses the sun, lit when it hits. Shrink the sun and watch hits get rarer and larger.',
+      setup(el, api) {
+        const M = 1000;
+        const st = { deg: 5, vals: [] };
+        let ro = null;
+        const model = () => {
+          const r = st.deg * Math.PI / 180, cr = Math.cos(r);
+          const Lsun = 1 / (Math.sin(r) ** 2);
+          const pHit = 1 - cr;
+          const m2 = 4 * Lsun * Lsun * (1 - cr ** 3) / 3;
+          return { r, cr, Lsun, pHit, omega: 2 * Math.PI * pHit, sd: Math.sqrt(Math.max(0, m2 - 1)) };
+        };
+        const draw1000 = () => { const m = model(); st.vals = []; for (let i = 0; i < M; i++) { const z = Math.random(); st.vals.push(z > m.cr ? 2 * z * m.Lsun : 0); } f.redraw(); };
+        const f = api.fig(el, (g, W, H) => {
+          g.clearRect(0, 0, W, H);
+          const ray = api.css('--ray'), line = api.css('--line'), mute = api.css('--mute');
+          const cols = W < 500 ? 25 : 50, rows = Math.ceil(M / cols);
+          const cs = Math.min((W - 16) / cols, (H - 24) / rows), ox = (W - cs * cols) / 2, oy = 18;
+          const vmax = Math.max(1e-9, ...st.vals);
+          st.vals.forEach((v, i) => {
+            const x = ox + (i % cols) * cs, y = oy + Math.floor(i / cols) * cs;
+            g.fillStyle = v > 0 ? ray : line; g.globalAlpha = v > 0 ? 0.35 + 0.65 * v / vmax : 0.5;
+            g.fillRect(x + 0.5, y + 0.5, cs - 1, cs - 1);
+          });
+          g.globalAlpha = 1;
+          api.text(g, `${M} bounce directions`, ox, 8, mute, 'left', 11);
+          if (ro) {
+            const m = model(), hits = st.vals.filter(v => v > 0).length, avg = st.vals.reduce((a, b) => a + b, 0) / M;
+            ro.innerHTML = `sun radius <b>${st.deg}°</b> → it covers Ω = 2π(1 − cos r) = <b>${m.omega.toExponential(2)}</b> sr of the hemisphere's 2π sr, so a uniform bounce finds it with chance Ω / 2π = <b>${m.pHit.toExponential(2)}</b> (about 1 in ${Math.round(1 / m.pHit).toLocaleString()})<br>` +
+              `sun radiance L_sun = <b>${m.Lsun.toFixed(1)}</b>, chosen so the floor's true brightness is 1 · a hit is worth 2 · cos θ · L_sun ≈ <b>${(2 * m.Lsun).toFixed(0)}</b><br>` +
+              `this batch: ${hits} hits, average <b>${avg.toFixed(3)}</b> (true 1.000) · σ of one sample = <b>${m.sd.toFixed(1)}</b> → for 3% noise you need about (σ / 0.03)² = <b>${Math.round((m.sd / 0.03) ** 2).toLocaleString()}</b> samples per pixel`;
+          }
+        }, { height: 260 });
+        ro = api.readout(el);
+        const c = api.controls(el);
+        c.slider({ label: 'Sun radius', min: 0.25, max: 20, step: 0.25, value: st.deg, format: v => v + '°', onInput: v => { st.deg = v; draw1000(); } });
+        c.button({ label: 'Draw 1000 again', primary: true, onClick: draw1000 });
+        draw1000();
+      } },
+    { type: 'callout', kind: 'try', html: '<p>At 20° several cells light up and the batch average is close to 1. At 5° (the sun in the next exercise) you see a handful of very bright cells. At 0.25° (the real sun is 0.27°) a batch of 1000 usually has no hit at all, so its average is 0. Once in a while it has one hit worth tens of thousands: a [[firefly]].</p>' },
+    { type: 'text', html: `<p>That is the whole problem. The average is always right, but it is made of rare, huge samples. After 40 samples most pixels have not found the sun yet, and a few have found it once: bright [[firefly|fireflies]] on a dark background.</p>` },
+    { type: 'code', id: 'pt-sun-chance', title: 'Count how often a bounce finds the sun', canvas: [240, 135],
+      task: `<p>The prelude now contains your loop <code>radiance</code>, a sun direction <code>SUN_DIR</code> and <code>SUN_COS</code>, the cosine of the sun's angular radius (5°). A direction <code>d</code> points into the sun when <code>dot(d, SUN_DIR) &gt; SUN_COS</code>.</p>
+<p>Write <code>sunHitShare(N)</code>: draw N directions with <code>sampleHemisphere([0, 1, 0])</code> (a floor facing up) and return the share of them that point into the sun. The program compares it with the prediction Ω / 2π = 1 − SUN_COS, then renders the scene with <code>sunnySky</code>: a dimmer sky plus a sun of radiance ~400.</p>`,
+      prelude: PT_PRELUDE + '\n\n' + PT_LOOP,
+      starter: `function sunHitShare(N) {
+  let hits = 0;
+  // TODO: N uniform directions around [0, 1, 0]; count those with dot(d, SUN_DIR) > SUN_COS
+  return 0;
+}
+
+const share = sunHitShare(200000);
+log('share of bounces that find the sun: ' + share.toFixed(5) + '   predicted 1 − SUN_COS = ' + (1 - SUN_COS).toFixed(5));
+log('that is about 1 in ' + Math.round(1 / Math.max(share, 1e-9)));
+
 const sunny = Object.assign({}, scene, { sky: sunnySky });
 progressive((x, y) => {
   const r = cameraRay(cam, x + random() - 0.5, y + random() - 0.5);
   return radiance(sunny, r.o, r.d);
 }, { frames: 40, tonemap: 'aces', gamma: true, exposure: 0.4 });`,
-      solution: PT_LOOP + `
+      solution: `function sunHitShare(N) {
+  let hits = 0;
+  for (let i = 0; i < N; i++) {
+    const d = sampleHemisphere([0, 1, 0]);
+    if (dot(d, SUN_DIR) > SUN_COS) hits++;
+  }
+  return hits / N;
+}
+
+const share = sunHitShare(200000);
+log('share of bounces that find the sun: ' + share.toFixed(5) + '   predicted 1 − SUN_COS = ' + (1 - SUN_COS).toFixed(5));
+log('that is about 1 in ' + Math.round(1 / Math.max(share, 1e-9)));
 
 const sunny = Object.assign({}, scene, { sky: sunnySky });
 progressive((x, y) => {
@@ -571,20 +723,20 @@ progressive((x, y) => {
   return radiance(sunny, r.o, r.d);
 }, { frames: 40, tonemap: 'aces', gamma: true, exposure: 0.4 });`,
       hints: [
-        'Miss: <code>if (!hit) return mul(T, background(scene, d));</code> Limit: <code>if (depth &gt;= scene.maxDepth) return [0, 0, 0];</code>',
-        'Bounce: <code>const wi = sampleHemisphere(hit.n); T = mul(T, mul(hit.obj.material.color, 2 * dot(wi, hit.n)));</code>',
-        'Then <code>o = add(hit.p, mul(hit.n, 1e-4)); d = wi;</code> and let the loop continue (no return at the end of the loop body).',
+        'Loop N times: <code>const d = sampleHemisphere([0, 1, 0]);</code> and <code>if (dot(d, SUN_DIR) &gt; SUN_COS) hits++;</code>',
+        'Return the share, not the count: <code>return hits / N;</code>',
       ],
-      check: PT_CHECK_BASE + `
-const sunOnly = { objects: [floorOf([1, 1, 1])], maxDepth: 2, sky: d => dot(d, SUN_DIR) > SUN_COS ? [400, 400, 400] : [0, 0, 0] };
-const omega = 2 * PI * (1 - SUN_COS);
-const exact = (1 / PI) * 400 * omega * SUN_DIR[1];
+      check: `const pred = 1 - SUN_COS;
+const sh = sunHitShare(400000);
+expect(Math.abs(sh - pred) < 0.0005, 'About ' + (100 * pred).toFixed(2) + '% of uniform bounces find the sun (Ω / 2π = 1 − cos 5°): you got ' + (100 * sh).toFixed(3) + '%');
+const sunOnly = { objects: [{ type: 'plane', point: [0, 0, 0], normal: [0, 1, 0], material: { color: [1, 1, 1] } }], maxDepth: 2, sky: d => dot(d, SUN_DIR) > SUN_COS ? [400, 400, 400] : [0, 0, 0] };
+const exact = (1 / PI) * 400 * 2 * PI * pred * SUN_DIR[1];
 let s = 0, zeros = 0; const N = 200000;
 for (let i = 0; i < N; i++) { const v = radiance(sunOnly, [0, 1, 0], [0, -1, 0])[0]; s += v; if (v === 0) zeros++; }
-expect(Math.abs(s / N - exact) < 0.15 * exact, 'Lit only by the sun, a white floor must average (1/π) · L_sun · Ω · cos θ = ' + exact.toFixed(3) + ' (you got ' + (s / N).toFixed(3) + ')');
-expect(zeros / N > 0.99, 'More than 99% of the samples are exactly 0 (' + (100 * zeros / N).toFixed(2) + '%): the right average is made of rare huge samples. That is the noise.');`,
+expect(Math.abs(s / N - exact) < 0.15 * exact, 'Lit only by the sun, a white floor averages (1/π) · L_sun · Ω · cos θ = ' + exact.toFixed(3) + ' (measured ' + (s / N).toFixed(3) + '): the path tracer is right on average');
+expect(zeros / N > 0.99, 'Yet ' + (100 * zeros / N).toFixed(2) + '% of the single samples are exactly 0: the right average is made of rare huge samples. That is the noise.');`,
     },
-    { type: 'callout', kind: 'nerd', title: 'Same average, terrible variance', html: `<p>The check above computes the exact answer for a white floor lit only by the sun: <code>L = (1/π) · E</code> with irradiance <code>E = L_sun · Ω_sun · cos θ_sun</code>, exactly the formulas of lesson 9. The Monte Carlo average matches it, so the estimator is <b>unbiased</b>. But a sample is either 0 (99.6% of the time) or about 2 · 400 · cos ≈ 500. The standard deviation of one sample is √((1 − p)/p) ≈ 16 times its mean (p ≈ 0.0038 is the chance of a hit), so 3% noise needs about (16 / 0.03)² ≈ 280,000 samples per pixel. A real 0.53° sun covers about 350 times less solid angle and is 350 times brighter: 350 times worse again. Hopeless.</p><p>The cure, in lesson 14, is <b>next event estimation</b>: at every bounce, also aim one ray straight at the sun (as in lesson 7) and add its contribution with the right pdf. Same physics, a thousand times less noise.</p>` },
+    { type: 'callout', kind: 'nerd', title: 'Same average, terrible variance', html: `<p>The check computes the exact answer for a white floor lit only by the sun: <code>L = (1/π) · E</code> with irradiance <code>E = L_sun · Ω_sun · cos θ_sun</code>, the formulas of lesson 9. The Monte Carlo average matches it: the estimator is <b>unbiased</b>. But a sample is either 0 (99.6% of the time) or about 2 · 400 · cos ≈ 500. When a sample is "hit with chance p, else 0", its standard deviation is √((1 − p)/p) times its mean: about 16 here, which is why 3% noise needs hundreds of thousands of samples per pixel, as the widget showed.</p><p>The cure, in lesson 14, is <b>next event estimation</b>: at every bounce, also aim one ray straight at the sun (as in lesson 7) and add its contribution with the right pdf. Same physics, a thousand times less noise.</p>` },
 
     { type: 'h', text: 'How many bounces?' },
     { type: 'text', html: `<p>Each bounce multiplies the throughput by about the albedo (on average). With albedo 0.7, the second bounce carries 70% of the first, the third 49%, the fifth 24%. The light keeps arriving, smaller each time, like an echo. In a white room (albedo 0.9) half the light reaching your eye has bounced more than six times.</p>` },
