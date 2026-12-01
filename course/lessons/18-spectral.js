@@ -245,14 +245,8 @@ Course.lesson({
 <p>A [[spectrum]] S(λ) says how much light there is at each wavelength λ. An RGB triple is what remains after an eye or a camera has <i>summarised</i> that spectrum. Usually the summary is enough. It fails exactly when wavelengths are treated differently by the scene, and glass is the classic case: it bends violet more than red. To render a rainbow you must trace wavelengths.</p>` },
     { type: 'h', text: 'From a spectrum to RGB: the colour matching functions' },
     { type: 'text', html: `<p>The human retina has three kinds of cones, sensitive to long, medium and short wavelengths. In 1931 the CIE (the International Commission on Illumination) turned colour-matching experiments with real observers into a standard: three curves, the [[colour matching functions]] x̄(λ), ȳ(λ), z̄(λ). Multiply a spectrum by each curve and add up over all wavelengths: you get three numbers X, Y, Z, the [[cie xyz|CIE XYZ]] colour. Two spectra with the same XYZ look identical to a standard observer, even if the spectra differ (that is called metamerism, and it is why three numbers are usually enough).</p>` },
-    { type: 'math', formula: 'X = ∫ S(λ) <span class="hl">x̄(λ)</span> dλ,   Y = ∫ S(λ) <span class="hl">ȳ(λ)</span> dλ,   Z = ∫ S(λ) <span class="hl">z̄(λ)</span> dλ\n\n⎡R⎤   ⎡ 3.2406  −1.5372  −0.4986⎤ ⎡X⎤\n⎢G⎥ = ⎢−0.9689   1.8758   0.0415⎥ ⎢Y⎥\n⎣B⎦   ⎣ 0.0557  −0.2040   1.0570⎦ ⎣Z⎦', legend: [
-      ['S(λ)', 'the spectrum: light power at wavelength λ'],
-      ['x̄, ȳ, z̄', 'the CIE 1931 colour matching functions; ȳ is also the eye’s brightness sensitivity, so Y is luminance'],
-      ['X, Y, Z', 'the colour in CIE XYZ'],
-      ['matrix', 'the standard conversion from XYZ to [[linear rgb|linear]] sRGB (D65 white); the result still needs the sRGB encoding of lesson 1 for the screen'],
-    ], caption: 'Renderers do not store the measured tables: your demo uses an analytic fit by Wyman, Sloan and Shirley (2013) made of a few lopsided Gaussian bumps: very close to the measured tables, and cheap on a GPU.' },
-    { type: 'widget', title: 'The colour matching functions', caption: 'The three curves (Wyman–Sloan–Shirley fit). In “single wavelength” mode the slider picks one wavelength: see its X, Y, Z, the resulting linear RGB (often with a negative component), and its colour. In “band” mode the spectrum is a bump of adjustable width: make it wide and the colour approaches white.', setup(el, api) {
-      const st = { mode: 'single', l: 520, w: 30 };
+    { type: 'widget', title: 'The colour matching functions', caption: 'The three curves (Wyman–Sloan–Shirley fit). In “single wavelength” mode the slider picks one wavelength: see its X, Y, Z, the resulting linear RGB (often with a negative component), and its colour. In “band” mode the spectrum is a grey bump of adjustable width; shade its product with one curve to see where X, Y or Z comes from. Make the band wide and the colour approaches white.', setup(el, api) {
+      const st = { mode: 'single', l: 520, w: 30, prod: 'y' };
       const f = api.fig(el, (g, W, H) => {
         g.clearRect(0, 0, W, H);
         const mute = api.css('--mute'), line = api.css('--line'), ink = api.css('--ink');
@@ -263,6 +257,12 @@ Course.lesson({
           g.fillStyle = 'rgba(160,160,160,0.25)'; g.beginPath(); g.moveTo(X(380), Y(0));
           for (let l = 380; l <= 720; l += 2) g.lineTo(X(l), Y(1.5 * Math.exp(-0.5 * ((l - st.l) / st.w) ** 2)));
           g.lineTo(X(720), Y(0)); g.fill();
+          const pk = { x: 0, y: 1, z: 2 }[st.prod];
+          if (pk !== undefined) {
+            g.fillStyle = ['#e5484d', '#30a46c', '#3e63dd'][pk]; g.globalAlpha = 0.35; g.beginPath(); g.moveTo(X(380), Y(0));
+            for (let l = 380; l <= 720; l += 2) g.lineTo(X(l), Y(Math.max(0, Math.exp(-0.5 * ((l - st.l) / st.w) ** 2) * cmf(l)[pk])));
+            g.lineTo(X(720), Y(0)); g.fill(); g.globalAlpha = 1;
+          }
         }
         [['#e5484d', 0, 'x̄'], ['#30a46c', 1, 'ȳ'], ['#3e63dd', 2, 'z̄']].forEach(([col, k, nm]) => {
           g.strokeStyle = col; g.lineWidth = 2.2; g.beginPath();
@@ -288,13 +288,25 @@ Course.lesson({
         return { xyz, rgb: xyz2rgb(xyz) };
       };
       const ro = api.readout(el);
-      const upd = () => { f.redraw(); const { xyz, rgb } = info(); ro.innerHTML = `${st.mode === 'single' ? 'λ = ' + st.l + ' nm' : 'band around ' + st.l + ' nm, width ' + st.w + ' nm'} · XYZ = (${xyz.map(v => v.toFixed(3)).join(', ')}) · linear RGB = (${rgb.map(v => `<b style="color:${v < 0 ? 'var(--bad)' : 'inherit'}">${v.toFixed(3)}</b>`).join(', ')})${rgb.some(v => v < 0) ? ' · negative: outside the sRGB [[gamut]], clamped for display' : ''}`.replace('[[gamut]]', 'gamut'); };
+      const upd = () => { f.redraw(); const { xyz, rgb } = info(); ro.innerHTML = `${st.mode === 'single' ? 'λ = ' + st.l + ' nm' : 'band around ' + st.l + ' nm, width ' + st.w + ' nm'} · XYZ = (${xyz.map(v => v.toFixed(3)).join(', ')}) · linear RGB = (${rgb.map(v => `<b style="color:${v < 0 ? 'var(--bad)' : 'inherit'}">${v.toFixed(3)}</b>`).join(', ')})${rgb.some(v => v < 0) ? ' · negative: outside the sRGB [[gamut]], clamped for display' : ''}`.replace('[[gamut]]', 'gamut') + (st.mode === 'single' ? `<br>One wavelength alone: X = x̄(${st.l}), Y = ȳ(${st.l}), Z = z̄(${st.l}), simply the heights of the three curves at the dashed line.` : `<br>A band: each number is the area under S·curve divided by the area under S. ${st.prod !== 'none' ? `The shaded area is S·${{ x: 'x̄', y: 'ȳ', z: 'z̄' }[st.prod]}: its size gives ${st.prod.toUpperCase()} = ${xyz['xyz'.indexOf(st.prod)].toFixed(3)}.` : ''}`); };
       const c = api.controls(el);
       c.select({ label: 'Spectrum', options: [['single', 'single wavelength'], ['band', 'Gaussian band']], value: 'single', onChange: v => { st.mode = v; upd(); } });
       c.slider({ label: 'wavelength λ (nm)', min: 380, max: 720, step: 1, value: st.l, format: v => String(v), onInput: v => { st.l = v; upd(); } });
       c.slider({ label: 'band width (nm)', min: 5, max: 200, step: 1, value: st.w, format: v => String(v), onInput: v => { st.w = v; upd(); } });
+      c.select({ label: 'Shade (band mode)', options: [['none', 'nothing'], ['x', 'S · x̄'], ['y', 'S · ȳ'], ['z', 'S · z̄']], value: st.prod, onChange: v => { st.prod = v; upd(); } });
       upd();
     } },
+    { type: 'callout', kind: 'try', html: '<p>Single wavelength: slide from 380 to 700 nm and watch which curves are high: violet is mostly z̄, green mostly ȳ, red mostly x̄. Band mode: shade S·ȳ, then widen the band to 200 nm: all three numbers become similar, and the colour turns almost white.</p>' },
+    { type: 'text', html: `<p>What the widget computed, as formulas. “Multiply and add up over all wavelengths” is an integral, written ∫ … dλ. The three results X, Y, Z are the colour in [[cie xyz|CIE XYZ]]:</p>` },
+    { type: 'math', formula: 'X = ∫ S(λ) <span class="hl">x̄(λ)</span> dλ,   Y = ∫ S(λ) <span class="hl">ȳ(λ)</span> dλ,   Z = ∫ S(λ) <span class="hl">z̄(λ)</span> dλ', legend: [
+      ['S(λ)', 'the spectrum: light power at wavelength λ (the grey bump in the widget)'],
+      ['x̄, ȳ, z̄', 'the CIE 1931 colour matching functions; ȳ is also the eye’s brightness sensitivity, so Y is luminance'],
+      ['∫ … dλ', 'add up over all wavelengths: the shaded area in the widget'],
+      ['X, Y, Z', 'the colour in CIE XYZ'],
+    ], caption: 'Renderers do not store the measured tables: your demo uses an analytic fit by Wyman, Sloan and Shirley (2013) made of a few lopsided Gaussian bumps: very close to the measured tables, and cheap on a GPU.' },
+    { type: 'callout', kind: 'nerd', title: 'From XYZ to RGB: one fixed 3 × 3 matrix', html: `<p>The widget’s “linear RGB” numbers come from multiplying X, Y, Z by the standard matrix for [[linear rgb|linear]] sRGB (D65 white). Each output is a weighted sum of the three inputs; the result still needs the sRGB encoding of lesson 1 for the screen. In the exercise this is already done for you inside <code>spectrumRGB</code>.</p>${pre(`R =  3.2406·X − 1.5372·Y − 0.4986·Z
+G = −0.9689·X + 1.8758·Y + 0.0415·Z
+B =  0.0557·X − 0.2040·Y + 1.0570·Z`)}` },
     { type: 'callout', kind: 'nerd', title: 'Negative RGB', html: `<p>Pick 500 nm: its red component is negative. No mix of the sRGB primaries can reproduce a pure spectral cyan; it lies outside the sRGB [[gamut]]. That is not a bug in the formula. For rendering it is harmless, because we never display one wavelength alone: we average many, and the sum of a whole spectrum is (almost always) inside the gamut. Your demo clamps each wavelength’s RGB at 0 before averaging, a small and common simplification.</p>` },
     { type: 'quiz', q: 'Two lamps have different spectra but the same X, Y and Z. What does a person see?', options: [
       'The same colour: XYZ is exactly what the eye’s three cone types report, summarised',
@@ -304,15 +316,10 @@ Course.lesson({
 
     { type: 'h', text: 'Dispersion: why glass makes rainbows' },
     { type: 'text', html: `<p>Lesson 8 bent rays with Snell’s law using one [[refractive index]], n = 1.5 for glass. Really, n depends on wavelength: light slows down in glass more for violet than for red, so violet bends more. That is [[dispersion]]. A prism uses it to fan white light into a rainbow; raindrops do it in the sky; a cut diamond’s “fire” is the same effect, stronger.</p>
-<p>For clear glass in the visible range, Augustin-Louis Cauchy’s 1836 formula fits measurements well:</p>` },
-    { type: 'math', formula: 'n(λ) = <span class="hl">A</span> + <span class="hb">B</span> / λ²          n₁ · sin θ₁ = n₂(λ) · sin θ₂', legend: [
-      ['λ', 'wavelength, in micrometres (0.38 … 0.70) for the usual tables'],
-      ['A', 'the index the glass would have for very long wavelengths; about 1.5046 for BK7 crown glass'],
-      ['B', 'how strongly the index rises towards blue; about 0.0042 µm² for BK7'],
-      ['θ₁, θ₂', 'angles of the ray to the normal before and after the surface'],
-    ], caption: 'For BK7 this gives n = 1.531 at 400 nm and 1.513 at 700 nm: a difference of only about 1%, yet enough for a prism to separate the colours by more than a degree. In the exercise we use a B ten times larger, so the effect is easy to see in a small scene.' },
-    { type: 'widget', title: 'A prism', caption: 'A narrow beam of white light (13 wavelengths from 400 to 700 nm) enters a glass prism from the left. Each wavelength refracts by Snell’s law with its own n(λ) from Cauchy’s law. Set B to zero and the rainbow collapses into one white ray. Drag the beam angle.', setup(el, api) {
-      const st = { A: 1.5, B: 0.012, ang: -8 };
+<p>A prism shows it best. Two numbers describe the glass here: A, its overall index, and B, how much more violet is bent than red. The small plot in the corner shows the index for each wavelength.</p>` },
+    { type: 'widget', title: 'A prism', caption: 'A narrow beam of white light (13 wavelengths from 400 to 700 nm) enters a glass prism from the left. Each wavelength refracts by Snell’s law with its own index n(λ), plotted in the corner. Set B to zero and the rainbow collapses into one white ray.', setup(el, api) {
+      const st = { A: 1.5, B: 0.012, ang: -8, pin: false };
+      const nOf = lam => { const lu = lam / 1000; return st.pin ? st.A + st.B * (1 / (lu * lu) - 1 / (0.55 * 0.55)) : st.A + st.B / (lu * lu); };
       const refr = (d, n, eta) => { const ci = -(d[0] * n[0] + d[1] * n[1]); const k = 1 - eta * eta * (1 - ci * ci); if (k < 0) return null; const a = eta * ci - Math.sqrt(k); return [eta * d[0] + a * n[0], eta * d[1] + a * n[1]]; };
       const f = api.fig(el, (g, W, H) => {
         g.fillStyle = '#0b0c10'; g.fillRect(0, 0, W, H);
@@ -330,7 +337,7 @@ Course.lesson({
         g.globalCompositeOperation = 'lighter';
         const outs = [];
         for (let i = 0; i < 13; i++) {
-          const lam = 400 + 25 * i, lu = lam / 1000, n = st.A + st.B / (lu * lu), c = wlColour(lam);
+          const lam = 400 + 25 * i, n = nOf(lam), c = wlColour(lam);
           g.strokeStyle = `rgba(${c.join(',')},0.85)`; g.lineWidth = 2;
           let o = o0, d = d0, inside = false;
           for (let k = 0; k < 6; k++) {
@@ -348,9 +355,21 @@ Course.lesson({
         g.globalCompositeOperation = 'source-over';
         g.font = '600 12px -apple-system, system-ui, sans-serif'; g.fillStyle = '#ddd'; g.textAlign = 'left'; g.textBaseline = 'middle';
         g.fillText('white light', 14, 16);
-        const nn = l => st.A + st.B / (l * l / 1e6);
+        const pw = Math.min(150, W * 0.34), ph = 74, px = W - pw - 10, py = 22;
+        const n0 = nOf(700), n1 = nOf(400), lo = Math.min(n0, n1) - 0.005, hi = Math.max(n0, n1) + 0.005;
+        g.fillStyle = 'rgba(11,12,16,0.85)'; g.fillRect(px - 4, py - 4, pw + 8, ph + 22);
+        g.strokeStyle = 'rgba(200,225,255,0.5)'; g.lineWidth = 1; g.strokeRect(px, py, pw, ph);
+        for (let lam = 400; lam < 700; lam += 5) {
+          const c = wlColour(lam), x1 = px + (lam - 400) / 300 * pw, x2 = px + (lam + 5 - 400) / 300 * pw;
+          g.strokeStyle = `rgb(${c.join(',')})`; g.lineWidth = 2; g.beginPath();
+          g.moveTo(x1, py + ph - (nOf(lam) - lo) / (hi - lo) * ph); g.lineTo(x2, py + ph - (nOf(lam + 5) - lo) / (hi - lo) * ph); g.stroke();
+        }
+        g.font = '600 11px -apple-system, system-ui, sans-serif'; g.fillStyle = '#ddd'; g.textAlign = 'left';
+        g.fillText('n(λ)', px + 4, py + 10);
+        g.textAlign = 'center'; g.fillText('400 nm', px + 18, py + ph + 10); g.fillText('700 nm', px + pw - 18, py + ph + 10);
         const a = outs.find(x => x[0] === 400), b = outs.find(x => x[0] === 700);
-        ro.innerHTML = `n(400 nm) = ${nn(400).toFixed(4)} · n(550 nm) = ${nn(550).toFixed(4)} · n(700 nm) = ${nn(700).toFixed(4)}` + (a && b ? ` · violet and red leave ${(Math.abs(a[1] - b[1]) * 180 / Math.PI).toFixed(2)}° apart` : ' · some colours are trapped by total internal reflection');
+        const form = st.pin ? `n(λ) = A + B·(1/λ² − 1/0.55²)` : `n(λ) = A + B/λ²`;
+        ro.innerHTML = `${form}, λ in µm: n(400 nm) = ${nOf(400).toFixed(4)} · n(550 nm) = <b>${nOf(550).toFixed(4)}</b> · n(700 nm) = ${nOf(700).toFixed(4)}` + (a && b ? ` · violet and red leave ${(Math.abs(a[1] - b[1]) * 180 / Math.PI).toFixed(2)}° apart` : ' · some colours are trapped by total internal reflection');
       }, { height: 320 });
       const ro = api.readout(el);
       const upd = () => f.redraw();
@@ -358,42 +377,40 @@ Course.lesson({
       c.slider({ label: 'A', min: 1.3, max: 1.9, step: 0.01, value: st.A, onInput: v => { st.A = v; upd(); } });
       c.slider({ label: 'B (µm²)', min: 0, max: 0.05, step: 0.001, value: st.B, format: v => v.toFixed(3), onInput: v => { st.B = v; upd(); } });
       c.slider({ label: 'beam angle (°)', min: -30, max: 20, step: 0.5, value: st.ang, format: v => v.toFixed(1), onInput: v => { st.ang = v; upd(); } });
+      c.check({ label: 'keep green (550 nm) at exactly A', value: false, onChange: v => { st.pin = v; upd(); } });
       upd();
     } },
+    { type: 'callout', kind: 'try', html: '<p>Set B to 0: one white ray. Raise B slowly and watch the fan open; the corner plot tilts more and more. Then tick “keep green at exactly A” and move B again: green stays where it was, and only the other colours spread out around it. The exercise uses that version.</p>' },
+    { type: 'text', html: `<p>The index curve in the corner has a name. For clear glass in the visible range, Augustin-Louis Cauchy’s 1836 formula fits measurements well:</p>` },
+    { type: 'math', formula: 'n(λ) = <span class="hl">A</span> + <span class="hb">B</span> / λ²          n₁ · sin θ₁ = n₂(λ) · sin θ₂', legend: [
+      ['λ', 'wavelength, in micrometres (0.38 … 0.70) for the usual tables'],
+      ['A', 'the index the glass would have for very long wavelengths; about 1.5046 for BK7 crown glass'],
+      ['B', 'how strongly the index rises towards blue; about 0.0042 µm² for BK7'],
+      ['θ₁, θ₂', 'angles of the ray to the normal before and after the surface'],
+    ], caption: 'For BK7 this gives n = 1.531 at 400 nm and 1.513 at 700 nm: a difference of only about 1%, yet enough for a prism to separate the colours by more than a degree. In the exercise we use a B ten times larger, so the effect is easy to see in a small scene.' },
     { type: 'callout', kind: 'history', title: 'Newton’s prism', html: `<p>In 1666 Isaac Newton let sunlight through a hole in his shutter onto a prism and saw an elongated band of colours. The radical part was his second experiment: he isolated one colour with a slit and sent it through a second prism. It bent again but did not split any further. White light, he concluded, is a mixture, and the prism merely sorts it. Every spectral renderer is a computerised version of that experiment.</p>` },
 
     { type: 'h', text: 'One wavelength per path' },
     { type: 'text', html: `<p>A light path through dispersive glass bends differently for every wavelength, so a single path cannot carry “all colours” any more. The standard solution: when a path first meets dispersive glass, it <b>commits to one random wavelength</b> λ and follows the geometry for that λ only. Its colour contribution is then the RGB response to that single wavelength. Averaging thousands of paths with random wavelengths reassembles the full spectrum, a Monte Carlo integral over λ on top of the one over paths.</p>
 <p>Paths that never touch dispersive glass do not need a wavelength at all: they keep their ordinary RGB throughput, which is far less noisy. Your demo does exactly this “lazy” choice (<code>if (lambda == 0.0) …</code>).</p>
-<p>The only subtle part is the weight. It must be chosen so that a flat, white spectrum produces exactly (1, 1, 1) on average. Otherwise every refracted object gets a tint.</p>` },
-    { type: 'steps', title: 'Deriving the wavelength weight', items: [
-      { title: 'What we want', html: `<p>The RGB colour of a spectrum S(λ), normalised so that S(λ) = 1 everywhere (white) gives (1, 1, 1):</p>${pre(`RGB = ∫ S(λ) c(λ) dλ  /  ∫ c(λ) dλ        c(λ) = spectrumRGB(λ), per channel`)}` },
-      { title: 'One random wavelength', html: `<p>Monte Carlo (lesson 10): pick λ with density p(λ), estimate the integral by value ÷ density. With λ uniform on [380, 700], p = 1/320 per nm:</p>${pre(`∫ S(λ) c(λ) dλ  ≈  S(λ) c(λ) / (1/320)  =  320 · S(λ) c(λ)`)}` },
-      { title: 'Normalise', html: `<p>Divide by ∫ c(λ) dλ = 320 · (average of c over the range). The 320s cancel:</p>${pre(`weight = c(λ) / average(c)  =  spectrumRGB(λ) / SPEC_NORM`)}<p><code>SPEC_NORM</code> is the average of spectrumRGB over 380–700 nm, computed once: (0.5503, 0.3604, 0.3416). Your demo computes the same numbers in JavaScript (<code>specNorm()</code>) and passes them as a uniform.</p>` },
-      { title: 'Combine with the path', html: `<p>Multiply the path’s throughput by this weight once, at the moment the wavelength is chosen. From then on S(λ) is whatever the path picks up: the geometry (which depends on λ through n(λ)) and the light it finally finds.</p>` },
-    ] },
-    { type: 'math', formula: 'λ = 380 + 320·ξ,     T ← T · <span class="hl">spectrumRGB(λ) / SPEC_NORM</span>\nn(λ) = 1.5 + B · (1/λ² − 1/0.55²)      (λ in µm)', legend: [
-      ['ξ', 'a uniform random number in [0, 1)'],
-      ['T', 'the path’s RGB throughput'],
-      ['SPEC_NORM', 'the average of spectrumRGB(λ) over 380–700 nm, per channel'],
-      ['B', 'Cauchy’s B; the −1/0.55² term shifts A so that n(550 nm) = 1.5 exactly, which keeps the glass’s average look unchanged'],
-    ] },
-    { type: 'widget', title: 'Does white stay white?', caption: 'Each click traces paths that pick a random wavelength and add its weighted colour to a running average, as a spectral renderer does for white light. Only the correct normalisation converges to white (1, 1, 1). The strip shows the last few samples: each one is a single, saturated spectral colour.', setup(el, api) {
+<p>The only subtle part is the weight: how much colour one wavelength contributes. White light, the same amount of every wavelength, must average to exactly (1, 1, 1). Otherwise every refracted object gets a tint. Try the obvious choice first: use the RGB colour of the wavelength, <code>spectrumRGB(λ)</code>, as it is.</p>` },
+    { type: 'widget', title: 'Does white stay white?', caption: 'Each click traces paths that pick a random wavelength and add its weighted colour to a running average, as a spectral renderer does for white light. The strip shows the last few samples: each one is a single, saturated spectral colour. Compare the weights.', setup(el, api) {
       const modes = {
-        norm: { name: 'spectrumRGB(λ) / SPEC_NORM', fn: l => xyz2rgb(cmf(l)).map((v, k) => Math.max(0, v) / SPEC_NORM[k]) },
-        raw: { name: 'spectrumRGB(λ), no normalisation', fn: l => xyz2rgb(cmf(l)).map(v => Math.max(0, v)) },
+        raw: { name: 'spectrumRGB(λ), as it is', fn: l => xyz2rgb(cmf(l)).map(v => Math.max(0, v)) },
         hue: { name: 'display colour of λ (brightest channel = 1)', fn: l => { const r = xyz2rgb(cmf(l)).map(v => Math.max(0, v)); const m = Math.max(...r, 1e-6); return r.map(v => v / m); } },
+        norm: { name: 'spectrumRGB(λ) / SPEC_NORM', fn: l => xyz2rgb(cmf(l)).map((v, k) => Math.max(0, v) / SPEC_NORM[k]) },
       };
-      const st = { mode: 'norm', sum: [0, 0, 0], n: 0, last: [] };
-      const add = k => { for (let i = 0; i < k; i++) { const l = 380 + 320 * Math.random(); const c = modes[st.mode].fn(l); for (let j = 0; j < 3; j++) st.sum[j] += c[j]; st.n++; st.last.push(l); } st.last = st.last.slice(-40); };
+      const st = { mode: 'raw', sum: [0, 0, 0], n: 0, last: [], lastL: 0 };
+      const add = k => { for (let i = 0; i < k; i++) { const l = 380 + 320 * Math.random(); const c = modes[st.mode].fn(l); for (let j = 0; j < 3; j++) st.sum[j] += c[j]; st.n++; st.last.push(l); st.lastL = l; } st.last = st.last.slice(-40); };
       const f = api.fig(el, (g, W, H) => {
         g.clearRect(0, 0, W, H);
         const mute = api.css('--mute'), line = api.css('--line');
         const avg = st.n ? st.sum.map(v => v / st.n) : [0, 0, 0];
         const m = Math.max(1, ...avg);
-        g.fillStyle = `rgb(${avg.map(v => srgbByte(v / m)).join(',')})`; g.fillRect(16, 16, 120, 120); g.strokeStyle = line; g.strokeRect(16, 16, 120, 120);
-        api.text(g, 'running average', 76, 148, mute, 'center', 11);
-        const bx = 160, bw = W - bx - 20;
+        const sq = Math.min(120, W * 0.28);
+        g.fillStyle = `rgb(${avg.map(v => srgbByte(v / m)).join(',')})`; g.fillRect(12, 16, sq, sq); g.strokeStyle = line; g.strokeRect(12, 16, sq, sq);
+        api.text(g, 'running average', 12 + sq / 2, sq + 28, mute, 'center', 11);
+        const bx = sq + 28, bw = W - bx - 12;
         ['R', 'G', 'B'].forEach((nm, k) => {
           const y = 22 + k * 34;
           g.fillStyle = line; g.fillRect(bx, y, bw, 18);
@@ -407,14 +424,36 @@ Course.lesson({
         api.text(g, 'last samples', bx, 158, mute, 'left', 10);
       }, { height: 170 });
       const ro = api.readout(el);
-      const upd = () => { f.redraw(); ro.innerHTML = `${st.n.toLocaleString()} samples · weight = ${modes[st.mode].name}`; };
+      const f3 = c => '(' + c.map(v => v.toFixed(3)).join(', ') + ')';
+      const upd = () => {
+        f.redraw();
+        const l = st.lastL, raw = xyz2rgb(cmf(l)).map(v => Math.max(0, v)), w = modes[st.mode].fn(l);
+        const avg = st.n ? st.sum.map(v => v / st.n) : [0, 0, 0];
+        ro.innerHTML = `${st.n.toLocaleString()} samples · weight = ${modes[st.mode].name} · average ${f3(avg)} (target (1, 1, 1))` +
+          (st.n ? `<br>last sample: λ = ${l.toFixed(1)} nm → spectrumRGB = ${f3(raw)} → weight ${f3(w)}` + (st.mode === 'norm' ? ` = ${f3(raw)} / SPEC_NORM ${f3(SPEC_NORM)}` : '') : '');
+      };
+      const clear = () => { st.sum = [0, 0, 0]; st.n = 0; st.last = []; };
       const c = api.controls(el);
-      c.select({ label: 'Weight', options: Object.entries(modes).map(([k, v]) => [k, v.name]), value: 'norm', onChange: v => { st.mode = v; st.sum = [0, 0, 0]; st.n = 0; st.last = []; upd(); } });
+      c.select({ label: 'Weight', options: Object.entries(modes).map(([k, v]) => [k, v.name]), value: st.mode, onChange: v => { st.mode = v; clear(); add(10); upd(); } });
       c.button({ label: '+10 paths', primary: true, onClick: () => { add(10); upd(); } });
       c.button({ label: '+1000 paths', onClick: () => { add(1000); upd(); } });
-      c.button({ label: 'Reset', onClick: () => { st.sum = [0, 0, 0]; st.n = 0; st.last = []; upd(); } });
+      c.button({ label: 'Reset', onClick: () => { clear(); upd(); } });
       add(10); upd();
     } },
+    { type: 'callout', kind: 'try', html: `<p>With the weight “as it is”, press +1000 a few times: the average settles near (${SPEC_NORM.map(v => v.toFixed(2)).join(', ')}), a dim pink, not white. The display colours are no better. Now pick the last weight: it divides by exactly those numbers, called <code>SPEC_NORM</code>, and the average goes to (1, 1, 1).</p>` },
+    { type: 'text', html: `<p>So the fix is to divide by the average colour of all wavelengths. Here is why that is exactly right, in four steps.</p>` },
+    { type: 'steps', title: 'Deriving the wavelength weight', items: [
+      { title: 'What we want', html: `<p>The RGB colour of a spectrum S(λ), normalised so that S(λ) = 1 everywhere (white) gives (1, 1, 1):</p>${pre(`RGB = ∫ S(λ) c(λ) dλ  /  ∫ c(λ) dλ        c(λ) = spectrumRGB(λ), per channel`)}` },
+      { title: 'One random wavelength', html: `<p>Monte Carlo (lesson 10): pick λ with density p(λ), estimate the integral by value ÷ density. With λ uniform on [380, 700], p = 1/320 per nm:</p>${pre(`∫ S(λ) c(λ) dλ  ≈  S(λ) c(λ) / (1/320)  =  320 · S(λ) c(λ)`)}` },
+      { title: 'Normalise', html: `<p>Divide by ∫ c(λ) dλ = 320 · (average of c over the range). The 320s cancel:</p>${pre(`weight = c(λ) / average(c)  =  spectrumRGB(λ) / SPEC_NORM`)}<p><code>SPEC_NORM</code> is the average of spectrumRGB over 380–700 nm, computed once: (0.5503, 0.3604, 0.3416). Your demo computes the same numbers in JavaScript (<code>specNorm()</code>) and passes them as a uniform.</p>` },
+      { title: 'Combine with the path', html: `<p>Multiply the path’s throughput by this weight once, at the moment the wavelength is chosen. From then on S(λ) is whatever the path picks up: the geometry (which depends on λ through n(λ)) and the light it finally finds.</p>` },
+    ] },
+    { type: 'math', formula: 'λ = 380 + 320·ξ,     T ← T · <span class="hl">spectrumRGB(λ) / SPEC_NORM</span>\nn(λ) = 1.5 + B · (1/λ² − 1/0.55²)      (λ in µm)', legend: [
+      ['ξ', 'a uniform random number in [0, 1)'],
+      ['T', 'the path’s RGB throughput'],
+      ['SPEC_NORM', 'the average of spectrumRGB(λ) over 380–700 nm, per channel'],
+      ['B', 'Cauchy’s B; the −1/0.55² term shifts A so that n(550 nm) = 1.5 exactly, which keeps the glass’s average look unchanged'],
+    ] },
     { type: 'callout', kind: 'nerd', title: 'Hero wavelengths and the colour noise', html: `<p>Each spectral path contributes one saturated colour, so glass converges with coloured speckles before it settles. Production renderers reduce this with “hero wavelength” sampling (Wilkie et al., 2014): each path carries four wavelengths spread across the spectrum, and splits only when dispersion actually separates them. Another shortcut in our renderer: materials like the gold are still RGB. A fully spectral renderer would also give metals, paints and lights spectral data, which matters for effects like the colour of skin under fluorescent light.</p>` },
     { type: 'code', id: 'rainbow', lang: 'glsl', title: 'A crystal ball throws a rainbow', canvas: [480, 270], accumulate: true, samplesPerFrame: 16, probeFrame: 1024,
       glslPrelude: SPEC_PRELUDE,
@@ -580,6 +619,59 @@ if (lum > 150.0) c *= 150.0 / lum;                         // firefly clamp
 vec4 prev = uFrame == 0u ? vec4(0) : texelFetch(uPrev, ip, 0);
 outColor = prev + vec4(c, 1.0);`)}<p>A NaN guard (one bad sample would poison a pixel’s sum forever), the firefly clamp, and progressive accumulation into the float texture (${ref(16)}). The view modes “Surface normals” and “Albedo” (<code>uMode</code> 1 and 2) return early from <code>radiance()</code> with debug colours, exactly the “debug by colour” trick of ${ref(15)}.</p>` },
     ] },
+    { type: 'text', html: `<p>One idea in <code>evalBsdf</code> is new: a sampler that is a <b>mixture</b>. Plastic flips a coin, then samples either the glossy coat or the diffuse base. Which pdf do you divide by? Try both on a one-dimensional toy, where the true answer is known.</p>` },
+    { type: 'widget', title: 'Two samplers, one pdf', caption: 'We estimate the area under f (black), which is exactly 1.8. Strategy A (grey) picks x uniformly in [0, 1]; strategy B (blue) picks x only in [0.6, 0.8], where f is high. Each sample uses A with probability 0.7 and B with 0.3. The violet line is the pdf of the whole mixture. Compare dividing by the pdf of the branch that fired with dividing by the mixture pdf.', setup(el, api) {
+      const PA = 0.7, B0 = 0.6, B1 = 0.8, pB = 1 / (B1 - B0), TRUE = 1 + 4 * (B1 - B0);
+      const fx = x => x >= B0 && x < B1 ? 5 : 1;
+      const pdfA = () => 1, pdfB = x => x >= B0 && x < B1 ? pB : 0, pdfMix = x => PA * pdfA(x) + (1 - PA) * pdfB(x);
+      const st = { mode: 'branch', sum: 0, n: 0, last: [] };
+      const add = k => {
+        for (let i = 0; i < k; i++) {
+          const useA = Math.random() < PA, x = useA ? Math.random() : B0 + (B1 - B0) * Math.random();
+          const p = st.mode === 'mix' ? pdfMix(x) : (useA ? pdfA(x) : pdfB(x));
+          const v = fx(x) / p;
+          st.sum += v; st.n++; st.last.push({ x, useA, p, v });
+        }
+        st.last = st.last.slice(-60);
+      };
+      const f = api.fig(el, (g, W, H) => {
+        g.clearRect(0, 0, W, H);
+        const ink = api.css('--ink'), mute = api.css('--mute'), nrm = api.css('--nrm'), vio = api.css('--vio'), ray = api.css('--ray'), line = api.css('--line');
+        const pl = 30, pr = W - 14, pt = 14, pb = H - 70, X = x => pl + x * (pr - pl), Y = v => pb - v / 5.5 * (pb - pt);
+        api.line(g, [pl, pb], [pr, pb], line, 1);
+        [0, 1, 5].forEach(v => api.text(g, String(v), pl - 6, Y(v), mute, 'right', 10));
+        const curve = (fn, col, w, dash) => { g.strokeStyle = col; g.lineWidth = w; g.setLineDash(dash || []); g.beginPath(); for (let i = 0; i <= 400; i++) { const x = i / 400; i ? g.lineTo(X(x), Y(fn(Math.min(x, 0.9999)))) : g.moveTo(X(x), Y(fn(x))); } g.stroke(); g.setLineDash([]); };
+        g.fillStyle = ink; g.globalAlpha = 0.08; g.fillRect(X(0), Y(1), X(1) - X(0), pb - Y(1)); g.fillRect(X(B0), Y(5), X(B1) - X(B0), Y(1) - Y(5)); g.globalAlpha = 1;
+        curve(fx, ink, 2.2);
+        curve(pdfA, mute, 1.5, [5, 4]);
+        curve(pdfB, nrm, 1.5, [5, 4]);
+        curve(pdfMix, vio, 2);
+        st.last.forEach(s => api.line(g, [X(s.x), pb + 4], [X(s.x), pb + 14], s.useA ? mute : nrm, 1.5));
+        api.text(g, 'f', X(0.3), Y(1) - 10, ink, 'center', 12, 700);
+        api.text(g, 'mixture pdf', X(0.7), Y(pdfMix(0.7)) - 10, vio, 'center', 11, 600);
+        const avg = st.n ? st.sum / st.n : 0, by = H - 34, bw = pr - pl, sc = v => Math.min(1, v / (TRUE * 1.5)) * bw;
+        g.fillStyle = line; g.fillRect(pl, by, bw, 14);
+        g.fillStyle = Math.abs(avg - TRUE) < 0.05 ? api.css('--ok') : ray; g.fillRect(pl, by, sc(avg), 14);
+        api.line(g, [pl + sc(TRUE), by - 4], [pl + sc(TRUE), by + 18], ink, 2);
+        api.text(g, `average ${avg.toFixed(3)}`, pl + 4, by + 7, ink, 'left', 11, 600);
+        api.text(g, `true area ${TRUE.toFixed(1)}`, pl + sc(TRUE) + 4, by - 9, ink, 'left', 10);
+      }, { height: 280 });
+      const ro = api.readout(el);
+      const upd = () => {
+        f.redraw();
+        const s = st.last[st.last.length - 1];
+        ro.innerHTML = `${st.n.toLocaleString()} samples · average f/pdf = <b>${(st.n ? st.sum / st.n : 0).toFixed(3)}</b>, true area ${TRUE.toFixed(1)}` + (s ? `<br>last sample: strategy ${s.useA ? 'A' : 'B'}, x = ${s.x.toFixed(3)}, f = ${fx(s.x)}, ` +
+          (st.mode === 'mix' ? `mixture pdf = ${PA}·${pdfA(s.x)} + ${(1 - PA).toFixed(1)}·${pdfB(s.x)} = ${s.p.toFixed(2)}` : `pdf of strategy ${s.useA ? 'A' : 'B'} alone = ${s.p.toFixed(2)}`) + ` → f / pdf = <b>${s.v.toFixed(3)}</b>` : '');
+      };
+      const clear = () => { st.sum = 0; st.n = 0; st.last = []; };
+      const c = api.controls(el);
+      c.select({ label: 'Divide by', options: [['branch', 'the pdf of the branch that fired'], ['mix', 'the mixture pdf']], value: st.mode, onChange: v => { st.mode = v; clear(); upd(); } });
+      c.button({ label: '+100 samples', primary: true, onClick: () => { add(100); upd(); } });
+      c.button({ label: '+10000 samples', onClick: () => { add(10000); upd(); } });
+      c.button({ label: 'Reset', onClick: () => { clear(); upd(); } });
+      upd();
+    } },
+    { type: 'callout', kind: 'try', html: '<p>With “the branch that fired”, add 10,000 samples several times: the average settles near 1.56, not 1.8. The x values between 0.6 and 0.8 can come from <i>both</i> strategies, so how often they really appear is set by the mixture, not by either branch alone. Dividing by one branch’s pdf gives those samples the wrong weight. Switch to the mixture pdf: the average goes to 1.8.</p>' },
     { type: 'quiz', q: 'In the demo, the plastic material picks the GGX coat with probability 0.3 and the diffuse base with 0.7. Why does <code>evalBsdf</code> return <code>pdf = 0.3·pdfSpec + 0.7·NoL/π</code> even when the diffuse branch was chosen?', options: [
       { text: 'To make the image brighter', why: 'A pdf only normalises; the right pdf makes the estimate unbiased, not brighter.' },
       'Because the same direction could have been produced by either branch, so its true probability density is the mixture of both',

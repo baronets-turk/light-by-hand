@@ -170,18 +170,45 @@ const float FOCUS = 5.4;        // distance (along forward) of the plane that is
 void mainImage(out vec4 fragColor, in vec2 fragCoord) {
   Camera cam = orbitCamera();
 
-  // TODO 1 (anti-aliasing): jitter the position inside the pixel by a random offset in [-0.5, 0.5)
-  vec2 px = fragCoord;
+  vec2 px = fragCoord + vec2(random(), random()) - 0.5;   // jitter (done)
   vec2 p = (2.0 * px - iResolution.xy) / iResolution.y;
   vec3 d = normalize(cam.forward + cam.tanHalf * (p.x * cam.right + p.y * cam.up));
   vec3 o = cam.pos;
 
-  // TODO 2 (depth of field): find where this pinhole ray meets the focus plane,
+  // TODO (depth of field): find where this pinhole ray meets the focus plane,
   //   pick a random point on the lens disc (radius APERTURE, in the right/up plane),
   //   and shoot from there through the focus point.
 
   fragColor = vec4(clampFireflies(radiance(o, d)), 1.0);
 }`;
+
+const EDGE_TEST = `
+// A test strip for anti-aliasing: a vertical edge at x = 32.25 pixels, white on the left.
+// It cuts pixel column 32 (which spans 32.0 .. 33.0) at one quarter of its width.
+vec3 edgeTest(vec2 px) { return vec3(px.x < 32.25 ? 1.0 : 0.0); }`;
+
+const AA_BODY = `
+  if (fragCoord.x < 64.0 && fragCoord.y < 16.0) {   // the test strip in the bottom-left corner
+    fragColor = vec4(edgeTest(px), 1.0);
+    return;
+  }
+  vec2 p = (2.0 * px - iResolution.xy) / iResolution.y;
+  vec3 d = normalize(cam.forward + cam.tanHalf * (p.x * cam.right + p.y * cam.up));
+  fragColor = vec4(clampFireflies(radiance(cam.pos, d)), 1.0);
+}`;
+
+const AA_STARTER = `void mainImage(out vec4 fragColor, in vec2 fragCoord) {
+  Camera cam = orbitCamera();
+
+  // TODO: jitter: add a random offset in [-0.5, 0.5) to both coordinates
+  vec2 px = fragCoord;
+` + AA_BODY;
+
+const AA_SOLUTION = `void mainImage(out vec4 fragColor, in vec2 fragCoord) {
+  Camera cam = orbitCamera();
+
+  vec2 px = fragCoord + vec2(random(), random()) - 0.5;   // a new random point inside the pixel every frame
+` + AA_BODY;
 
 const LENS_SOLUTION = `const float APERTURE = 0.15;   // lens radius, in scene units
 const float FOCUS = 5.4;        // distance (along forward) of the plane that is sharp: the silver ball
@@ -287,15 +314,10 @@ Course.lesson({
     { type: 'h', text: 'A pixel is a little square, not a point' },
     { type: 'text', html: `<p>So far every pixel shot its ray through the pixel’s exact centre. A pixel near the edge of a sphere is then either fully “sphere” or fully “floor”, nothing in between, and edges become staircases. A camera sensor does not work like that: each sensor cell collects all the light that falls on its little square. Its value is the <b>average</b> of the image over the pixel’s area.</p>
 <p>An average over an area is an integral, and you know how to compute integrals by now: Monte Carlo. Pick random points inside the pixel, trace a ray through each, average. Better still, our renderer is <i>already</i> averaging many samples per pixel over time. If every frame shoots through a different random point of the pixel ([[jitter]]), [[anti-aliasing]] comes for free, with zero extra cost.</p>` },
-    { type: 'math', formula: 'pixel = (1 / area) ∫<sub>pixel</sub> L(x, y) dx dy  ≈  (1/N) Σ L(x + <span class="hl">ξ₁ − ½</span>, y + <span class="hl">ξ₂ − ½</span>)', legend: [
-      ['L(x, y)', 'the radiance seen through the image point (x, y)'],
-      ['area', 'the pixel’s area: 1 in pixel units'],
-      ['ξ₁, ξ₂', 'two fresh random numbers in [0, 1) per sample, so the offset is in [−½, ½)'],
-      ['N', 'number of samples: the frames accumulated so far'],
-    ] },
-    { type: 'widget', title: 'Coverage of a pixel', caption: 'A magnified 10 × 6 pixel patch with a dark shape whose edge you can drag (the two handles). Each pixel’s grey level is its estimated coverage. Dots show where the samples landed: filled when they hit the shape. Compare one centre sample with many jittered ones.', setup(el, api) {
+    { type: 'widget', title: 'Coverage of a pixel', caption: 'A magnified 10 × 6 pixel patch with a dark shape whose edge you can drag (the two handles). Each pixel’s grey level is its estimated coverage. Dots show where the samples landed: orange when they hit the shape. Hover a pixel to read its numbers. Compare one centre sample with many jittered ones.', setup(el, api) {
       const PW = 10, PH = 6;
-      const st = { a: [0.8, 5.6], b: [9.3, 0.6], mode: 'centre', n: 16, seed: 1 };
+      const st = { a: [0.8, 5.6], b: [9.3, 0.6], mode: 'centre', n: 16, seed: 1, hov: null };
+      let cells = [];
       let rnd = 1;
       const rand = () => { rnd = (Math.imul(rnd, 1664525) + 1013904223) >>> 0; return rnd / 4294967296; };
       const inside = (x, y) => { const ax = st.a[0], ay = st.a[1], bx = st.b[0], by = st.b[1]; return (bx - ax) * (y - ay) - (by - ay) * (x - ax) > 0; };
@@ -314,11 +336,13 @@ Course.lesson({
         geo = { x0, y0, cell };
         let err = 0;
         const dots = [];
+        cells = [];
         for (let j = 0; j < PH; j++) for (let i = 0; i < PW; i++) {
           const s = samples(i, j);
           let hit = 0; s.forEach(p => { const h = inside(p[0], p[1]); if (h) hit++; dots.push([p[0], p[1], h]); });
           const est = hit / s.length;
           let tr = 0; for (let u = 0; u < 24; u++) for (let v = 0; v < 24; v++) if (inside(i + (u + 0.5) / 24, j + (v + 0.5) / 24)) tr++;
+          cells.push({ s, hit, est, tr: tr / 576 });
           err += Math.abs(est - tr / 576);
           const gv = Math.round(255 * Math.pow(0.92 - 0.82 * est, 1 / 2.2));
           g.fillStyle = `rgb(${gv},${gv},${Math.min(255, gv + 6)})`;
@@ -330,9 +354,24 @@ Course.lesson({
         api.line(g, A, B, api.css('--vio'), 1.5, [5, 4]);
         api.knob(g, A, api.css('--vio')); api.knob(g, B, api.css('--vio'));
         f.err = err / (PW * PH);
-        if (ro) ro.innerHTML = `average |estimated − true coverage| per pixel: <b>${f.err.toFixed(3)}</b> · ${st.mode === 'centre' ? '1 sample' : (st.mode === 'grid' ? Math.round(Math.sqrt(st.n)) ** 2 : st.n) + ' samples'} per pixel`;
+        let hv = 'Hover a pixel to see its samples counted.';
+        if (st.hov) {
+          const [hi, hj] = st.hov, cl = cells[hj * PW + hi];
+          g.strokeStyle = api.css('--ink'); g.lineWidth = 2.5; g.strokeRect(x0 + hi * cell, y0 + hj * cell, cell - 1, cell - 1);
+          const p0 = cl.s[0], xi = [p0[0] - hi, p0[1] - hj];
+          hv = `pixel (${hi}, ${hj}): <b>${cl.hit}</b> of ${cl.s.length} samples inside → estimated coverage ${cl.hit} / ${cl.s.length} = <b>${cl.est.toFixed(3)}</b> · true coverage ${cl.tr.toFixed(3)}<br>` +
+            (st.mode === 'jitter' ? `its first sample: ξ₁ = ${xi[0].toFixed(3)}, ξ₂ = ${xi[1].toFixed(3)} → offset from the centre (ξ₁ − ½, ξ₂ − ½) = (${(xi[0] - 0.5).toFixed(3)}, ${(xi[1] - 0.5).toFixed(3)})` : st.mode === 'centre' ? 'one sample at offset (0, 0): the coverage can only be 0 or 1' : `a fixed grid: the same offsets in every pixel and every frame`);
+        }
+        if (ro) ro.innerHTML = `average |estimated − true coverage| per pixel: <b>${f.err.toFixed(3)}</b> · ${st.mode === 'centre' ? '1 sample' : (st.mode === 'grid' ? Math.round(Math.sqrt(st.n)) ** 2 : st.n) + ' samples'} per pixel<br>${hv}`;
       }, { height: 300 });
       const ro = api.readout(el);
+      f.canvas.addEventListener('pointermove', e => {
+        if (!geo) return;
+        const r = f.canvas.getBoundingClientRect();
+        const i = Math.floor((e.clientX - r.left - geo.x0) / geo.cell), j = Math.floor((e.clientY - r.top - geo.y0) / geo.cell);
+        const nh = i >= 0 && j >= 0 && i < PW && j < PH ? [i, j] : null;
+        if (String(nh) !== String(st.hov)) { st.hov = nh; f.redraw(); }
+      });
       api.drag(f, () => geo ? [
         { x: geo.x0 + st.a[0] * geo.cell, y: geo.y0 + st.a[1] * geo.cell, set: (x, y) => { st.a = [(x - geo.x0) / geo.cell, (y - geo.y0) / geo.cell]; } },
         { x: geo.x0 + st.b[0] * geo.cell, y: geo.y0 + st.b[1] * geo.cell, set: (x, y) => { st.b = [(x - geo.x0) / geo.cell, (y - geo.y0) / geo.cell]; } },
@@ -343,10 +382,80 @@ Course.lesson({
       c.button({ label: 'New random samples', onClick: () => { st.seed++; f.redraw(); } });
     } },
     { type: 'callout', kind: 'intuition', title: 'Why random beats a regular grid', html: `<p>A regular grid of 4 × 4 samples gives 17 possible coverage values, and for edges that line up with the grid it can still be visibly wrong in a repeating pattern. Random positions trade that pattern for noise, which keeps falling as samples accumulate and which the eye forgives much more easily. Production renderers use “stratified” or low-discrepancy points: random, but spread evenly.</p>` },
+    { type: 'text', html: `<p>What the widget counted, written as a formula: a pixel’s value is the average of the image over its little square, and we estimate that average with random points inside it. Each sample needs two random numbers, ξ₁ and ξ₂ (the Greek letter “xi”), one per axis. Subtracting ½ moves the range from [0, 1) to [−½, ½), centred on the pixel.</p>` },
+    { type: 'math', formula: 'pixel = (1 / area) ∫<sub>pixel</sub> L(x, y) dx dy  ≈  (1/N) Σ L(x + <span class="hl">ξ₁ − ½</span>, y + <span class="hl">ξ₂ − ½</span>)', legend: [
+      ['L(x, y)', 'the radiance seen through the image point (x, y)'],
+      ['area', 'the pixel’s area: 1 in pixel units'],
+      ['ξ₁, ξ₂', 'two fresh random numbers in [0, 1) per sample, so the offset is in [−½, ½)'],
+      ['N', 'number of samples: the frames accumulated so far'],
+      ['x, y', 'the pixel’s centre, which is what fragCoord holds'],
+    ] },
+    { type: 'code', id: 'aa-dof', lang: 'glsl', title: 'Jittered pixels', canvas: [480, 270], accumulate: true, samplesPerFrame: 8, probeFrame: 512,
+      glslPrelude: SCENE + EDGE_TEST,
+      task: `<p>The whole path tracer from lesson 16 is in the read-only code, plus a <code>Camera</code> struct (<code>pos</code>, <code>forward</code>, <code>right</code>, <code>up</code>, <code>tanHalf</code>) and <code>orbitCamera()</code>. Add [[anti-aliasing]]: before computing <code>p</code>, add a random offset in [−0.5, 0.5) to both coordinates of <code>fragCoord</code>.</p>
+<p>The bottom-left corner shows a small test strip: an edge at x = 32.25 pixels, white on its left. Pixel column 32 covers x from 32 to 33, so a quarter of it is white. Without jitter its centre (32.5) is on the dark side and the column is black. With jitter it settles at coverage 0.25. Zoom in on the strip, then look at the edges of the balls.</p>`,
+      starter: AA_STARTER,
+      solution: AA_SOLUTION,
+      hints: ['<code>random()</code> is in [0, 1); <code>random() - 0.5</code> is in [−0.5, 0.5).', 'Two at once: <code>vec2 px = fragCoord + vec2(random(), random()) - 0.5;</code>'],
+      probes: [
+        { at: [0.0677083, 0.0314815], rgb: [0.594, 0.594, 0.594], tol: 0.07, msg: 'test strip, pixel column 32: a quarter covered, so its average is 0.25 (0.59 on screen after the display curve)' },
+        { at: [0.0656250, 0.0314815], rgb: [0.888, 0.888, 0.888], tol: 0.03, msg: 'test strip, column 31: fully on the white side' },
+        { at: [0.0697917, 0.0314815], rgb: [0, 0, 0], tol: 0.03, msg: 'test strip, column 33: fully on the dark side' },
+      ] },
 
     { type: 'h', text: 'Depth of field with a thin lens' },
     { type: 'text', html: `<p>A pinhole camera sees everything sharp. Real cameras gather light through a lens with a finite opening, the [[aperture]], and only one distance, the focus distance, is perfectly sharp. A point nearer or farther is smeared into a little disc, the [[circle of confusion]]. That is [[depth of field]], and it is the single strongest cue that tells your eye “this is a photograph”.</p>
-<p>The [[thin lens]] model gives a beautifully simple recipe for a path tracer. All rays that leave from anywhere on the lens and pass through the same point of the <b>focus plane</b> belong to the same pixel. So, for each sample:</p>` },
+<p>The [[thin lens]] model gives a simple rule for a path tracer: all rays that leave from anywhere on the lens and pass through the same point of the <b>focus plane</b> belong to the same pixel. Look at it from the side before any code.</p>` },
+    { type: 'widget', title: 'Thin lens, side view', caption: 'The lens is on the left, the dashed line is the focus plane. “One pixel’s rays”: the dashed ray is the pinhole ray of one pixel; every lens ray of that pixel passes through the same focus point. “One object point”: drag the point; the orange bar on the focus plane is its blur disc. Vertical scale is exaggerated so the lens is visible.', setup(el, api) {
+      const st = { mode: 'pixel', a: 0.15, F: 5.4, s: 9, h: 0.5, py: 0.5 };
+      const MAXD = 14, TH = Math.tan(20 * Math.PI / 180);
+      let geo = null;
+      const f = api.fig(el, (g, W, H) => {
+        g.clearRect(0, 0, W, H);
+        const ink = api.css('--ink'), mute = api.css('--mute'), ray = api.css('--ray'), nrm = api.css('--nrm'), vio = api.css('--vio');
+        const VS = st.mode === 'pixel' ? 1.5 : 5;
+        const x0 = 50, sx = (W - x0 - 20) / MAXD, cy = H / 2, sy = sx * VS;
+        const X = x => x0 + x * sx, Y = y => cy - y * sy;
+        geo = { X, Y, sx, sy, x0, cy };
+        api.line(g, [X(0), cy], [X(MAXD), cy], api.css('--line'), 1);
+        g.fillStyle = nrm; g.globalAlpha = 0.3; g.beginPath(); g.ellipse(X(0), cy, 6, Math.max(1, st.a * sy), 0, 0, 7); g.fill(); g.globalAlpha = 1;
+        api.line(g, [X(0), Y(st.a)], [X(0), Y(-st.a)], nrm, 3);
+        api.text(g, 'lens', X(0), Y(st.a) - 12, nrm, 'center', 12, 600);
+        api.line(g, [X(st.F), 14], [X(st.F), H - 14], mute, 1.5, [6, 5]);
+        api.text(g, `focus plane F = ${st.F.toFixed(1)}`, X(st.F), H - 6, mute, 'center', 11);
+        if (st.mode === 'pixel') {
+          const len = Math.hypot(1, st.py * TH), d = [1 / len, st.py * TH / len];
+          const tF = st.F / d[0], fp = [d[0] * tF, d[1] * tF];
+          api.line(g, [X(0), Y(0)], [X(MAXD), Y(d[1] / d[0] * MAXD)], ink, 1.2, [5, 4]);
+          [-1, -0.5, 0, 0.5, 1].forEach(k => { const yl = k * st.a, sl = (fp[1] - yl) / fp[0]; api.line(g, [X(0), Y(yl)], [X(MAXD), Y(yl + sl * MAXD)], ray, 1.5); api.circle(g, [X(0), Y(yl)], 3, null, ray); });
+          api.knob(g, [X(fp[0]), Y(fp[1])], vio);
+          api.text(g, 'focus point', X(fp[0]) + 12, Y(fp[1]) - 14, vio, 'left', 11, 600);
+          ro.innerHTML = `pixel height p.y = ${st.py.toFixed(2)} → pinhole direction d = normalize(forward + tanHalf·p.y·up) = (${d[0].toFixed(3)}, ${d[1].toFixed(3)})<br>` +
+            `dot(d, forward) = <b>${d[0].toFixed(3)}</b>: each unit along d moves only that much forward · FOCUS / dot(d, forward) = ${st.F.toFixed(1)} / ${d[0].toFixed(3)} = <b>${tF.toFixed(3)}</b> units along d<br>` +
+            `focusPoint = pos + d·${tF.toFixed(3)} = (<b>${fp[0].toFixed(2)}</b>, ${fp[1].toFixed(2)}): its forward distance is exactly FOCUS. The 5 lens rays start at different heights and all pass through it.`;
+        } else {
+          const P = [st.s, st.h];
+          const ends = [st.a, -st.a].map(yl => yl + (P[1] - yl) * st.F / P[0]);
+          const far = Math.max(P[0], st.F);
+          [st.a, -st.a].forEach(yl => { const yEnd = yl + (P[1] - yl) * far / P[0]; api.line(g, [X(0), Y(yl)], [X(far), Y(yEnd)], ray, 1.5); });
+          api.line(g, [X(0), Y(0)], [X(far), Y(P[1] * far / P[0])], ray, 1, [3, 4]);
+          api.line(g, [X(st.F), Y(ends[0])], [X(st.F), Y(ends[1])], ray, 6);
+          api.knob(g, [X(P[0]), Y(P[1])], vio);
+          api.text(g, 'object point', X(P[0]), Y(P[1]) - 16, vio, 'center', 11);
+          const b = st.a * Math.abs(st.s - st.F) / st.s;
+          const pxr = b / st.F / (2 * TH / 270);
+          ro.innerHTML = `s = ${st.s.toFixed(2)} · blur radius on the focus plane b = a·|s − F|/s = ${st.a.toFixed(2)} × ${Math.abs(st.s - st.F).toFixed(2)} / ${st.s.toFixed(2)} = <b>${b.toFixed(3)}</b> · on a 270-pixel-tall image with a 40° field of view: <b>${pxr.toFixed(1)} px</b>`;
+        }
+      }, { height: 300 });
+      const ro = api.readout(el);
+      api.drag(f, () => geo && st.mode === 'object' ? [{ x: geo.X(st.s), y: geo.Y(st.h), set: (x, y) => { st.s = Math.max(0.8, Math.min(MAXD, (x - geo.x0) / geo.sx)); st.h = Math.max(-0.6, Math.min(0.6, (geo.cy - y) / geo.sy)); } }] : []);
+      const c = api.controls(el);
+      c.select({ label: 'Show', options: [['pixel', 'one pixel’s rays'], ['object', 'one object point']], value: st.mode, onChange: v => { st.mode = v; f.redraw(); } });
+      c.slider({ label: 'pixel height p.y', min: -1, max: 1, step: 0.01, value: st.py, onInput: v => { st.py = v; f.redraw(); } });
+      c.slider({ label: 'aperture a', min: 0, max: 0.5, step: 0.01, value: st.a, onInput: v => { st.a = v; f.redraw(); } });
+      c.slider({ label: 'focus distance F', min: 1, max: 13, step: 0.1, value: st.F, format: v => v.toFixed(1), onInput: v => { st.F = v; f.redraw(); } });
+    } },
+    { type: 'text', html: `<p>Move the pixel up and down: the further from the centre, the smaller <code>dot(d, forward)</code>, and the longer you must travel along d to reach the plane. That is the one formula of the recipe. So, for each sample:</p>` },
     { type: 'steps', title: 'One thin-lens camera ray', items: [
       { title: 'Pinhole direction', html: `<p>Compute the usual ray <code>d</code> through the (jittered) pixel, as if the camera were a pinhole at <code>cam.pos</code>.</p>` },
       { title: 'Focus point', html: `<p>Follow it to the focus plane: the plane perpendicular to <code>forward</code> at distance <code>FOCUS</code>. Along d, the forward distance grows by <code>dot(d, forward)</code> per unit, so</p>${pre(`vec3 focusPoint = cam.pos + d * (FOCUS / dot(d, cam.forward));`)}<p>Every ray of this pixel must pass through this point. That is what “in focus” means.</p>` },
@@ -355,6 +464,7 @@ float a = 2.0 * PI * random();
 vec3 o = cam.pos + r * (cos(a) * cam.right + sin(a) * cam.up);`)}` },
       { title: 'New ray', html: `<p>Shoot from the lens point through the focus point: <code>d = normalize(focusPoint − o)</code>. Points on the focus plane are hit by all these rays at the same place, so they stay sharp; everything else is hit at slightly different places, and the average blurs it.</p>` },
     ] },
+    { type: 'text', html: `<p>How blurry does an object get? Switch the widget above to “one object point” and drag the point nearer and farther. The orange bar on the focus plane is the blur: zero when the point sits on the plane, growing on both sides. Similar triangles give its size:</p>` },
     { type: 'math', formula: 'blur radius on the focus plane:  b = <span class="hl">a</span> · |s − <span class="hb">F</span>| / s\nin pixels:  b / F / (2 tan(fov/2) / H)', legend: [
       ['a', 'aperture: the lens radius (APERTURE)'],
       ['F', 'focus distance (FOCUS)'],
@@ -362,50 +472,17 @@ vec3 o = cam.pos + r * (cos(a) * cam.right + sin(a) * cam.up);`)}` },
       ['b', 'radius of the blur disc, measured on the focus plane: the [[circle of confusion]] of our virtual camera'],
       ['H, fov', 'image height in pixels and vertical field of view'],
     ], caption: 'Derivation: two rays from the lens edges (±a) through the object point at distance s reach the focus plane at heights that differ by 2a(1 − F/s), by similar triangles. Objects at infinity get b = a: the blur never exceeds the aperture.' },
-    { type: 'widget', title: 'Thin lens, side view', caption: 'The lens is on the left, the dashed line is the focus plane. Drag the object point. The orange segment on the focus plane is the blur disc: all the places where the point appears through different parts of the lens. Vertical scale is exaggerated 5× so the lens is visible.', setup(el, api) {
-      const st = { a: 0.15, F: 5.4, s: 9, h: 0.5 };
-      const MAXD = 14, VS = 5;
-      let geo = null;
-      const f = api.fig(el, (g, W, H) => {
-        g.clearRect(0, 0, W, H);
-        const ink = api.css('--ink'), mute = api.css('--mute'), ray = api.css('--ray'), nrm = api.css('--nrm'), vio = api.css('--vio');
-        const x0 = 50, sx = (W - x0 - 20) / MAXD, cy = H / 2, sy = sx * VS;
-        const X = x => x0 + x * sx, Y = y => cy - y * sy;
-        geo = { X, Y, sx, sy, x0, cy };
-        api.line(g, [X(0), cy], [X(MAXD), cy], api.css('--line'), 1);
-        g.fillStyle = nrm; g.globalAlpha = 0.3; g.beginPath(); g.ellipse(X(0), cy, 6, st.a * sy, 0, 0, 7); g.fill(); g.globalAlpha = 1;
-        api.line(g, [X(0), Y(st.a)], [X(0), Y(-st.a)], nrm, 3);
-        api.text(g, 'lens', X(0), Y(st.a) - 12, nrm, 'center', 12, 600);
-        api.line(g, [X(st.F), 14], [X(st.F), H - 14], mute, 1.5, [6, 5]);
-        api.text(g, `focus plane F = ${st.F.toFixed(1)}`, X(st.F), H - 6, mute, 'center', 11);
-        const P = [st.s, st.h];
-        const ends = [st.a, -st.a].map(yl => { const qy = yl + (P[1] - yl) * st.F / P[0]; return qy; });
-        const far = Math.max(P[0], st.F);
-        [st.a, -st.a].forEach(yl => { const yEnd = yl + (P[1] - yl) * far / P[0]; api.line(g, [X(0), Y(yl)], [X(far), Y(yEnd)], ray, 1.5); });
-        api.line(g, [X(0), Y(0)], [X(far), Y(P[1] * far / P[0])], ray, 1, [3, 4]);
-        api.line(g, [X(st.F), Y(ends[0])], [X(st.F), Y(ends[1])], ray, 6);
-        api.knob(g, [X(P[0]), Y(P[1])], vio);
-        api.text(g, 'object point', X(P[0]), Y(P[1]) - 16, vio, 'center', 11);
-        const b = st.a * Math.abs(st.s - st.F) / st.s;
-        const pxr = b / st.F / (2 * Math.tan(20 * Math.PI / 180) / 270);
-        ro.innerHTML = `s = ${st.s.toFixed(2)} · blur radius on the focus plane b = a·|s − F|/s = ${st.a.toFixed(2)} × ${Math.abs(st.s - st.F).toFixed(2)} / ${st.s.toFixed(2)} = <b>${b.toFixed(3)}</b> · on a 270-pixel-tall image with a 40° field of view: <b>${pxr.toFixed(1)} px</b>`;
-      }, { height: 300 });
-      const ro = api.readout(el);
-      api.drag(f, () => geo ? [{ x: geo.X(st.s), y: geo.Y(st.h), set: (x, y) => { st.s = Math.max(0.8, Math.min(MAXD, (x - geo.x0) / geo.sx)); st.h = Math.max(-0.6, Math.min(0.6, (geo.cy - y) / geo.sy)); } }] : []);
-      const c = api.controls(el);
-      c.slider({ label: 'aperture a', min: 0, max: 0.5, step: 0.01, value: st.a, onInput: v => { st.a = v; f.redraw(); } });
-      c.slider({ label: 'focus distance F', min: 1, max: 13, step: 0.1, value: st.F, format: v => v.toFixed(1), onInput: v => { st.F = v; f.redraw(); } });
-    } },
     { type: 'callout', kind: 'nerd', title: 'And a real camera?', html: `<p>A real lens with focal length f focuses an object at distance s onto a sensor at distance v behind it, with <code>1/f = 1/s + 1/v</code> (the thin lens equation). The f-number is f divided by the aperture <i>diameter</i>: f/2.8 means a big opening and shallow focus, f/16 a small one and nearly everything sharp. Our “focus plane” model gives exactly the same blur pattern as that sensor geometry, scaled; we just skip the sensor and the image flip. Your demo’s aperture slider prints an approximate f-number for this reason.</p>` },
-    { type: 'code', id: 'aa-dof', lang: 'glsl', title: 'Jittered pixels and a thin lens', canvas: [480, 270], accumulate: true, samplesPerFrame: 8, probeFrame: 256,
+    { type: 'code', id: 'thin-lens', lang: 'glsl', title: 'A thin lens', canvas: [480, 270], accumulate: true, samplesPerFrame: 8, probeFrame: 256,
       glslPrelude: SCENE,
-      task: `<p>The whole path tracer from lesson 16 is in the read-only code, plus a <code>Camera</code> struct (<code>pos</code>, <code>forward</code>, <code>right</code>, <code>up</code>, <code>tanHalf</code>) and <code>orbitCamera()</code>. Complete <code>mainImage</code>:</p>
-<ol><li><b>Anti-aliasing:</b> add a random offset in [−0.5, 0.5) to both coordinates of <code>fragCoord</code> before computing <code>p</code>.</li>
-<li><b>Depth of field:</b> compute <code>focusPoint</code> on the plane at distance <code>FOCUS</code>, choose a uniform point on the lens disc of radius <code>APERTURE</code>, and set <code>o</code> and <code>d</code> to the new ray.</li></ol>
+      task: `<p>Your jitter is already in <code>mainImage</code>. Now add [[depth of field]], following the four steps above:</p>
+<ol><li>Compute <code>focusPoint</code>, where the pinhole ray <code>d</code> meets the plane at distance <code>FOCUS</code>.</li>
+<li>Choose a uniform random point on the lens disc of radius <code>APERTURE</code>, in the plane of <code>cam.right</code> and <code>cam.up</code>. That is the new origin <code>o</code>.</li>
+<li>Aim the new ray from <code>o</code> through <code>focusPoint</code>.</li></ol>
 <p><code>FOCUS = 5.4</code> is the distance of the small silver ball: it should stay crisp while the glass ball, the gold ball and the horizon go soft. The checks compare edges that only blur with a working lens.</p>`,
       starter: LENS_STARTER,
       solution: LENS_SOLUTION,
-      hints: ['Jitter: <code>vec2 px = fragCoord + vec2(random(), random()) - 0.5;</code>', 'Focus point: <code>vec3 focusPoint = cam.pos + d * (FOCUS / dot(d, cam.forward));</code>', 'Lens point and new ray: <code>float r = APERTURE * sqrt(random()); float a = 2.0 * PI * random(); vec3 o = cam.pos + r * (cos(a) * cam.right + sin(a) * cam.up); d = normalize(focusPoint - o);</code>'],
+      hints: ['Focus point: <code>vec3 focusPoint = cam.pos + d * (FOCUS / dot(d, cam.forward));</code>', 'Lens point and new ray: <code>float r = APERTURE * sqrt(random()); float a = 2.0 * PI * random(); vec3 o = cam.pos + r * (cos(a) * cam.right + sin(a) * cam.up); d = normalize(focusPoint - o);</code>'],
       probes: [
         { at: [0.476, 0.369], rgb: [0.55, 0.56, 0.61], tol: 0.12, msg: 'just beside the glass ball’s contact shadow: a pinhole camera shows deep shadow here, the out-of-focus lens blends it with the bright floor' },
         { at: [0.395, 0.469], rgb: [0.48, 0.5, 0.57], tol: 0.12, msg: 'next to the out-of-focus gold ball the edge has melted into a soft halo' },
@@ -421,6 +498,35 @@ vec3 o = cam.pos + r * (cos(a) * cam.right + sin(a) * cam.up);`)}` },
     { type: 'h', text: 'Exposure: counting light in stops' },
     { type: 'text', html: `<p>The numbers your path tracer produces are physical: radiance in some unit. The sky here is about 0.2, a sunlit floor 0.4, the sun itself 800. A screen shows 0 to 1. Something must decide which scene value becomes “white”. A photographer calls that [[exposure]].</p>
 <p>Exposure is a single multiplication, but people measure it in [[stop|stops]], powers of two, because our eyes respond to ratios, not differences: going from 1 to 2 looks like the same step as going from 100 to 200. One stop doubles the light.</p>` },
+    { type: 'widget', title: 'Which scene values fit on the screen?', caption: 'Scene values from your renderer on a doubling scale: each grid step is one stop, ×2. The orange window is what a screen can show after exposure: values that land above 1 clip to white, values far below it are black. Slide the exposure and watch the window move.', setup(el, api) {
+      const items = [['shadow', 0.05], ['sky', 0.2], ['sunlit floor', 0.4], ['sun on gold', 40], ['sun disc', 800]];
+      const LO = -8, HI = 11, st = { ev: 0 };
+      const srgb = v => { v = Math.min(1, Math.max(0, v)); return v <= 0.0031308 ? 12.92 * v : 1.055 * Math.pow(v, 1 / 2.4) - 0.055; };
+      const f = api.fig(el, (g, W, H) => {
+        g.clearRect(0, 0, W, H);
+        const mute = api.css('--mute'), line = api.css('--line'), ink = api.css('--ink'), ray = api.css('--ray');
+        const pl = 16, pr = W - 16, X = lg => pl + (lg - LO) / (HI - LO) * (pr - pl), ay = H * 0.62;
+        for (let s = LO; s <= HI; s++) { api.line(g, [X(s), ay - 6], [X(s), ay + 6], line, 1); if (s % 3 === 0) api.text(g, s >= 0 ? String(2 ** s) : '1/' + 2 ** -s, X(s), ay + 18, mute, 'center', 10); }
+        api.line(g, [pl, ay], [pr, ay], mute, 1.5);
+        const w0 = Math.max(LO, -8 - st.ev), w1 = Math.min(HI, -st.ev);
+        if (w1 > w0) {
+          g.fillStyle = ray; g.globalAlpha = 0.18; g.fillRect(X(w0), ay - 50, X(w1) - X(w0), 64); g.globalAlpha = 1;
+          g.strokeStyle = ray; g.lineWidth = 2; g.strokeRect(X(w0), ay - 50, X(w1) - X(w0), 64);
+          api.text(g, 'what the screen can show', (X(w0) + X(w1)) / 2, ay - 60, ray, 'center', 11, 600);
+        }
+        items.forEach(([nm, v], k) => {
+          const x = X(Math.log2(v)), e = v * Math.pow(2, st.ev), c = Math.round(255 * srgb(e));
+          g.fillStyle = `rgb(${c},${c},${c})`; g.fillRect(x - 9, ay - 34, 18, 18);
+          g.strokeStyle = line; g.lineWidth = 1; g.strokeRect(x - 9, ay - 34, 18, 18);
+          api.text(g, nm, x, k % 2 ? ay + 36 : ay + 50, ink, 'center', 10, 600);
+        });
+        api.text(g, 'scene value (log scale, ×2 per step)', pr, H - 8, mute, 'right', 10);
+        ro.innerHTML = items.map(([nm, v]) => { const e = v * Math.pow(2, st.ev); return `${nm}: ${v} × 2<sup>${st.ev.toFixed(1)}</sup> = ${e < 10 ? e.toFixed(4) : e.toFixed(0)} → ${e >= 1 ? '<b>clipped to white</b>' : e < 1 / 256 ? '<b>black</b>' : 'shown at ' + e.toFixed(3)}`; }).join('<br>');
+      }, { height: 220 });
+      const ro = api.readout(el);
+      api.controls(el).slider({ label: 'exposure EV (stops)', min: -10, max: 4, step: 0.5, value: 0, format: v => (v > 0 ? '+' : '') + v.toFixed(1), onInput: v => { st.ev = v; f.redraw(); } });
+    } },
+    { type: 'callout', kind: 'try', html: '<p>Find an exposure where the sun disc is no longer clipped: about −10 stops. Now look at the shadow. No single setting shows both: that is the problem the next sections solve.</p>' },
     { type: 'math', formula: 'c<sub>exposed</sub> = c · 2<sup><span class="hl">EV</span></sup>', legend: [
       ['c', 'the HDR colour from the renderer (linear RGB)'],
       ['EV', 'exposure value in stops: +1 doubles, −1 halves, +3 multiplies by 8'],
@@ -428,24 +534,22 @@ vec3 o = cam.pos + r * (cos(a) * cam.right + sin(a) * cam.up);`)}` },
     { type: 'text', html: `<p>Exposure alone does not solve the problem. A real scene can span 15 stops or more, from the inside of a shadow to a reflection of the sun. Scale it so the shadows are visible and the bright parts exceed 1; scale it so nothing exceeds 1 and everything else is black. Values above 1 are [[hdr|HDR]], and simply clipping them throws away detail and, as you will see, colour.</p>` },
 
     { type: 'h', text: 'HDR and tone mapping' },
-    { type: 'text', html: `<p>[[tone mapping|Tone mapping]] is a curve from [0, ∞) to [0, 1): nearly linear in the dark and mid tones, gently compressing the highlights so they approach white without ever hitting a wall. Film did this chemically; digital cameras and renderers do it with a formula. Three you should know:</p>` },
-    { type: 'math', formula: 'clip(x)     = min(x, 1)\nReinhard(x) = x / (1 + x)\nACES fit(x) = x(2.51x + 0.03) / (x(2.43x + 0.59) + 0.14)', legend: [
-      ['x', 'an exposed linear value, applied per channel (or to luminance, see below)'],
-      ['clip', 'what you get with no tone mapping: everything above 1 is lost'],
-      ['Reinhard', 'Erik Reinhard et al., 2002: 0.5 ↦ 0.33, 1 ↦ 0.5, never reaches 1'],
-      ['ACES fit', 'Krzysztof Narkowicz’s 2016 fit of the ACES filmic curve: a toe that deepens shadows, a shoulder that rolls off highlights'],
-    ] },
-    { type: 'widget', title: 'Three tone curves and what they do to colour', caption: 'Top: the curves, with scene value on a logarithmic axis (each grid line is one stop). Bottom: a strip of one colour getting brighter and brighter, shown through each curve (and then sRGB-encoded for your screen). Watch the bright end of the clipped strip change hue.', setup(el, api) {
+    { type: 'text', html: `<p>[[tone mapping|Tone mapping]] is a curve from [0, ∞) to [0, 1): nearly linear in the dark and mid tones, gently compressing the highlights so they approach white without ever hitting a wall. Film did this chemically; digital cameras and renderers do it with a formula. Compare three curves before reading them: plain clipping, Reinhard’s and the film-like ACES curve.</p>` },
+    { type: 'widget', title: 'Three tone curves and what they do to colour', caption: 'Top: the curves, with scene value on a logarithmic axis (each grid line is one stop); drag the marker along the axis to read all three at one value. Bottom: a strip of one colour getting brighter and brighter, shown through each curve (and then sRGB-encoded for your screen). Watch the bright end of the clipped strip change hue.', setup(el, api) {
       const cols = { flame: [1.0, 0.35, 0.06], sky: [0.15, 0.35, 1.0], skin: [0.8, 0.5, 0.35], green: [0.2, 1.0, 0.25] };
-      const st = { col: 'flame', ev: 0 };
+      const st = { col: 'flame', ev: 0, lg: 1 };
       const srgb = v => { v = Math.min(1, Math.max(0, v)); return v <= 0.0031308 ? 12.92 * v : 1.055 * Math.pow(v, 1 / 2.4) - 0.055; };
       const acesF = x => Math.min(1, Math.max(0, (x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14)));
       const curves = [['clip', x => Math.min(1, x), '#e5484d'], ['Reinhard', x => x / (1 + x), '#3e63dd'], ['ACES fit', acesF, '#30a46c']];
+      let geo = null;
       const f = api.fig(el, (g, W, H) => {
         g.clearRect(0, 0, W, H);
         const mute = api.css('--mute'), line = api.css('--line'), ink = api.css('--ink');
         const pl = 70, pr = W - 14, pt = 12, ph = H * 0.48;
         const X = lg => pl + (lg + 6) / 12 * (pr - pl), Y = v => pt + ph - v * ph;
+        geo = { X, Y, pl, pr, pt, ph };
+        const xv = Math.pow(2, st.lg);
+        ro.innerHTML = `x = ${xv < 1 ? xv.toFixed(3) : xv.toFixed(2)} → clip: min(x, 1) = <b>${Math.min(1, xv).toFixed(3)}</b> · Reinhard: x / (1 + x) = ${xv.toFixed(2)} / ${(1 + xv).toFixed(2)} = <b>${(xv / (1 + xv)).toFixed(3)}</b> · ACES fit: <b>${acesF(xv).toFixed(3)}</b>`;
         for (let s = -6; s <= 6; s++) api.line(g, [X(s), pt], [X(s), pt + ph], line, 1);
         [0, 0.5, 1].forEach(v => { api.line(g, [pl, Y(v)], [pr, Y(v)], line, 1); api.text(g, v.toFixed(1), pl - 6, Y(v), mute, 'right', 10); });
         api.text(g, 'scene value (log₂): 1/64 … 1 … 64', pr, pt + ph + 12, mute, 'right', 10);
@@ -455,6 +559,9 @@ vec3 o = cam.pos + r * (cos(a) * cam.right + sin(a) * cam.up);`)}` },
           g.stroke();
           api.text(g, name, pl + 8, pt + 10 + k * 15, col, 'left', 11, 600);
         });
+        api.line(g, [X(st.lg), pt], [X(st.lg), pt + ph], ink, 1.2, [4, 3]);
+        curves.forEach(([, fn, col]) => api.circle(g, [X(st.lg), Y(fn(xv))], 4.5, null, col));
+        api.knob(g, [X(st.lg), pt + ph], ink);
         const base = cols[st.col], lum = 0.2126 * base[0] + 0.7152 * base[1] + 0.0722 * base[2];
         const sy0 = pt + ph + 26, sh = (H - sy0 - 8) / 3, N = 48;
         curves.forEach(([name, fn], k) => {
@@ -467,10 +574,21 @@ vec3 o = cam.pos + r * (cos(a) * cam.right + sin(a) * cam.up);`)}` },
           api.text(g, name, pl - 4, sy0 + k * sh + sh / 2, ink, 'right', 10, 600);
         });
       }, { height: 380 });
+      const ro = api.readout(el);
+      const setX = x => { if (geo) st.lg = Math.max(-6, Math.min(6, (x - geo.pl) / (geo.pr - geo.pl) * 12 - 6)); };
+      api.drag(f, () => geo ? [{ x: geo.X(st.lg), y: geo.pt + geo.ph, set: x => setX(x) }] : [], { onEmpty: (x, y) => { if (geo && y < geo.pt + geo.ph + 6) setX(x); } });
       const c = api.controls(el);
       c.select({ label: 'Colour', options: [['flame', 'orange flame'], ['sky', 'deep blue'], ['skin', 'skin tone'], ['green', 'green laser']], value: 'flame', onChange: v => { st.col = v; f.redraw(); } });
       c.slider({ label: 'exposure (stops)', min: -3, max: 3, step: 0.1, value: 0, format: v => (v > 0 ? '+' : '') + v.toFixed(1), onInput: v => { st.ev = v; f.redraw(); } });
     } },
+    { type: 'callout', kind: 'try', html: '<p>Drag the marker on the curve plot to x = 1: clipping gives 1, Reinhard 0.5, ACES about 0.8. Then drag far right: clipping has been stuck at 1 for a while, Reinhard creeps towards 1, ACES reaches it smoothly. In the strips, pick the orange flame and push the exposure up.</p>' },
+    { type: 'text', html: `<p>The three curves you just compared, as formulas. Each takes an exposed linear value x and returns a screen value in 0..1:</p>` },
+    { type: 'math', formula: 'clip(x)     = min(x, 1)\nReinhard(x) = x / (1 + x)\nACES fit(x) = x(2.51x + 0.03) / (x(2.43x + 0.59) + 0.14)', legend: [
+      ['x', 'an exposed linear value, applied per channel (or to luminance, see below)'],
+      ['clip', 'what you get with no tone mapping: everything above 1 is lost'],
+      ['Reinhard', 'Erik Reinhard et al., 2002: 0.5 ↦ 0.33, 1 ↦ 0.5, never reaches 1'],
+      ['ACES fit', 'Krzysztof Narkowicz’s 2016 fit of the ACES filmic curve: a toe that deepens shadows, a shoulder that rolls off highlights'],
+    ] },
     { type: 'callout', kind: 'warn', title: 'Per-channel curves shift hue', html: `<p>Clip an orange (1.0, 0.35, 0.06) at 8× brightness: red clips first, green follows, blue is still rising, so the colour drifts orange → yellow → white. Per-channel Reinhard drifts more gently but also desaturates bright colours. That is why tone mapping a fire or a sunset is hard. One fix is to tone map the <b>luminance</b> only and scale the colour by the same factor; another is ACES, which was designed by colour scientists to roll bright colours towards white the way film does.</p>` },
     { type: 'code', id: 'tonemap-js', title: 'Exposure and two Reinhard curves', canvas: [360, 180],
       prelude: TM_PRELUDE,
@@ -525,11 +643,6 @@ expect(near(reinhardLum([0, 0, 0]), [0, 0, 0]), 'black stays black (no 0 / 0)');
 
     { type: 'h', text: 'sRGB: the very last step' },
     { type: 'text', html: `<p>One more conversion remains, and you met it in lesson 1. Screens do not expect [[linear rgb|linear]] values: they expect values encoded with the [[srgb|sRGB]] curve, roughly a power of 1/2.2, which spends more of the 256 levels on dark tones, where our eyes are most sensitive. Linear 0.5 (half the light) is stored as 0.735. Forget the encoding and the image looks too dark and too contrasty; apply it twice and everything looks washed out.</p>` },
-    { type: 'math', formula: 'sRGB(c) = 12.92 · c                     if c ≤ 0.0031308\n          1.055 · c<sup>1/2.4</sup> − 0.055       otherwise', legend: [
-      ['c', 'a linear value in 0..1, after exposure and tone mapping'],
-      ['12.92 · c', 'a short straight segment near black, which avoids the infinite slope of a pure power curve at 0'],
-      ['1/2.4', 'the exponent of the main segment; with the offset it behaves like a pure power of about 1/2.2 overall'],
-    ] },
     { type: 'widget', title: 'Linear light vs encoded values', caption: 'The same eleven linear light levels (0, 0.1, …, 1). Top row: sent to the screen without encoding, as if they were sRGB values: the darks are crushed. Bottom row: correctly encoded. Drag the slider to read the curve.', setup(el, api) {
       const st = { v: 0.5 };
       const srgb = v => { v = Math.min(1, Math.max(0, v)); return v <= 0.0031308 ? 12.92 * v : 1.055 * Math.pow(v, 1 / 2.4) - 0.055; };
@@ -560,6 +673,12 @@ expect(near(reinhardLum([0, 0, 0]), [0, 0, 0]), 'black stays black (no 0 / 0)');
       const ro = api.readout(el);
       api.controls(el).slider({ label: 'linear value', min: 0, max: 1, step: 0.005, value: 0.5, format: v => v.toFixed(3), onInput: v => { st.v = v; f.redraw(); } });
     } },
+    { type: 'text', html: `<p>The curve you just read, written out. It is a power curve with a tiny straight piece near black:</p>` },
+    { type: 'math', formula: 'sRGB(c) = 12.92 · c                     if c ≤ 0.0031308\n          1.055 · c<sup>1/2.4</sup> − 0.055       otherwise', legend: [
+      ['c', 'a linear value in 0..1, after exposure and tone mapping'],
+      ['12.92 · c', 'a short straight segment near black, which avoids the infinite slope of a pure power curve at 0'],
+      ['1/2.4', 'the exponent of the main segment; with the offset it behaves like a pure power of about 1/2.2 overall'],
+    ] },
     { type: 'text', html: `<p>So the full pipeline from light to screen, in this order, is:</p>${pre(`1. average the samples           (linear radiance, HDR)
 2. multiply by 2^EV               (exposure)
 3. tone map                        (HDR -> 0..1, still linear)
