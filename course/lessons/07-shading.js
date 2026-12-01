@@ -262,24 +262,18 @@ Course.lesson({
 
     { type: 'h', text: 'Albedo: what the surface keeps' },
     { type: 'text', html: `<p>Not all light that lands is reflected. Coal swallows almost all of it; snow sends almost all of it back. The fraction that comes back is the [[albedo]]. And it is different per colour: a red apple returns most of the red light and swallows most of the green and blue. That is all "being red" means.</p>
-<p>So the colour you see is the light's colour <b>multiplied channel by channel</b> by the albedo. White light times red albedo is red. Blue light times red albedo is almost black, which is why a red car looks dark brown under the orange-blue mix of night street lights.</p>` },
-    { type: 'math', formula: `colour = <span class="hb">albedo</span> ⊙ <span class="hl">E<sub>light</sub></span> · max(0, n · L)`, legend: [
-      ['albedo', 'the surface colour, three numbers from 0 to 1, e.g. [0.8, 0.12, 0.08] for red paint'],
-      ['⊙', 'multiply channel by channel: [a, b, c] ⊙ [x, y, z] = [ax, by, cz]. In the runtime that is <code>mul(a, b)</code>'],
-      ['E<sub>light</sub>', 'the light colour and strength, also [r, g, b]; a white sun is [1, 1, 1]'],
-      ['max(0, n · L)', 'the cosine factor from Lambert'],
-    ], caption: 'Lambert shading: the colour a matte surface sends towards the eye. Values are in [[linear rgb]]; convert to the screen with gamma at the very end.' },
-    { type: 'widget', title: 'Light colour × albedo', caption: 'Pick a light and a surface. The swatches are multiplied channel by channel; the ball is lit by that light with Lambert shading. Try a red surface under sodium street light, or snow under cyan light.', setup(el, api) {
+<p>So what colour do you see when coloured light lands on a coloured surface? Pick a light and a surface below, then nudge the three albedo sliders and watch the result swatch and the numbers under it.</p>` },
+    { type: 'widget', title: 'Light colour × albedo', caption: 'Pick a light and a surface, or set the albedo by hand. The result swatch is the light times the albedo, one channel at a time; the ball is lit by that light. Try red paint under the sodium street lamp, or snow under cyan light.', setup(el, api) {
       const lightsP = { sun: ['white sun', [1, 1, 1]], candle: ['candle', [1, 0.5, 0.16]], sodium: ['sodium street lamp', [1, 0.6, 0.04]], sky: ['blue sky light', [0.5, 0.68, 1]], cyan: ['cyan (no red)', [0, 1, 1]] };
       const surfP = { red: ['red paint', [0.8, 0.08, 0.06]], leaf: ['leaf', [0.12, 0.4, 0.06]], snow: ['fresh snow', [0.86, 0.88, 0.9]], jeans: ['blue jeans', [0.07, 0.12, 0.35]], asphalt: ['asphalt', [0.07, 0.07, 0.07]] };
-      const st = { L: 'sun', S: 'red' };
+      const st = { L: 'sun', S: 'red', al: [0.8, 0.08, 0.06] };
       const RS = 120;
       const off = document.createElement('canvas'); off.width = RS; off.height = RS;
       const octx = off.getContext('2d');
       const Ld = api.v.normalize([-0.55, 0.6, 0.6]);
       const paint = () => {
         const img = octx.createImageData(RS, RS);
-        const lc = lightsP[st.L][1], al = surfP[st.S][1];
+        const lc = lightsP[st.L][1], al = st.al;
         for (let y = 0; y < RS; y++) for (let x = 0; x < RS; x++) {
           const u = (x + 0.5) / RS * 2 - 1, v = 1 - (y + 0.5) / RS * 2, r2 = u * u + v * v;
           const i = (y * RS + x) * 4;
@@ -293,17 +287,19 @@ Course.lesson({
       };
       const ctl = api.controls(el);
       ctl.select({ label: 'light', options: Object.keys(lightsP).map(k => [k, lightsP[k][0]]), value: st.L, onChange: v => { st.L = v; paint(); f.redraw(); upd(); } });
-      ctl.select({ label: 'surface', options: Object.keys(surfP).map(k => [k, surfP[k][0]]), value: st.S, onChange: v => { st.S = v; paint(); f.redraw(); upd(); } });
+      const sliders = [];
+      ctl.select({ label: 'surface', options: Object.keys(surfP).map(k => [k, surfP[k][0]]), value: st.S, onChange: v => { st.S = v; st.al = surfP[v][1].slice(); sliders.forEach((s, i) => s.set(st.al[i])); paint(); f.redraw(); upd(); } });
+      ['albedo red', 'albedo green', 'albedo blue'].forEach((lab, i) => sliders.push(ctl.slider({ label: lab, min: 0, max: 1, step: 0.01, value: st.al[i], format: v => (+v).toFixed(2), onInput: v => { st.al[i] = v; paint(); f.redraw(); upd(); } })));
       const ro = api.readout(el);
-      const fmtc = c => '[' + c.map(f2).join(', ') + ']';
       const upd = () => {
-        const lc = lightsP[st.L][1], al = surfP[st.S][1];
-        ro.innerHTML = `light <b>${fmtc(lc)}</b> ⊙ albedo <b>${fmtc(al)}</b> = <b>${fmtc(lc.map((v, i) => v * al[i]))}</b> (facing the light; the ball darkens by cos θ away from it)`;
+        const lc = lightsP[st.L][1], al = st.al;
+        const names = ['red', 'green', 'blue'];
+        ro.innerHTML = names.map((nm, i) => `${nm}: light <b>${f2(lc[i])}</b> × albedo <b>${f2(al[i])}</b> = <b>${f2(lc[i] * al[i])}</b>`).join('<br>') + `<br>That is the side facing the light. Away from it the ball darkens by cos θ, as before.`;
       };
       const f = api.fig(el, (g, W, H) => {
         const k = sh(api);
         g.clearRect(0, 0, W, H);
-        const lc = lightsP[st.L][1], al = surfP[st.S][1], pr = lc.map((v, i) => v * al[i]);
+        const lc = lightsP[st.L][1], al = st.al, pr = lc.map((v, i) => v * al[i]);
         const s = Math.min(H * 0.42, W * 0.13), y0 = H * 0.5 - s / 2;
         const xs = [W * 0.04, W * 0.04 + s * 1.5, W * 0.04 + s * 3];
         [[lc, 'light'], [al, 'albedo'], [pr, 'result']].forEach(([c, lab], i) => {
@@ -321,6 +317,13 @@ Course.lesson({
       }, { height: 220 });
       paint(); upd();
     } },
+    { type: 'text', html: `<p>Each channel is multiplied on its own: the light's red times the surface's red, green times green, blue times blue. White light times red albedo is red. Blue light times red albedo is almost black, which is why a red car looks dark brown under the orange-blue mix of night street lights. This channel-by-channel product gets its own symbol, ⊙, and it joins the cosine from before:</p>` },
+    { type: 'math', formula: `colour = <span class="hb">albedo</span> ⊙ <span class="hl">E<sub>light</sub></span> · max(0, n · L)`, legend: [
+      ['albedo', 'the surface colour, three numbers from 0 to 1, e.g. [0.8, 0.12, 0.08] for red paint'],
+      ['⊙', 'multiply channel by channel: [a, b, c] ⊙ [x, y, z] = [ax, by, cz]. In the runtime that is <code>mul(a, b)</code>'],
+      ['E<sub>light</sub>', 'the light colour and strength, also [r, g, b]; a white sun is [1, 1, 1]'],
+      ['max(0, n · L)', 'the cosine factor from Lambert'],
+    ], caption: 'Lambert shading: the colour a matte surface sends towards the eye. Values are in [[linear rgb]]; convert to the screen with gamma at the very end.' },
     { type: 'table', head: ['Surface', 'Albedo (roughly)'], rows: [
       ['Fresh snow', '0.8 – 0.9'],
       ['White paper', '0.7 – 0.8'],
@@ -380,15 +383,8 @@ expect(near(lambert(__h([0, 0, 1], [0.8, 0.6, 0.2]), { dir: [0, 0, 1], color: [2
 
     { type: 'h', text: 'Suns and bulbs: the inverse-square law' },
     { type: 'text', html: `<p>The sun is 150 million km away. Across your whole scene its rays are parallel and equally strong, so it is described by a direction alone: a [[directional light]].</p>
-<p>A bulb in a room is different. Its light leaves one point and spreads out in all directions, like a growing soap bubble. At distance <i>d</i> the light is spread over a sphere of area <i>4πd²</i>. Twice as far, four times the area, a quarter of the light per square metre. That is the [[inverse-square law]], and with the cosine law it describes a [[point light]] completely.</p>` },
-    { type: 'math', formula: `E = <span class="hl">I</span> · max(0, n · L) / <span class="hb">d²</span>        L = (pos − p) / d,   d = |pos − p|`, legend: [
-      ['E', 'light landing per unit area at the point p ([[irradiance]])'],
-      ['I', 'the bulb\'s strength: how much it gives a surface facing it from 1 unit away. In our code it is <code>light.power</code>, an [r, g, b] colour'],
-      ['pos', 'the bulb position'],
-      ['d', 'distance from the point to the bulb'],
-      ['L', 'unit direction from the point towards the bulb; it changes from point to point, unlike a sun'],
-    ], caption: 'A point light. Physicists call I the radiant intensity; a bulb of total power Φ that shines equally in all directions has I = Φ / 4π.' },
-    { type: 'widget', title: 'Drag the bulb', caption: 'The orange fan shows rays leaving the bulb at equal angles: far from the bulb, they land farther apart. The filled curve is the light per unit of floor, I · cos θ / d². Drag the bulb up and down; drag the green probe along the floor. Tick “sun” to compare with parallel light.', setup(el, api) {
+<p>A bulb in a room is different. Its light leaves one point and spreads out in all directions, like a growing soap bubble. At distance <i>d</i> the same light is spread over a bigger and bigger sphere. Drag the bulb below and watch the light on the floor: move it twice as high and see what happens to the number right under it.</p>` },
+    { type: 'widget', title: 'Drag the bulb', caption: 'The orange fan shows rays leaving the bulb at equal angles: far from the bulb, they land farther apart. The filled curve is the light per unit of floor. Drag the bulb up and down; drag the green probe along the floor. Tick “sun” to compare with parallel light.', setup(el, api) {
       const st = { b: null, px: null, sun: false };
       const ctl = api.controls(el);
       ctl.check({ label: 'sun instead of a bulb', value: false, onChange: v => { st.sun = v; f.redraw(); upd(); } });
@@ -406,7 +402,9 @@ expect(near(lambert(__h([0, 0, 1], [0.8, 0.6, 0.2]), { dir: [0, 0, 1], color: [2
         const pr = E(st.px);
         if (st.sun) { ro.innerHTML = `sun 60° above the floor: every point gets cos 30° = <b>0.866</b>. No distance in the formula, so the curve is flat.`; return; }
         const h = (floorY - st.b[1]) / unit;
-        ro.innerHTML = `bulb height h = <b>${f2(h)}</b> · right below it E = 1 / h² = <b>${f3(1 / (h * h))}</b> · at the probe: d = <b>${f2(pr.d)}</b>, cos θ = <b>${f3(pr.c)}</b>, E = cos θ / d² = <b>${f3(pr.E)}</b> (bulb strength I = 1)`;
+        ro.innerHTML = `bulb height h = <b>${f2(h)}</b> · right below it E = 1 / h² = 1 / ${f2(h * h)} = <b>${f3(1 / (h * h))}</b><br>` +
+          `if the bulb were twice as high (h = ${f2(2 * h)}): 1 / ${f2(4 * h * h)} = <b>${f3(1 / (4 * h * h))}</b>, which is ${f3(1 / (4 * h * h))} / ${f3(1 / (h * h))} = <b>${f2((1 / (4 * h * h)) / (1 / (h * h)))}</b> of now<br>` +
+          `at the probe: distance d = <b>${f2(pr.d)}</b>, cos θ = <b>${f3(pr.c)}</b>, E = cos θ / d² = <b>${f3(pr.E)}</b> (bulb strength I = 1)`;
       };
       const f = api.fig(el, (g, W, H) => {
         const k = sh(api);
@@ -451,6 +449,14 @@ expect(near(lambert(__h([0, 0, 1], [0.8, 0.6, 0.2]), { dir: [0, 0, 1], color: [2
         return hs;
       });
     } },
+    { type: 'text', html: `<p>Twice as high, a quarter of the light. The reason is the soap bubble: at distance <i>d</i> the bulb's light covers a sphere of area <i>4πd²</i>, and twice the radius means four times the area. That is the [[inverse-square law]]. Together with the cosine law it describes a [[point light]] completely. The only new thing compared with a sun: the direction <b>L</b> to the bulb is different for every point, so we compute it per point from the bulb position.</p>` },
+    { type: 'math', formula: `E = <span class="hl">I</span> · max(0, n · L) / <span class="hb">d²</span>        L = (pos − p) / d,   d = |pos − p|`, legend: [
+      ['E', 'light landing per unit area at the point p ([[irradiance]])'],
+      ['I', 'the bulb\'s strength: how much it gives a surface facing it from 1 unit away. In our code it is <code>light.power</code>, an [r, g, b] colour'],
+      ['pos', 'the bulb position'],
+      ['d', 'distance from the point to the bulb'],
+      ['L', 'unit direction from the point towards the bulb; it changes from point to point, unlike a sun'],
+    ], caption: 'A point light. Physicists call I the radiant intensity; a bulb of total power Φ that shines equally in all directions has I = Φ / 4π.' },
     { type: 'callout', kind: 'intuition', title: 'Why photos of a room lit by one lamp look harsh', html: `<p>Halve the distance to a lamp and the light quadruples. A face 1 m from a lamp gets 4× the light of a wall 2 m behind it, so one is blown out while the other is murky. Photographers move lights far away, or bounce them off big white cards, precisely to beat the inverse-square law. And it is why the sun lights a whole landscape evenly: moving 100 m closer to something 150,000,000 km away changes nothing.</p>` },
     { type: 'quiz', q: 'A reading lamp is moved from 1 m above a book to 3 m above it. How much light does the page get now?', options: [
       { text: '1/3', why: 'That would be a 1/d law. The light spreads over an area, and area grows as d².' },
@@ -467,14 +473,65 @@ expect(near(lambert(__h([0, 0, 1], [0.8, 0.6, 0.2]), { dir: [0, 0, 1], color: [2
       { title: '3. Anything in between?', html: `<p>Call <code>intersect(scene, p, L)</code>. If it returns a hit with <code>t &lt; d</code>, something blocks the light. A hit <i>beyond</i> the bulb does not count: an object behind the lamp does not shade you.</p>` },
       { title: '4. Shade', html: `<p>Blocked: this light adds nothing. Visible: add the Lambert term. With several lights, do this once per light; each light casts its own shadow.</p>` },
     ] },
-    { type: 'math', formula: `visible = no hit on the ray  <span class="hb">p + ε·n</span> + t·L   with  0 &lt; t &lt; d`, legend: [
-      ['p', 'the surface point we are shading'],
-      ['n', 'its [[surface normal]] (pointing to the side the ray came from)'],
-      ['ε', 'a tiny [[epsilon]], e.g. 0.001 for a scene measured in metres; see the bug below'],
-      ['L', 'unit direction towards the light'],
-      ['d', 'distance to the light (∞ for a sun)'],
-    ], caption: 'The shadow test. Note the start point: not p itself, but p nudged off the surface.' },
-    { type: 'text', html: `<p>Why nudge? Computers store numbers with limited precision. On a GPU a position is usually a [[float32]], which keeps about 7 significant digits: near 400 the closest representable numbers are 0.00003 apart. So the computed hit point is almost never exactly <i>on</i> the surface: half the time it lands a hair <i>under</i> it. The shadow ray then starts inside the surface, immediately hits it, and the point declares itself in shadow. The result is a speckled mess called [[shadow acne]].</p>` },
+    { type: 'widget', title: 'Does the blocker count?', caption: 'A floor point p (green), a ball and a bulb. The shadow ray leaves p towards the bulb. Drag the bulb, the ball and p. Put the bulb below the ball: the ray still hits the ball, but only after it has passed the bulb, so p stays lit.', setup(el, api) {
+      const st = { p: 1.3, bulb: [-0.4, 2.7], ball: [0.4, 1.5], r: 0.5 };
+      const ro = api.readout(el);
+      const geo = (W, H) => { const s = Math.min(W / 7.2, (H - 30) / 3.6); return { s, ox: W / 2, oy: H - 26 }; };
+      const toS = (m, p) => [m.ox + p[0] * m.s, m.oy - p[1] * m.s];
+      const toW = (m, x, y) => [(x - m.ox) / m.s, (m.oy - y) / m.s];
+      const calc = () => {
+        const P = [st.p, 0], v = [st.bulb[0] - P[0], st.bulb[1] - P[1]], d = Math.hypot(v[0], v[1]), u = [v[0] / d, v[1] / d];
+        const oc = [P[0] - st.ball[0], P[1] - st.ball[1]], b = oc[0] * u[0] + oc[1] * u[1], c = oc[0] * oc[0] + oc[1] * oc[1] - st.r * st.r, q = b * b - c;
+        let t = Infinity;
+        if (q >= 0) { const s = Math.sqrt(q); if (-b - s > 1e-6) t = -b - s; else if (-b + s > 1e-6) t = -b + s; }
+        return { P, u, d, t, blocked: t < d };
+      };
+      const upd = () => {
+        const c = calc();
+        const hit = c.t === Infinity ? 'the ray misses the ball' : `the ray hits the ball at t = <b>${f2(c.t)}</b>`;
+        const verdict = c.t === Infinity ? 'nothing in the way: <b>lit</b>' : c.blocked ? `${f2(c.t)} &lt; ${f2(c.d)}: the ball is between p and the bulb, <b>in shadow</b>` : `${f2(c.t)} &gt; ${f2(c.d)}: the ball is beyond the bulb, it does not count, <b>lit</b>`;
+        ro.innerHTML = `distance from p to the bulb d = <b>${f2(c.d)}</b> · ${hit}<br>${verdict}`;
+      };
+      const f = api.fig(el, (g, W, H, fig) => {
+        const k = sh(api);
+        g.clearRect(0, 0, W, H);
+        const m = geo(W, H); fig.m = m;
+        st.p = Math.max(-3.4, Math.min(3.4, st.p));
+        const c = calc();
+        api.line(g, [0, m.oy], [W, m.oy], k.ink, 2);
+        api.circle(g, toS(m, st.ball), st.r * m.s, k.nrm, null, 2);
+        const B = toS(m, st.bulb), P = toS(m, c.P);
+        if (c.blocked) {
+          const hp = [c.P[0] + c.u[0] * c.t, c.P[1] + c.u[1] * c.t];
+          api.line(g, P, toS(m, hp), k.bad, 2.5);
+          api.line(g, toS(m, hp), B, k.mute, 1.2, [4, 4]);
+          api.circle(g, toS(m, hp), 5, null, k.bad);
+        } else {
+          api.line(g, P, B, k.ok, 2.5);
+          if (c.t !== Infinity) {
+            const far = Math.min(c.t + 0.6, 12);
+            api.line(g, B, toS(m, [c.P[0] + c.u[0] * far, c.P[1] + c.u[1] * far]), k.mute, 1.2, [4, 4]);
+            api.circle(g, toS(m, [c.P[0] + c.u[0] * c.t, c.P[1] + c.u[1] * c.t]), 5, k.mute, null, 1.5);
+          }
+        }
+        api.circle(g, B, 11, null, '#f5b301');
+        api.knob(g, B, '#f5b301');
+        api.text(g, 'bulb', B[0] + 16, B[1] - 12, k.ink, 'left', 12);
+        api.knob(g, toS(m, st.ball), k.nrm);
+        api.knob(g, P, k.ok);
+        api.text(g, 'p', P[0], P[1] + 14, k.ok, 'center', 12, 700);
+      }, { height: 300 });
+      api.drag(f, () => {
+        const m = f.m; if (!m) return [];
+        return [
+          { x: toS(m, [st.p, 0])[0], y: m.oy, set: (x) => { st.p = toW(m, x, 0)[0]; upd(); } },
+          { x: toS(m, st.bulb)[0], y: toS(m, st.bulb)[1], set: (x, y) => { const w = toW(m, x, y); st.bulb = [Math.max(-3.4, Math.min(3.4, w[0])), Math.max(0.2, Math.min(3.4, w[1]))]; upd(); } },
+          { x: toS(m, st.ball)[0], y: toS(m, st.ball)[1], set: (x, y) => { const w = toW(m, x, y); st.ball = [Math.max(-3, Math.min(3, w[0])), Math.max(st.r + 0.05, Math.min(3, w[1]))]; upd(); } },
+        ];
+      });
+      upd();
+    } },
+    { type: 'text', html: `<p>One detail is still missing: where exactly the shadow ray starts. At <code>p</code>, you would think. But computers store numbers with limited precision. On a GPU a position is usually a [[float32]], which keeps about 7 significant digits: near 400 the closest representable numbers are 0.00003 apart. So the computed hit point is almost never exactly <i>on</i> the surface: half the time it lands a hair <i>under</i> it. The shadow ray then starts inside the surface, immediately hits it, and the point declares itself in shadow. The result is a speckled mess called [[shadow acne]].</p>` },
     { type: 'widget', title: 'Shadow acne, live', caption: 'A sphere on a floor in a big world (coordinates in the hundreds, like a game level). The widget imitates 32-bit rounding by nudging every hit point by a tiny pseudo-random amount, up to half the float spacing (±0.000015). Slide ε from 0 upwards. Too small: acne. Too large: the shadow detaches near the contact point.', setup(el, api) {
       const V = api.v;
       const RW = 192, RH = 108, ULP = 3.05e-5;
@@ -552,6 +609,14 @@ expect(near(lambert(__h([0, 0, 1], [0.8, 0.6, 0.2]), { dir: [0, 0, 1], color: [2
       }, { height: 300 });
       paint(); upd();
     } },
+    { type: 'text', html: `<p>So the shadow ray does not start at <code>p</code> itself but at <code>p</code> nudged a tiny distance ε along the normal. Put together with the "closer than the light" rule from the previous widget, the whole shadow test is one line:</p>` },
+    { type: 'math', formula: `visible = no hit on the ray  <span class="hb">p + ε·n</span> + t·L   with  0 &lt; t &lt; d`, legend: [
+      ['p', 'the surface point we are shading'],
+      ['n', 'its [[surface normal]] (pointing to the side the ray came from)'],
+      ['ε', 'a tiny [[epsilon]], e.g. 0.001 for a scene measured in metres'],
+      ['L', 'unit direction towards the light'],
+      ['d', 'distance to the light (∞ for a sun)'],
+    ], caption: 'The shadow test. Note the start point: not p itself, but p nudged off the surface.' },
     { type: 'callout', kind: 'warn', title: 'Shadow acne: the most famous bug in rendering', html: `<p>If your floor looks like it has measles, or has moiré stripes, your shadow rays are hitting their own surface. Fixes, usually combined:</p>
 <ul><li><b>Offset the origin</b> along the normal: <code>add(p, mul(n, EPS))</code>.</li>
 <li><b>Ignore very close hits</b>: our <code>hitSphere</code> already returns only <code>t &gt; 1e-4</code>, which is one reason lesson 5 chose that number. Watch out at grazing angles: a ray leaving almost parallel to the surface can travel a long way before it "exits" the rounding error.</li></ul>
@@ -620,7 +685,73 @@ expect(inShadow(__sc, [3, -0.0005, 0], [0, 1, 0], [0, 1, 0], Infinity) === false
 
     { type: 'h', text: 'Black shadows and the sky fake' },
     { type: 'text', html: `<p>Your shadows are pitch black. Real shadows almost never are: look at the shadow of a tree on a sunny day, and you can still see grass in it. Where does that light come from? Not from the sun directly; the sun is blocked. It comes from <b>the blue sky</b> (a giant dim light covering half of all directions) and from light that <b>bounced off other things</b>: the ground, walls, the tree itself.</p>
-<p>Computing that properly means following light through many bounces. That is exactly what [[path tracing]] does, and it is where this course is heading. For now we use a classic shortcut: add a constant [[ambient light]] everywhere, a dim bluish glow that ignores geometry completely.</p>` },
+<p>Computing that properly means following light through many bounces. That is exactly what [[path tracing]] does, and it is where this course is heading. For now we use a classic shortcut: add a constant [[ambient light]] everywhere, a dim bluish glow that ignores geometry completely.</p>
+<p>With several lights and the ambient glow, how do they combine? Try it: switch lights on and off, change the ambient, and drag the probe over the ball.</p>` },
+    { type: 'widget', title: 'Lights add up', caption: 'A grey ball (albedo 0.8) under three lights and an ambient glow. Untick a light to block it, as a shadow would. Drag the green probe: the readout lists what each light gives at that point, and the sum.', setup(el, api) {
+      const V = api.v;
+      const L = [
+        { name: 'warm light, left', d: V.normalize([-0.8, 0.45, 0.45]), E: [1, 0.55, 0.25] },
+        { name: 'blue light, right', d: V.normalize([0.85, 0.15, 0.45]), E: [0.2, 0.4, 1] },
+        { name: 'dim white light, above', d: V.normalize([0, 1, 0.35]), E: [0.4, 0.4, 0.4] },
+      ];
+      const alb = [0.8, 0.8, 0.8];
+      const st = { on: [true, true, true], a: 0.1, q: [0.2, 0.25] };
+      const amb = () => [st.a, st.a * 1.2, st.a * 1.7];
+      const RS = 120;
+      const off = document.createElement('canvas'); off.width = RS; off.height = RS;
+      const octx = off.getContext('2d');
+      const shade = n => {
+        let tot = amb();
+        L.forEach((l, i) => { if (st.on[i]) tot = V.add(tot, V.mul(l.E, Math.max(0, V.dot(n, l.d)))); });
+        return tot;
+      };
+      const paint = () => {
+        const img = octx.createImageData(RS, RS);
+        for (let y = 0; y < RS; y++) for (let x = 0; x < RS; x++) {
+          const u = (x + 0.5) / RS * 2 - 1, v = 1 - (y + 0.5) / RS * 2, r2 = u * u + v * v, i = (y * RS + x) * 4;
+          if (r2 > 1) { img.data[i + 3] = 0; continue; }
+          const s = V.toSRGB(V.mul(alb, shade([u, v, Math.sqrt(1 - r2)])));
+          img.data[i] = s[0] * 255; img.data[i + 1] = s[1] * 255; img.data[i + 2] = s[2] * 255; img.data[i + 3] = 255;
+        }
+        octx.putImageData(img, 0, 0);
+      };
+      const ctl = api.controls(el);
+      L.forEach((l, i) => ctl.check({ label: l.name, value: true, onChange: v => { st.on[i] = v; paint(); f.redraw(); upd(); } }));
+      ctl.slider({ label: 'ambient', min: 0, max: 0.3, step: 0.01, value: st.a, format: v => (+v).toFixed(2), onInput: v => { st.a = v; paint(); f.redraw(); upd(); } });
+      const ro = api.readout(el);
+      const fc = c => '[' + c.map(f2).join(', ') + ']';
+      const upd = () => {
+        const u = st.q[0], v = st.q[1], n = [u, v, Math.sqrt(Math.max(0, 1 - u * u - v * v))];
+        const rows = L.map((l, i) => {
+          const c = Math.max(0, V.dot(n, l.d)), vis = st.on[i] ? 1 : 0;
+          return `${l.name}: visible ${vis} · E ${fc(l.E)} · cos ${f2(c)} = <b>${fc(V.mul(l.E, vis * c))}</b>`;
+        });
+        rows.push(`ambient: <b>${fc(amb())}</b>`);
+        const tot = shade(n);
+        rows.push(`sum = <b>${fc(tot)}</b> · times albedo ${fc(alb)} = colour <b>${fc(V.mul(alb, tot))}</b>`);
+        ro.innerHTML = rows.join('<br>');
+      };
+      const f = api.fig(el, (g, W, H, fig) => {
+        const k = sh(api);
+        g.clearRect(0, 0, W, H);
+        const bs = Math.min(H - 16, W - 16), bx = (W - bs) / 2, by = (H - bs) / 2;
+        fig.b = { bx, by, bs };
+        g.imageSmoothingEnabled = true;
+        g.drawImage(off, bx, by, bs, bs);
+        api.knob(g, [bx + (st.q[0] + 1) / 2 * bs, by + (1 - st.q[1]) / 2 * bs], k.ok);
+      }, { height: 260 });
+      api.drag(f, () => {
+        const b = f.b; if (!b) return [];
+        return [{ x: b.bx + (st.q[0] + 1) / 2 * b.bs, y: b.by + (1 - st.q[1]) / 2 * b.bs, set: (x, y) => {
+          let u = (x - b.bx) / b.bs * 2 - 1, v = 1 - (y - b.by) / b.bs * 2;
+          const r = Math.hypot(u, v);
+          if (r > 0.97) { u *= 0.97 / r; v *= 0.97 / r; }
+          st.q = [u, v]; upd();
+        } }];
+      });
+      paint(); upd();
+    } },
+    { type: 'text', html: `<p>Each light's contribution is computed on its own, and then they are simply added. A blocked light adds nothing. The ambient term is added everywhere, whatever the normal. In a formula, "add up over all lights" is written with Σ (the Greek capital sigma, "sum"):</p>` },
     { type: 'math', formula: `colour = albedo ⊙ ( <span class="hv">A</span> + Σ<sub>lights</sub> visible<sub>i</sub> · E<sub>i</sub> · max(0, n · L<sub>i</sub>) )`, legend: [
       ['A', 'the ambient term: a constant colour, e.g. [0.1, 0.12, 0.17] (dim, slightly blue like sky light)'],
       ['Σ<sub>lights</sub>', 'add up the contribution of every light'],
@@ -707,7 +838,64 @@ expect(near(illuminate({ ambient: [0.1, 0.2, 0.3], objects: __sc.objects }, { t:
 
     { type: 'h', text: 'Highlights: Blinn–Phong' },
     { type: 'text', html: `<p>Everything so far is [[diffuse]]: matte, the same from every viewpoint. Shiny things (plastic, varnish, a wet apple) also show a bright [[specular]] highlight: a blurry reflection of the light source itself. It sits near the <i>mirror direction</i> and slides around when you move your head.</p>
-<p>In the 1970s, long before renderers simulated physics, Bui Tuong Phong and then Jim Blinn invented a cheap formula for that highlight. Compute <b>h</b>, the direction exactly halfway between the light and the eye. If the normal points along h, the surface is oriented like a mirror that bounces the light into your eye: full highlight. The further n tilts from h, the dimmer, and a <i>shininess</i> exponent controls how fast it falls off.</p>` },
+<p>When does a point of the surface flash with a highlight? When it is turned exactly like a mirror that bounces the light into your eye. A mirror bounces light into the eye when its normal points exactly halfway between the direction to the light and the direction to the eye. Drag the light and the eye below and watch that halfway arrow.</p>` },
+    { type: 'widget', title: 'Halfway between light and eye', caption: 'Drag the yellow light and the blue eye around the surface point. The violet arrow h points halfway between them. When h lines up with the normal n, the surface sits like a mirror between light and eye: full highlight. The graph on the right shows how fast the highlight fades as h tilts away from n, for the shininess you pick.', setup(el, api) {
+      const st = { aL: -45, aV: 30, s: 20 };
+      const ctl = api.controls(el);
+      ctl.slider({ label: 'shininess s', min: 0, max: 3, step: 0.01, value: Math.log10(st.s), format: v => String(Math.round(Math.pow(10, v))), onInput: v => { st.s = Math.pow(10, v); f.redraw(); upd(); } });
+      const ro = api.readout(el);
+      const dir = a => [Math.sin(a * Math.PI / 180), Math.cos(a * Math.PI / 180)];
+      const calc = () => {
+        const L = dir(st.aL), V = dir(st.aV), sum = [L[0] + V[0], L[1] + V[1]], len = Math.hypot(sum[0], sum[1]) || 1;
+        const h = [sum[0] / len, sum[1] / len], nh = Math.max(0, h[1]);
+        return { L, V, sum, len, h, nh, ang: Math.acos(Math.min(1, nh)) * 180 / Math.PI, sp: Math.pow(nh, st.s) };
+      };
+      const v2 = v => `(${f2(v[0])}, ${f2(v[1])})`;
+      const upd = () => {
+        const c = calc();
+        ro.innerHTML = `L = ${v2(c.L)} · V = ${v2(c.V)} · L + V = ${v2(c.sum)}, length ${f3(c.len)} · h = (L + V) / ${f3(c.len)} = <b>${v2(c.h)}</b><br>` +
+          `n = (0, 1), so n · h = <b>${f3(c.nh)}</b>: h is <b>${c.ang.toFixed(1)}°</b> away from n · highlight (n · h)<sup>s</sup> = ${f3(c.nh)}<sup>${Math.round(st.s)}</sup> = <b>${f3(c.sp)}</b>`;
+      };
+      const f = api.fig(el, (g, W, H, fig) => {
+        const k = sh(api);
+        g.clearRect(0, 0, W, H);
+        const lw = W * 0.6, C = [lw * 0.5, H * 0.85], R = Math.min(lw * 0.44, H * 0.72);
+        fig.C = C; fig.R = R;
+        const c = calc();
+        const P = (v, s) => [C[0] + v[0] * R * s, C[1] - v[1] * R * s];
+        api.line(g, [C[0] - R * 1.05, C[1]], [C[0] + R * 1.05, C[1]], k.mute, 3);
+        api.arrow(g, C, P([0, 1], 0.55), k.nrm, 2.5);
+        api.text(g, 'n', ...P([0.08, 0.6], 1), k.nrm, 'center', 13, 700);
+        api.arrow(g, C, P(c.L, 0.95), '#f5b301', 2);
+        api.arrow(g, C, P(c.V, 0.95), k.nrm, 2);
+        api.arrow(g, C, P(c.h, 0.8), k.vio, 3);
+        api.text(g, 'h', ...P(c.h, 0.9), k.vio, 'center', 14, 700);
+        api.knob(g, P(c.L, 1), '#f5b301');
+        api.text(g, 'light', P(c.L, 1)[0], P(c.L, 1)[1] - 16, k.ink, 'center', 12);
+        api.knob(g, P(c.V, 1), k.nrm);
+        api.text(g, 'eye', P(c.V, 1)[0], P(c.V, 1)[1] - 16, k.ink, 'center', 12);
+        const gx0 = lw + 24, gx1 = W - 12, gy0 = 26, gy1 = H - 30;
+        if (gx1 - gx0 > 60) {
+          api.line(g, [gx0, gy1], [gx1, gy1], k.line, 1); api.line(g, [gx0, gy0], [gx0, gy1], k.line, 1);
+          g.strokeStyle = k.ray; g.lineWidth = 2; g.beginPath();
+          for (let i = 0; i <= 90; i++) { const x = gx0 + i / 90 * (gx1 - gx0), y = gy1 - Math.pow(Math.cos(i * Math.PI / 180), st.s) * (gy1 - gy0); i ? g.lineTo(x, y) : g.moveTo(x, y); }
+          g.stroke();
+          api.circle(g, [gx0 + Math.min(90, c.ang) / 90 * (gx1 - gx0), gy1 - c.sp * (gy1 - gy0)], 5, null, k.vio);
+          api.text(g, 'highlight', gx0 + 4, gy0 - 12, k.mute, 'left', 11);
+          api.text(g, '0°', gx0, gy1 + 14, k.mute, 'center', 11);
+          api.text(g, '90°', gx1, gy1 + 14, k.mute, 'center', 11);
+          api.text(g, 'angle n to h', (gx0 + gx1) / 2, gy1 + 14, k.mute, 'center', 11);
+        }
+      }, { height: 280 });
+      const setA = (key) => (x, y) => { const a = Math.atan2(x - f.C[0], f.C[1] - y) * 180 / Math.PI; st[key] = Math.max(-85, Math.min(85, a)); upd(); };
+      api.drag(f, () => f.C ? [
+        { x: f.C[0] + Math.sin(st.aL * Math.PI / 180) * f.R, y: f.C[1] - Math.cos(st.aL * Math.PI / 180) * f.R, set: setA('aL') },
+        { x: f.C[0] + Math.sin(st.aV * Math.PI / 180) * f.R, y: f.C[1] - Math.cos(st.aV * Math.PI / 180) * f.R, set: setA('aV') },
+      ] : []);
+      upd();
+    } },
+    { type: 'text', html: `<p>That halfway arrow is called the <b>half vector</b> h. Adding the two unit vectors L and V gives an arrow between them; dividing by its length makes it a unit vector again. The highlight is (n · h) raised to a power s called the <i>shininess</i>: a big s makes the highlight fade fast as h tilts away from n, so the highlight is small and sharp.</p>
+<p>This recipe was invented in the 1970s, long before renderers simulated physics, by Bui Tuong Phong and then Jim Blinn. It is cheap and looks right:</p>` },
     { type: 'math', formula: `h = normalize(L + V)
 specular = k<sub>s</sub> · E · <span class="hl">max(0, n · h)<sup>s</sup></span>`, legend: [
       ['L', 'unit direction to the light'],

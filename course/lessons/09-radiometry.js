@@ -45,15 +45,7 @@ Course.lesson({
 
     { type: 'h', text: 'Power and irradiance' },
     { type: 'text', html: `<p><b>[[radiant flux|Radiant flux]]</b> Φ is energy per second, in watts. A photon of green light (555 nm) carries 3.6 · 10⁻¹⁹ joules, so one watt of green light is about 2.8 · 10¹⁸ photons per second. That number is so big that light behaves like a smooth fluid, and we can treat it with calculus.</p>
-<p><b>[[irradiance|Irradiance]]</b> E is the power landing on a surface, divided by its area: <code>E = Φ / A</code>, or for a non-uniform light, <code>E = dΦ / dA</code> (power on a tiny patch, divided by the tiny patch's area). It tells you how brightly a surface is lit. Two things change it: distance to the light, and the angle of the surface.</p>` },
-    { type: 'math', formula: `E = <span class="hl">Φ / (4π r²)</span> · <span class="hb">cos θ</span>`, legend: [
-      ['E', '[[irradiance]] on a small surface patch, in W/m²'],
-      ['Φ', 'the power of a small lamp that shines equally in all directions (W)'],
-      ['4π r²', 'the area of a sphere of radius r: the lamp\'s power spreads over it. This is the [[inverse square law]].'],
-      ['r', 'distance from the lamp to the patch (m)'],
-      ['θ', 'angle between the patch\'s normal and the direction to the lamp'],
-      ['cos θ', 'the [[cosine factor]]: a tilted patch catches less of the light'],
-    ], caption: 'Irradiance from a small isotropic lamp. Valid when the lamp is small compared to r.' },
+<p><b>[[irradiance|Irradiance]]</b> E is the power landing on a surface, divided by its area: <code>E = Φ / A</code>. When the light is not even (brighter under the lamp, dimmer at the sides), take a tiny patch: the power on that patch divided by the patch's area. It tells you how brightly a surface is lit. You met both things that change it in lesson 7: distance to the light, and the angle of the surface. Here they are again, now in real watts.</p>` },
     { type: 'widget', title: 'A lamp over a floor', caption: 'Drag the lamp and the probe point on the floor. The strip under the floor shows the irradiance along it (brighter = more). Doubling the height divides the light directly below by four. Points to the side get less for two reasons: they are further away and the light arrives at a slant.',
       setup(el, api) {
         const st = { lamp: [0.5, 1.6], probe: 1.2, power: 100 };
@@ -113,6 +105,14 @@ Course.lesson({
         }
         upd();
       } },
+    { type: 'math', formula: `E = <span class="hl">Φ / (4π r²)</span> · <span class="hb">cos θ</span>`, legend: [
+      ['E', '[[irradiance]] on a small surface patch, in W/m²'],
+      ['Φ', 'the power of a small lamp that shines equally in all directions (W)'],
+      ['4π r²', 'the area of a sphere of radius r: the lamp\'s power spreads over it. This is the [[inverse square law]].'],
+      ['r', 'distance from the lamp to the patch (m)'],
+      ['θ', 'angle between the patch\'s normal and the direction to the lamp'],
+      ['cos θ', 'the [[cosine factor]]: a tilted patch catches less of the light'],
+    ], caption: 'Irradiance from a small isotropic lamp: the formula the readout above evaluates. Valid when the lamp is small compared to r.' },
     { type: 'text', html: `<p>The cosine deserves its own picture. A beam of sunlight 1 m wide carries a fixed power. If it hits the ground straight on, that power lands on 1 m². If the ground is tilted by θ, the same beam is smeared over <code>1 / cos θ</code> m², so each square metre gets <code>cos θ</code> times as much. That is the whole reason winter is cold: at 50° north, the noon sun in December is only about 16° above the horizon, so the beam arrives 74° from the vertical and cos 74° ≈ 0.28.</p>` },
     { type: 'widget', title: 'The cosine factor: same beam, bigger footprint', caption: 'A parallel beam (sunlight) of fixed width falls on a board. Tilt the board: the footprint grows like 1/cos θ, so the irradiance falls like cos θ. The graph on the right is cos θ, with your current angle marked.',
       setup(el, api) {
@@ -160,20 +160,39 @@ Course.lesson({
     { type: 'callout', kind: 'history', title: 'Lambert, 1760', html: `<p>Johann Heinrich Lambert, a Swiss polymath who also proved that π is irrational, wrote <i>Photometria</i> (1760), the first systematic book on measuring light. It contains the cosine law, the inverse square law used quantitatively, and the idea of a perfectly matte surface that looks equally bright from every direction. Every "Lambertian" surface in computer graphics carries his name.</p>` },
 
     { type: 'h', text: 'Solid angle: how big a direction is' },
-    { type: 'text', html: `<p>Irradiance counts light from all directions together. To talk about light from <i>one</i> direction, we need a way to measure "how many directions" a thing occupies. In 2D you already know the answer: an angle in radians is the length of arc it cuts out of a circle of radius 1. A full circle is 2π radians.</p>
-<p>In 3D, the same idea is the <b>[[solid angle]]</b>: put a sphere of radius 1 around your eye; the solid angle of an object is the <b>area</b> of the patch it covers on that sphere. The unit is the <b>[[steradian]]</b> (sr). The whole sphere has area 4π, so all directions together are 4π ≈ 12.57 sr, and the [[hemisphere]] above a surface is 2π ≈ 6.28 sr.</p>
-<p>For a small object at distance r, the patch is roughly its area divided by r² (and times the cosine if it is tilted): <code>Ω ≈ A cos θ / r²</code>. The Sun has radius 696,000 km and is 149.6 million km away: <code>Ω ≈ π · 696000² / 149600000² ≈ 6.8 · 10⁻⁵ sr</code>. One part in 185,000 of the sky sphere, yet it lights the whole world.</p>` },
-    { type: 'math', formula: `<span class="hl">Ω</span> = 2π · (1 − cos α)  ≈  π α²   (small α)
-
-<span class="hb">dω</span> = sin θ · dθ · dφ`, legend: [
-      ['Ω', 'solid angle of a circular cone (a "spot" of directions), in steradians'],
-      ['α', 'half-angle of the cone, in radians: from its axis to its edge'],
-      ['2π(1 − cos α)', 'the area of the cap the cone cuts out of the unit sphere (Archimedes: a cap of height h on a unit sphere has area 2πh, here h = 1 − cos α)'],
-      ['π α²', 'for small cones the cap is nearly a flat disc of radius α'],
-      ['dω', 'a tiny patch of directions, written in spherical coordinates'],
-      ['θ, φ', 'polar angle (from the normal / "north pole", 0 to π/2 for a hemisphere) and azimuth (around the pole, 0 to 2π)'],
-      ['sin θ', 'circles of latitude shrink toward the pole: at polar angle θ, a step dφ is only sin θ · dφ long'],
-    ], caption: 'Two formulas you will use constantly: the solid angle of a cone, and the area element for integrating over directions.' },
+    { type: 'text', html: `<p>Irradiance counts light from all directions together. To talk about light from <i>one</i> direction, we need a way to measure "how many directions" a thing occupies. Start in 2D, where you already know the answer, perhaps without having seen it this way: an angle can be measured by the length of arc it cuts out of a circle. Drag the knob, then change the circle's radius.</p>` },
+    { type: 'widget', title: 'An angle is a length of arc', caption: 'Drag the knob around the circle. The orange arc is what the angle cuts out of the circle. Change the radius: the arc gets longer, but arc ÷ radius stays the same. That ratio is the angle in radians.', setup(el, api) {
+      const st = { a: 60, r: 1 };
+      const ctl = api.controls(el);
+      ctl.slider({ label: 'circle radius r', min: 0.5, max: 2, step: 0.05, value: st.r, format: v => (+v).toFixed(2) + ' m', onInput: v => { st.r = v; f.redraw(); upd(); } });
+      const ro = api.readout(el);
+      const upd = () => {
+        const rad = st.a * Math.PI / 180, arc = st.r * rad;
+        ro.innerHTML = `angle <b>${st.a.toFixed(0)}°</b> · arc length = <b>${arc.toFixed(3)} m</b> on a circle of radius ${st.r.toFixed(2)} m · arc ÷ r = ${arc.toFixed(3)} / ${st.r.toFixed(2)} = <b>${rad.toFixed(3)} radians</b><br>the whole circle: 2π r ÷ r = 2π = <b>${(2 * Math.PI).toFixed(3)}</b> radians`;
+      };
+      const f = api.fig(el, (g, W, H, fig) => {
+        const ink = api.css('--ink'), mute = api.css('--mute'), ray = api.css('--ray'), line = api.css('--line');
+        g.clearRect(0, 0, W, H);
+        const C = [W / 2, H / 2], Rmax = Math.min(W, H) * 0.42, R = Rmax * st.r / 2;
+        fig.C = C; fig.R = R;
+        api.circle(g, C, R, line, null, 1.5);
+        const a = st.a * Math.PI / 180;
+        api.line(g, C, [C[0] + R, C[1]], ink, 1.5);
+        api.line(g, C, [C[0] + Math.cos(a) * R, C[1] - Math.sin(a) * R], ink, 1.5);
+        g.strokeStyle = ray; g.lineWidth = 6; g.beginPath(); g.arc(C[0], C[1], R, -a, 0); g.stroke();
+        api.text(g, 'r', C[0] + R / 2, C[1] + 12, mute, 'center', 13, 700);
+        api.text(g, 'arc', C[0] + Math.cos(a / 2) * (R + 18), C[1] - Math.sin(a / 2) * (R + 18), ray, 'center', 13, 700);
+        api.knob(g, [C[0] + Math.cos(a) * R, C[1] - Math.sin(a) * R], ray);
+      }, { height: 260 });
+      api.drag(f, () => f.C ? [{ x: f.C[0] + Math.cos(st.a * Math.PI / 180) * f.R, y: f.C[1] - Math.sin(st.a * Math.PI / 180) * f.R, set: (x, y) => {
+        let a = Math.atan2(f.C[1] - y, x - f.C[0]) * 180 / Math.PI;
+        if (a < 0) a += 360;
+        st.a = Math.max(1, Math.min(359, a)); upd();
+      } }] : []);
+      upd();
+    } },
+    { type: 'text', html: `<p>So an angle in radians is the arc it cuts out of a circle of radius 1, and a full circle is 2π radians.</p>
+<p>In 3D, the same idea is the <b>[[solid angle]]</b>: put a sphere of radius 1 around your eye; the solid angle of an object is the <b>area</b> of the patch it covers on that sphere. The unit is the <b>[[steradian]]</b> (sr). The simplest bundle of directions is a cone, like the beam of a torch. Widen and narrow it below and read the area of the patch it cuts out.</p>` },
     { type: 'widget', title: 'A cone of directions and its patch on the unit sphere', caption: 'Change the half-angle α. The orange cap is the patch the cone cuts out of the unit sphere; its area is the solid angle. Use the buttons for real-world examples. Note how tiny the Sun is.',
       setup(el, api) {
         const st = { a: 30 };
@@ -224,6 +243,14 @@ Course.lesson({
         }
         upd();
       } },
+    { type: 'text', html: `<p>The buttons give the landmarks. "Everything" is the whole unit sphere, whose area is 4π, so all directions together are 4π ≈ 12.57 sr. The [[hemisphere]] above a surface is half of that, 2π ≈ 6.28 sr. The readout used Archimedes' formula for the area of the cap a cone cuts out:</p>` },
+    { type: 'math', formula: `<span class="hl">Ω</span> = 2π · (1 − cos α)  ≈  π α²   (small α)`, legend: [
+      ['Ω', 'solid angle of a circular cone (a "spot" of directions), in steradians'],
+      ['α', 'half-angle of the cone, in radians: from its axis to its edge'],
+      ['2π(1 − cos α)', 'the area of the cap the cone cuts out of the unit sphere (Archimedes: a cap of height h on a unit sphere has area 2πh, here h = 1 − cos α)'],
+      ['π α²', 'for small cones the cap is nearly a flat disc of radius α'],
+    ], caption: 'The solid angle of a cone. Check it on the buttons: α = 90° gives 2π(1 − 0) = 2π, α = 180° gives 2π(1 + 1) = 4π.' },
+    { type: 'text', html: `<p>For a small object at distance r, the patch is roughly its area divided by r² (and times the cosine if it is tilted): <code>Ω ≈ A cos θ / r²</code>. The Sun has radius 696,000 km and is 149.6 million km away: <code>Ω ≈ π · 696000² / 149600000² ≈ 6.8 · 10⁻⁵ sr</code>. One part in 185,000 of the sky sphere, yet it lights the whole world.</p>` },
     { type: 'quiz', q: 'You stand in the middle of a huge flat field under an overcast sky. What solid angle does the sky cover?', options: [
       { text: '4π sr', why: 'That is the whole sphere of directions, including the ground below you.' },
       '2π sr: the upper hemisphere',
@@ -232,7 +259,64 @@ Course.lesson({
     ], answer: 1, explain: 'Half of all directions point up. Solid angle is independent of distance, which is exactly why it is useful: the Sun and the Moon have almost the same solid angle although one is 400 times further away.' },
 
     { type: 'h', text: 'Radiance: the light in one ray' },
-    { type: 'text', html: `<p>Now divide irradiance once more, by solid angle. <b>[[radiance|Radiance]]</b> L is the power flowing through a small area, in a small bundle of directions, divided by both. It is the brightness of one ray: what you see when you look at one spot in one direction.</p>` },
+    { type: 'text', html: `<p>Now divide irradiance once more, by solid angle. <b>[[radiance|Radiance]]</b> L is the power flowing through a small area, in a small bundle of directions, divided by both. It is the brightness of one ray: what you see when you look at one spot in one direction.</p>
+<p>Before the definition, go the other way: if you know the radiance coming from every direction of the sky, how much light lands on the ground (the irradiance)? Cut the sky into rings around the normal, the way a cone's edge would cut it. Each ring is a bundle of directions with a solid angle you can compute with the cone formula: one cap minus a smaller cap. Add up what each ring delivers.</p>` },
+    { type: 'widget', title: 'The sky as rings of patches', caption: 'A slice through the sky above a point on the ground. The sky is cut into rings by angle from the normal (each ring appears twice in the slice, left and right). Every ring has radiance L. Hover or tap a ring to see what it delivers: L × cos θ × its solid angle. More rings make the sum more accurate; watch it approach π × L.', setup(el, api) {
+      const st = { N: 6, L: 2, sel: 2 };
+      const ctl = api.controls(el);
+      ctl.slider({ label: 'number of rings', min: 2, max: 60, step: 1, value: st.N, format: v => String(Math.round(v)), onInput: v => { st.N = Math.round(v); st.sel = Math.min(st.sel, st.N - 1); f.redraw(); upd(); } });
+      ctl.slider({ label: 'sky radiance L', min: 0.5, max: 5, step: 0.1, value: st.L, format: v => (+v).toFixed(1), onInput: v => { st.L = v; f.redraw(); upd(); } });
+      const ro = api.readout(el);
+      const ring = i => {
+        const d = Math.PI / 2 / st.N, a = i * d, b = (i + 1) * d, m = (a + b) / 2;
+        const dw = 2 * Math.PI * (Math.cos(a) - Math.cos(b));
+        return { a, b, m, dw, term: st.L * Math.cos(m) * dw };
+      };
+      const deg = r => (r * 180 / Math.PI).toFixed(1) + '°';
+      const upd = () => {
+        const r = ring(st.sel);
+        let sum = 0, sumW = 0;
+        for (let i = 0; i < st.N; i++) { const q = ring(i); sum += q.term; sumW += q.dw; }
+        ro.innerHTML = `ring ${st.sel + 1} of ${st.N}: from ${deg(r.a)} to ${deg(r.b)} · solid angle 2π(cos ${deg(r.a)} − cos ${deg(r.b)}) = <b>${r.dw.toFixed(4)} sr</b> · cos θ in its middle = <b>${Math.cos(r.m).toFixed(3)}</b><br>` +
+          `it delivers L · cos θ · solid angle = ${st.L.toFixed(1)} × ${Math.cos(r.m).toFixed(3)} × ${r.dw.toFixed(4)} = <b>${r.term.toFixed(4)}</b><br>` +
+          `all rings: solid angles add up to ${sumW.toFixed(4)} sr (2π = ${(2 * Math.PI).toFixed(4)}) · irradiance E = sum of all deliveries = <b>${sum.toFixed(4)}</b> · π × L = ${(Math.PI * st.L).toFixed(4)}`;
+      };
+      const f = api.fig(el, (g, W, H, fig) => {
+        const ink = api.css('--ink'), mute = api.css('--mute'), ray = api.css('--ray'), nrm = api.css('--nrm'), line = api.css('--line');
+        g.clearRect(0, 0, W, H);
+        const C = [W / 2, H - 24], R = Math.min(W * 0.44, H - 40);
+        fig.C = C; fig.R = R;
+        let mx = 0;
+        for (let i = 0; i < st.N; i++) mx = Math.max(mx, ring(i).term);
+        for (let i = 0; i < st.N; i++) {
+          const q = ring(i);
+          [1, -1].forEach(sgn => {
+            g.beginPath(); g.moveTo(C[0], C[1]);
+            const s0 = -Math.PI / 2 + sgn * q.a, s1 = -Math.PI / 2 + sgn * q.b;
+            g.arc(C[0], C[1], R, Math.min(s0, s1), Math.max(s0, s1)); g.closePath();
+            g.fillStyle = ray; g.globalAlpha = 0.12 + 0.6 * q.term / mx; g.fill(); g.globalAlpha = 1;
+            g.strokeStyle = i === st.sel ? ink : line; g.lineWidth = i === st.sel ? 2.5 : 1; g.stroke();
+          });
+        }
+        api.line(g, [C[0] - R * 1.05, C[1]], [C[0] + R * 1.05, C[1]], mute, 3);
+        api.arrow(g, C, [C[0], C[1] - R * 0.35], nrm, 2.5);
+        api.text(g, 'n', C[0] + 10, C[1] - R * 0.35, nrm, 'left', 13, 700);
+        api.circle(g, C, 4, null, ink);
+        api.text(g, 'brighter = delivers more', 8, 14, mute, 'left', 11);
+      }, { height: 280 });
+      const pick = e => {
+        if (!f.C) return;
+        const r = f.canvas.getBoundingClientRect(), x = e.clientX - r.left - f.C[0], y = f.C[1] - (e.clientY - r.top);
+        if (y < 0 || Math.hypot(x, y) > f.R * 1.1) return;
+        const th = Math.atan2(Math.abs(x), y), i = Math.min(st.N - 1, Math.floor(th / (Math.PI / 2) * st.N));
+        if (i !== st.sel) { st.sel = i; f.redraw(); upd(); }
+      };
+      f.canvas.addEventListener('pointermove', pick);
+      f.canvas.addEventListener('pointerdown', pick);
+      upd();
+    } },
+    { type: 'text', html: `<p>With 6 rings the sum is already within a few percent of π × L; with 60 it is nearly exact. Notice the rings near the horizon: they have the biggest solid angle but deliver little, because their light arrives at a slant (small cos θ).</p>
+<p>"Cut into pieces, multiply, add up, and make the pieces infinitely small" has a symbol: <b>∫</b>, the integral, a stretched S for "sum". <code>E = ∫ L cos θ dω</code> reads: add up radiance × cosine × tiny solid angle over all directions above the surface. Now the definition of radiance itself is the same thing read backwards: the light per area, per tiny solid angle.</p>` },
     { type: 'math', formula: `L = d²Φ / ( dA · <span class="hb">cos θ</span> · <span class="hl">dω</span> )          [W / (m² · sr)]
 
 E = ∫Ω L(ω) · cos θ dω       uniform L over the hemisphere:  E = π L`, legend: [
@@ -241,7 +325,7 @@ E = ∫Ω L(ω) · cos θ dω       uniform L over the hemisphere:  E = π L`, l
       ['dA · cos θ', 'the area as seen from the direction of the flow ("projected area"). A patch seen edge-on has none.'],
       ['dω', 'the tiny [[solid angle]] of the bundle of directions'],
       ['E = ∫ L cos θ dω', 'irradiance is the sum of the radiance from every direction above the surface, each weighted by the [[cosine factor]]'],
-      ['π L', 'the integral of cos θ over the hemisphere is π (derived at the end of this lesson), so a uniform sky of radiance L gives irradiance π · L'],
+      ['π L', 'the ring sum in the widget above approached π · L: summing cos θ over the hemisphere gives π (you compute it yourself at the end of this lesson)'],
     ], caption: 'Radiance and how to get irradiance back from it. The cos θ in the definition is there so that a matte surface has the same radiance from every viewing angle.' },
     { type: 'text', html: `<p>Radiance has one property that makes it <i>the</i> quantity of rendering: <b>in empty space it does not change along a ray</b>. Walk away from a white wall and it does not get darker. Each pixel of your eye sees a patch of wall that gets bigger with distance (area grows like r²), but each point of that patch sends a smaller share of its light into your pupil (solid angle shrinks like 1/r²). The two effects cancel exactly.</p>
 <p>So a ray tracer can return "the radiance arriving along this ray" and never worry about how long the ray was. And a camera pixel, which collects light from a small fixed cone of directions over a small fixed lens area, measures radiance directly.</p>` },
@@ -383,7 +467,64 @@ expect(sunIrradiance([0, -1, 0], up, SUN_L, om) === 0, 'A surface facing away fr
 
     { type: 'h', text: 'The BRDF: how a surface redirects light' },
     { type: 'text', html: `<p>Light arrives at a surface from many directions (irradiance) and leaves in many directions (radiance). A material is a rule connecting the two. That rule is the <b>[[brdf|BRDF]]</b>, the Bidirectional Reflectance Distribution Function: for light arriving from direction <code>ωi</code>, it says how much radiance leaves toward direction <code>ωo</code>, per unit of irradiance that arrived.</p>
-<p>A mirror's BRDF is zero everywhere except exactly in the mirror direction. A matte wall's BRDF is the same for every pair of directions. Brushed metal, skin, velvet, car paint: each is a different function of two directions. Lesson 13 builds realistic ones; today we need the simplest, and the rules every BRDF must obey.</p>` },
+<p>Try it with one light and one eye. The light lands on the surface; the material decides how bright the spot looks from where your eye is.</p>` },
+    { type: 'widget', title: 'One light in, one eye', caption: 'Drag the yellow light and the blue eye around a point of the surface. The light is a small sun of strength 1 (head-on). The violet curve shows, for the chosen material, how strongly each viewing direction is served. The swatch is the brightness your eye sees.', setup(el, api) {
+      const st = { aL: -40, aV: 30, kind: 'matte', alb: 0.8 };
+      const mats = {
+        matte: ['matte paint', (wi, wo) => st.alb / Math.PI],
+        glossy: ['glossy plastic', (wi, wo) => { const c = Math.max(0, -wi[0] * wo[0] + wi[2] * wo[2]); return st.alb * 22 / (2 * Math.PI) * Math.pow(c, 20); }],
+        mirror: ['almost a mirror', (wi, wo) => { const c = Math.max(0, -wi[0] * wo[0] + wi[2] * wo[2]); return st.alb * 402 / (2 * Math.PI) * Math.pow(c, 400); }],
+      };
+      const ctl = api.controls(el);
+      ctl.select({ label: 'material', options: Object.keys(mats).map(k => [k, mats[k][0]]), value: st.kind, onChange: v => { st.kind = v; f.redraw(); upd(); } });
+      ctl.slider({ label: 'albedo ρ', min: 0, max: 1, step: 0.01, value: st.alb, onInput: v => { st.alb = v; f.redraw(); upd(); } });
+      const ro = api.readout(el);
+      const dir = a => [Math.sin(a * Math.PI / 180), 0, Math.cos(a * Math.PI / 180)];
+      const calc = () => {
+        const wi = dir(st.aL), wo = dir(st.aV), fv = mats[st.kind][1](wi, wo), E = Math.max(0, wi[2]);
+        return { wi, wo, fv, E, Lo: fv * E };
+      };
+      const upd = () => {
+        const c = calc();
+        ro.innerHTML = `light ${Math.abs(st.aL).toFixed(0)}° from the normal: irradiance E = 1 × cos ${Math.abs(st.aL).toFixed(0)}° = <b>${c.E.toFixed(3)}</b><br>` +
+          `eye ${Math.abs(st.aV).toFixed(0)}° from the normal: the material's number for this pair of directions f = <b>${c.fv.toFixed(3)}</b> per sr<br>` +
+          `radiance seen by the eye = f × E = ${c.fv.toFixed(3)} × ${c.E.toFixed(3)} = <b>${c.Lo.toFixed(3)}</b>`;
+      };
+      const f = api.fig(el, (g, W, H, fig) => {
+        const ink = api.css('--ink'), mute = api.css('--mute'), nrm = api.css('--nrm'), vio = api.css('--vio');
+        g.clearRect(0, 0, W, H);
+        const lw = W * 0.72, C = [lw / 2, H - 30], R = Math.min(lw * 0.44, H - 50);
+        fig.C = C; fig.R = R;
+        const c = calc(), F = mats[st.kind][1];
+        const P = (a, s) => [C[0] + Math.sin(a * Math.PI / 180) * R * s, C[1] - Math.cos(a * Math.PI / 180) * R * s];
+        let mx = 0; const pts = [];
+        for (let i = 0; i <= 180; i++) { const a = i - 90, v = F(c.wi, dir(a)); pts.push([a, v]); mx = Math.max(mx, v); }
+        const sc = 0.85 / Math.max(mx, 0.3);
+        g.beginPath(); pts.forEach(([a, v], i) => { const p = P(a, v * sc); i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1]); });
+        g.fillStyle = vio; g.globalAlpha = 0.18; g.fill(); g.globalAlpha = 1; g.strokeStyle = vio; g.lineWidth = 2; g.stroke();
+        api.line(g, [C[0] - R * 1.05, C[1]], [C[0] + R * 1.05, C[1]], mute, 3);
+        api.arrow(g, P(st.aL, 1), C, '#f5b301', 2.5);
+        api.arrow(g, C, P(st.aV, 1), nrm, 2);
+        api.knob(g, P(st.aL, 1), '#f5b301');
+        api.text(g, 'light', P(st.aL, 1)[0], P(st.aL, 1)[1] - 16, ink, 'center', 12);
+        api.knob(g, P(st.aV, 1), nrm);
+        api.text(g, 'eye', P(st.aV, 1)[0], P(st.aV, 1)[1] - 16, ink, 'center', 12);
+        const sw = Math.min(W - lw - 24, 80);
+        if (sw > 24) {
+          const v = Math.round(255 * api.v.toSRGB(Math.min(1, c.Lo * 2.5)));
+          g.fillStyle = `rgb(${v},${v},${v})`; g.fillRect(lw + 12, H / 2 - sw / 2, sw, sw);
+          g.strokeStyle = mute; g.lineWidth = 1; g.strokeRect(lw + 12, H / 2 - sw / 2, sw, sw);
+          api.text(g, 'eye sees', lw + 12 + sw / 2, H / 2 + sw / 2 + 14, mute, 'center', 11);
+        }
+      }, { height: 280 });
+      const setA = key => (x, y) => { const a = Math.atan2(x - f.C[0], f.C[1] - y) * 180 / Math.PI; st[key] = Math.max(-88, Math.min(88, a)); upd(); };
+      api.drag(f, () => f.C ? [
+        { x: f.C[0] + Math.sin(st.aL * Math.PI / 180) * f.R, y: f.C[1] - Math.cos(st.aL * Math.PI / 180) * f.R, set: setA('aL') },
+        { x: f.C[0] + Math.sin(st.aV * Math.PI / 180) * f.R, y: f.C[1] - Math.cos(st.aV * Math.PI / 180) * f.R, set: setA('aV') },
+      ] : []);
+      upd();
+    } },
+    { type: 'text', html: `<p>That number f, which depends on the pair of directions, is the BRDF. For matte paint it is the same for every pair, so the spot looks equally bright from everywhere. For an almost-mirror it is zero except near the mirror direction of the light, where it is huge. Brushed metal, skin, velvet, car paint: each is a different function of two directions. Lesson 13 builds realistic ones; today we need the simplest, and the rules every BRDF must obey.</p>` },
     { type: 'math', formula: `<span class="hv">f(ωi, ωo)</span> = dLo(ωo) / dE(ωi) = dLo(ωo) / ( Li(ωi) · cos θi · dωi )       [1/sr]
 
 reciprocity:            f(ωi, ωo) = f(ωo, ωi)
@@ -393,6 +534,7 @@ reciprocity:            f(ωi, ωo) = f(ωo, ωi)
       ['reciprocity', 'swap the light and the eye and nothing changes (Helmholtz). This is what makes tracing rays backwards from the camera legal.'],
       ['∫ f cos θo dωo', 'the fraction of the incoming light that leaves in any direction: the directional albedo. It must not exceed 1, or the surface creates energy.'],
     ], caption: 'The definition of the BRDF and the two laws every physically based BRDF must obey.' },
+    { type: 'text', html: `<p>The next widget checks the energy law for four BRDFs. Two are matte (one with a classic bug). The other two are <b>Phong</b> lobes: a bump around the mirror direction, raised to a power n like the Blinn–Phong highlight in lesson 7, once as-is and once multiplied by a correction factor. On the right, a sphere of each material sits in a <b>[[white furnace test|white furnace]]</b>: a world that glows white equally in every direction. A white surface that reflects exactly what it receives looks just as bright as the world around it, so it disappears. If you can see the sphere, the BRDF gains or loses energy.</p>` },
     { type: 'widget', title: 'BRDF lobes and the white furnace', caption: 'Left: a slice through a BRDF in the plane of incidence, for light from the direction you drag (orange). The blue lobe\'s radius is f(ωi, ωo) · cos θo: how much light leaves toward each direction. Right: a sphere of this material inside a uniformly white world. If the material conserves energy and has albedo 1, the sphere vanishes. A buggy BRDF glows; a lossy one shows dark edges. The number is the directional albedo, computed numerically.',
       setup(el, api) {
         const st = { kind: 'lambert', alb: 1, n: 20, thIn: 35 };
@@ -470,21 +612,67 @@ reciprocity:            f(ωi, ωo) = f(ωo, ωi)
       } },
 
     { type: 'h', text: 'Deriving the Lambert BRDF: albedo / π' },
-    { type: 'text', html: `<p>A <b>[[lambertian]]</b> surface (chalk, matte paint, paper) looks equally bright from every direction. In BRDF language: <code>f</code> is a constant. Which constant? It must reflect exactly the fraction ρ (the [[albedo]]) of the light it receives. Working that out needs one integral, the most important one in rendering.</p>` },
-    { type: 'steps', title: 'From "equally bright everywhere" to ρ / π', items: [
-      { title: 'Constant BRDF', html: `<p>Say <code>f(ωi, ωo) = k</code> for all directions. The outgoing radiance is <code>Lo = ∫ k · Li · cos θi dωi = k · E</code>: the constant times the irradiance. The same in every direction, as promised.</p>` },
-      { title: 'How much power leaves?', html: `<p>The power leaving per unit area (the "exitance" M) is the outgoing radiance summed over the hemisphere, with the cosine because radiance is defined per projected area:</p><pre>M = ∫Ω Lo · cos θ dω = k · E · ∫Ω cos θ dω</pre>` },
-      { title: 'Write dω in spherical coordinates', html: `<p>With <code>dω = sin θ dθ dφ</code>, θ from 0 (normal) to π/2 (horizon) and φ from 0 to 2π around the normal:</p><pre>∫Ω cos θ dω = ∫₀^2π ∫₀^π/2 cos θ · sin θ dθ dφ</pre>` },
-      { title: 'Do the integral', html: `<p>Nothing depends on φ, so the outer integral is just a factor 2π. For the inner one, note that <code>cos θ sin θ</code> is the derivative of <code>sin²θ / 2</code>:</p><pre>∫₀^π/2 cos θ sin θ dθ = [sin²θ / 2]₀^π/2 = 1/2
-∫Ω cos θ dω = 2π · 1/2 = <b>π</b></pre>` },
-      { title: 'Why π and not 2π?', html: `<p>The hemisphere has 2π sr, but the cosine discounts directions near the horizon. Geometrically, <code>cos θ dω</code> is the area of the patch <code>dω</code> projected straight down onto the base of the hemisphere, and the whole hemisphere projects onto a disc of radius 1, whose area is <b>π</b>. (This picture is called Nusselt's analog.)</p>` },
-      { title: 'Energy balance', html: `<p>So <code>M = k · E · π</code>. The surface reflects the fraction ρ of what it receives: <code>M = ρ · E</code>. Therefore <code>k · π = ρ</code>:</p><pre>f_Lambert = ρ / π</pre><p>A white Lambertian surface (ρ = 1) has BRDF 1/π ≈ 0.318 per steradian. Under uniform sky radiance L, it has irradiance π L and outgoing radiance (1/π) · π L = L: it looks exactly as bright as the sky.</p>` },
-    ] },
-    { type: 'math', formula: `∫Ω cos θ dω = ∫₀^2π ∫₀^π/2 cos θ sin θ dθ dφ = <span class="hl">π</span>          f_Lambert = <span class="hv">ρ / π</span>`, legend: [
-      ['∫Ω cos θ dω', 'the cosine-weighted size of the hemisphere: the area of its shadow on the ground plane, a unit disc'],
-      ['ρ', '[[albedo]], between 0 and 1 for each colour channel'],
-      ['ρ / π', 'the BRDF of a perfect matte surface, in 1/sr'],
-    ], caption: 'The two constants behind every diffuse surface in this course.' },
+    { type: 'text', html: `<p>A <b>[[lambertian]]</b> surface (chalk, matte paint, paper) looks equally bright from every direction. In BRDF language: <code>f</code> is a constant. Which constant? It must reflect exactly the fraction ρ (the [[albedo]]) of the light it receives. The answer hides in one sum over the hemisphere, the most important one in rendering: <code>∫ cos θ dω</code>, the cosine-weighted size of the hemisphere. You met it in the ring widget, where it came out close to π. Now you will compute it yourself.</p>
+<p>The rings were enough for a sky that is the same all around. A general sum over directions also has to split each ring into pieces around the normal, like a map of latitude and longitude: θ is the angle down from the top (the normal), φ the angle around it. Explore those cells below.</p>` },
+    { type: 'widget', title: 'Cells on the hemisphere', caption: 'The dome of directions seen from straight above: the centre is straight up (the normal), the rim is the horizon. It is cut into cells: n steps in θ (down from the top) and 2n steps in φ (around). Hover or tap a cell. The first choice counts each cell by its true area on the dome; the second counts the area of its shadow on the floor, which is the area × cos θ.', setup(el, api) {
+      const st = { n: 6, mode: 'area', sel: [2, 1] };
+      const ctl = api.controls(el);
+      ctl.slider({ label: 'n (θ steps)', min: 2, max: 24, step: 1, value: st.n, format: v => String(Math.round(v)), onInput: v => { st.n = Math.round(v); st.sel = [Math.min(st.sel[0], st.n - 1), Math.min(st.sel[1], 2 * st.n - 1)]; f.redraw(); upd(); } });
+      ctl.select({ label: 'count each cell by', options: [['area', 'its area on the dome'], ['shadow', 'its shadow on the floor']], value: st.mode, onChange: v => { st.mode = v; f.redraw(); upd(); } });
+      const ro = api.readout(el);
+      const cell = (i, j) => {
+        const dT = Math.PI / 2 / st.n, dP = 2 * Math.PI / (2 * st.n), t = (i + 0.5) * dT;
+        const area = Math.sin(t) * dT * dP;
+        return { dT, dP, t, a: i * dT, b: (i + 1) * dT, p0: j * dP, p1: (j + 1) * dP, area, exact: dP * (Math.cos(i * dT) - Math.cos((i + 1) * dT)), shadow: Math.cos(t) * area };
+      };
+      const deg = r => (r * 180 / Math.PI).toFixed(1) + '°';
+      const upd = () => {
+        const c = cell(st.sel[0], st.sel[1]);
+        let sA = 0, sS = 0;
+        for (let i = 0; i < st.n; i++) { const q = cell(i, 0); sA += q.area * 2 * st.n; sS += q.shadow * 2 * st.n; }
+        ro.innerHTML = `cell: θ from ${deg(c.a)} to ${deg(c.b)}, φ from ${deg(c.p0)} to ${deg(c.p1)} · dθ = ${c.dT.toFixed(4)}, dφ = ${c.dP.toFixed(4)} (radians)<br>` +
+          `area ≈ sin θ · dθ · dφ = ${Math.sin(c.t).toFixed(3)} × ${c.dT.toFixed(4)} × ${c.dP.toFixed(4)} = <b>${c.area.toFixed(5)}</b> sr (exact ${c.exact.toFixed(5)}) · its shadow ≈ cos θ × area = ${Math.cos(c.t).toFixed(3)} × ${c.area.toFixed(5)} = <b>${c.shadow.toFixed(5)}</b><br>` +
+          `all ${2 * st.n * st.n} cells: areas add up to <b>${sA.toFixed(4)}</b> (2π = ${(2 * Math.PI).toFixed(4)}) · shadows add up to <b>${sS.toFixed(4)}</b> (π = ${Math.PI.toFixed(4)}, the area of the unit disc)`;
+      };
+      const f = api.fig(el, (g, W, H, fig) => {
+        const ink = api.css('--ink'), mute = api.css('--mute'), ray = api.css('--ray'), line = api.css('--line');
+        g.clearRect(0, 0, W, H);
+        const C = [W / 2, H / 2], R = Math.min(W, H) * 0.45;
+        fig.C = C; fig.R = R;
+        let mx = 0;
+        for (let i = 0; i < st.n; i++) mx = Math.max(mx, st.mode === 'area' ? cell(i, 0).area : cell(i, 0).shadow);
+        for (let i = 0; i < st.n; i++) for (let j = 0; j < 2 * st.n; j++) {
+          const c = cell(i, j), v = st.mode === 'area' ? c.area : c.shadow;
+          const r0 = Math.sin(c.a) * R, r1 = Math.sin(c.b) * R;
+          g.beginPath(); g.arc(C[0], C[1], r1, -c.p1, -c.p0); g.arc(C[0], C[1], r0, -c.p0, -c.p1, true); g.closePath();
+          g.fillStyle = ray; g.globalAlpha = 0.1 + 0.7 * v / mx; g.fill(); g.globalAlpha = 1;
+          const on = i === st.sel[0] && j === st.sel[1];
+          g.strokeStyle = on ? ink : line; g.lineWidth = on ? 2.5 : 1; g.stroke();
+        }
+        api.circle(g, C, R, mute, null, 1.5);
+        api.text(g, 'normal (top)', C[0], C[1] - 4, ink, 'center', 11, 700);
+        api.text(g, 'horizon', C[0] + R * 0.72, C[1] + R * 0.78, mute, 'left', 11);
+      }, { height: 300 });
+      const pick = e => {
+        if (!f.C) return;
+        const r = f.canvas.getBoundingClientRect(), x = e.clientX - r.left - f.C[0], y = f.C[1] - (e.clientY - r.top), d = Math.hypot(x, y) / f.R;
+        if (d >= 1) return;
+        const t = Math.asin(d);
+        let p = Math.atan2(y, x); if (p < 0) p += 2 * Math.PI;
+        const i = Math.min(st.n - 1, Math.floor(t / (Math.PI / 2) * st.n)), j = Math.min(2 * st.n - 1, Math.floor(p / (2 * Math.PI) * 2 * st.n));
+        if (i !== st.sel[0] || j !== st.sel[1]) { st.sel = [i, j]; f.redraw(); upd(); }
+      };
+      f.canvas.addEventListener('pointermove', pick);
+      f.canvas.addEventListener('pointerdown', pick);
+      upd();
+    } },
+    { type: 'text', html: `<p>Cells near the top are tiny: the circles of latitude shrink toward the pole, so a step in φ there covers almost nothing. That is the sin θ factor. Cells near the horizon have a big area but a thin shadow: that is the cos θ factor. Seen from above, the shadows of all cells tile the unit disc exactly, so they must add up to its area, π.</p>` },
+    { type: 'math', formula: `<span class="hb">dω</span> = sin θ · dθ · dφ`, legend: [
+      ['dω', 'the solid angle of one tiny cell of directions'],
+      ['θ, φ', 'polar angle (down from the normal, 0 to π/2 for a hemisphere) and azimuth (around the normal, 0 to 2π)'],
+      ['dθ, dφ', 'the size of one step in each angle, in radians'],
+      ['sin θ', 'circles of latitude shrink toward the pole: at polar angle θ, a step dφ is only sin θ · dφ long'],
+    ], caption: 'The area of a small cell on the unit sphere. Summing f · sin θ · dθ · dφ over all cells is how you integrate any function over directions.' },
     { type: 'code', id: 'cos-integral', title: 'Integrate over the hemisphere with a Riemann sum', canvas: [320, 180],
       task: `<p>Check the π with your own hands. Write <code>integrateHemisphere(f, n)</code> which computes <code>∫Ω f(θ, φ) dω</code> numerically:</p>
 <ul><li>Split θ ∈ [0, π/2] into <code>n</code> equal steps and φ ∈ [0, 2π] into <code>2n</code> equal steps.</li>
@@ -537,6 +725,19 @@ expect(near(integrateHemisphere((t, p) => Math.cos(t) ** 2, 100), 2 * PI / 3, 1e
 expect(near(integrateHemisphere((t, p) => (p < PI ? 1 : 0), 100), PI, 1e-3), 'Half of the hemisphere (φ < π) is π sr: φ must run all the way around, 0 to 2π');
 expect(near(integrateHemisphere((t, p) => 0.8 / PI * Math.cos(t), 100), 0.8, 1e-3), 'A Lambert BRDF of albedo 0.8 reflects exactly 0.8 of the light: ∫ (0.8/π) cos θ dω = 0.8');`,
     },
+    { type: 'steps', title: 'From "equally bright everywhere" to ρ / π', items: [
+      { title: 'Constant BRDF', html: `<p>Say <code>f(ωi, ωo) = k</code> for all directions. The outgoing radiance is <code>k</code> times the irradiance: <code>Lo = k · E</code>. The same in every direction, as promised.</p>` },
+      { title: 'How much power leaves?', html: `<p>The power leaving each square metre is the outgoing radiance summed over the hemisphere, each direction weighted by its cosine, exactly like the ring sum for incoming light:</p><pre>power out = ∫ Lo · cos θ dω = k · E · ∫ cos θ dω = k · E · π</pre><p>The π is the number your Riemann sum just produced.</p>` },
+      { title: 'Energy balance', html: `<p>The surface reflects the fraction ρ of what it receives, so the power out must be <code>ρ · E</code>. Therefore <code>k · E · π = ρ · E</code>, and <code>k = ρ / π</code>.</p>` },
+      { title: 'Check with numbers', html: `<p>A white Lambertian surface (ρ = 1) has BRDF 1/π ≈ 0.318 per steradian. Under a uniform sky of radiance 2, the irradiance is π · 2 ≈ 6.28, and the outgoing radiance is 0.318 × 6.28 = 2: it looks exactly as bright as the sky.</p>` },
+    ] },
+    { type: 'math', formula: `∫ cos θ dω = <span class="hl">π</span>          f_Lambert = <span class="hv">ρ / π</span>`, legend: [
+      ['∫ cos θ dω', 'the cosine-weighted size of the hemisphere: the area of its shadow on the floor, a unit disc'],
+      ['ρ', '[[albedo]], between 0 and 1 for each colour channel'],
+      ['ρ / π', 'the BRDF of a perfect matte surface, in 1/sr'],
+    ], caption: 'The two constants behind every diffuse surface in this course.' },
+    { type: 'callout', kind: 'nerd', title: 'The same π with pencil and paper', html: `<p>With <code>dω = sin θ dθ dφ</code> the integral splits into two. Nothing depends on φ, so going around gives a factor 2π. For the θ part, <code>cos θ sin θ</code> is the derivative of <code>sin²θ / 2</code>, so the sum from 0 to π/2 is the difference of that function at the two ends:</p><pre>∫₀^π/2 cos θ sin θ dθ = [sin²θ / 2]₀^π/2 = 1/2 − 0 = 1/2
+∫ cos θ dω = 2π · 1/2 = π</pre><p>The picture with the shadows on the floor, where the whole dome projects onto a unit disc of area π, is called Nusselt's analog.</p>` },
     { type: 'callout', kind: 'nerd', title: 'Look at the slope of that chart', html: `<p>On a log-log plot the error of the midpoint rule falls with slope −2: double <code>n</code>, four times less error. Excellent, for a smooth 2D integral. Now imagine the integrand of a real pixel: light arriving at a point that arrived at another point, that arrived... Each bounce adds two dimensions, and a grid with 100 steps per dimension over 10 bounces would need 100²⁰ cells. Grids die in high dimensions. Lesson 10 introduces Monte Carlo integration, whose error falls more slowly (1/√N) but does not care about the number of dimensions at all.</p>` },
     { type: 'quiz', q: 'A path tracer computes a white floor (albedo 1, Lambertian) under a uniform sky of radiance 2. What radiance must the floor have?', options: [
       { text: '2π ≈ 6.28', why: 'That would be the irradiance from radiance 2 if every direction counted fully; with the cosine the irradiance is π · 2.' },
