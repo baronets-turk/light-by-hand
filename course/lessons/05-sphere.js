@@ -73,15 +73,121 @@ Course.lesson({
   ],
   blocks: [
     { type: 'h', text: 'A sphere is an equation' },
-    { type: 'text', html: `<p>Last lesson we gave every pixel a ray. Now the ray needs something to hit. The simplest solid shape is a sphere, and it is simple for a good reason: it is <b>all points at distance r from a centre C</b>. One sentence, one equation.</p>
-<p>Distances involve a square root: |p − C| = √((p − C)·(p − C)). Square roots are annoying, so we square both sides. A point p is on the sphere exactly when:</p>` },
+    { type: 'text', html: `<p>Last lesson we gave every pixel a ray. Now the ray needs something to hit. The simplest solid shape is a sphere, and it is simple for a good reason: it is <b>all points at distance r from a centre C</b>. One sentence.</p>
+<p>So to ask “is this point on the ball?”, measure its distance to the centre and compare with r. Try it on a 2D slice: drag the point, the centre and the radius.</p>` },
+    { type: 'widget', title: 'On, inside or outside?', caption: 'Drag the orange point p, the blue centre C and the violet radius handle. The readout measures the squared distance from C to p and compares it with r².', setup(el, api) {
+      const st = { p: [1.3, 0.9], c: [-0.3, -0.2], r: 1.6 };
+      let U = 30, X0 = 0, Y0 = 0;
+      const toS = p => [X0 + p[0] * U, Y0 - p[1] * U];
+      const toW = (x, y) => [(x - X0) / U, (Y0 - y) / U];
+      const state = () => {
+        const dx = st.p[0] - st.c[0], dy = st.p[1] - st.c[1], q = dx * dx + dy * dy, r2 = st.r * st.r;
+        const kind = Math.abs(q - r2) < 0.04 * r2 ? 'on' : (q < r2 ? 'inside' : 'outside');
+        return { dx, dy, q, r2, kind };
+      };
+      const f = api.fig(el, (g, W, H) => {
+        g.clearRect(0, 0, W, H);
+        U = Math.min(W / 10, H / 6.2); X0 = W / 2; Y0 = H / 2;
+        const ink = api.css('--ink'), mute = api.css('--mute'), line = api.css('--line'), ray = api.css('--ray'), nrm = api.css('--nrm'), vio = api.css('--vio'), ok = api.css('--ok');
+        for (let k = -6; k <= 6; k++) { api.line(g, toS([k, -4]), toS([k, 4]), line, 1); api.line(g, toS([-6, k]), toS([6, k]), line, 1); }
+        const s = state();
+        g.globalAlpha = 0.12; api.circle(g, toS(st.c), st.r * U, null, nrm); g.globalAlpha = 1;
+        api.circle(g, toS(st.c), st.r * U, nrm, null, 2.5);
+        api.line(g, toS(st.c), toS([st.p[0], st.c[1]]), mute, 1.2, [4, 4]);
+        api.line(g, toS([st.p[0], st.c[1]]), toS(st.p), mute, 1.2, [4, 4]);
+        api.line(g, toS(st.c), toS(st.p), s.kind === 'on' ? ok : ray, 2);
+        api.line(g, toS(st.c), toS([st.c[0] + st.r, st.c[1]]), vio, 1.5);
+        api.knob(g, toS(st.c), nrm);
+        api.text(g, 'C', toS(st.c)[0] - 14, toS(st.c)[1] - 12, nrm, 'center', 13, 700);
+        api.knob(g, toS([st.c[0] + st.r, st.c[1]]), vio);
+        api.knob(g, toS(st.p), s.kind === 'on' ? ok : ray);
+        api.text(g, `p: ${s.kind}`, toS(st.p)[0], toS(st.p)[1] - 18, s.kind === 'on' ? ok : ink, 'center', 13, 700);
+      }, { height: 280 });
+      api.drag(f, () => [
+        { x: toS(st.p)[0], y: toS(st.p)[1], set(x, y) { st.p = toW(x, y); upd(); } },
+        { x: toS(st.c)[0], y: toS(st.c)[1], set(x, y) { st.c = toW(x, y); upd(); } },
+        { x: toS([st.c[0] + st.r, st.c[1]])[0], y: toS(st.c)[1], set(x, y) { const w = toW(x, y); st.r = Math.max(0.3, Math.min(3, Math.hypot(w[0] - st.c[0], w[1] - st.c[1]))); upd(); } },
+      ], { radius: 22 });
+      const r = api.readout(el);
+      function upd() {
+        const s = state();
+        r.innerHTML = `p − C = (${n2(s.dx)}, ${n2(s.dy)}) &nbsp; (p − C)·(p − C) = ${n2(s.dx)}² + ${n2(s.dy)}² = <b>${n2(s.q)}</b><br>`
+          + `r² = ${n2(st.r)}² = <b>${n2(s.r2)}</b> → ${s.kind === 'on' ? '<b>equal: on the surface</b>' : s.kind === 'inside' ? '<b>smaller: inside the ball</b>' : '<b>bigger: outside the ball</b>'} &nbsp; (distance √${n2(s.q)} = ${Math.sqrt(s.q).toFixed(2)})`;
+      }
+      upd();
+    } },
+    { type: 'text', html: `<p>The readout never needed the square root. Comparing squared distance with r² gives the same answer and skips the slowest step. A vector dotted with itself is its length squared (lesson 3), so the test for “p is exactly on the sphere” is:</p>` },
     { type: 'math', formula: `(p − <span class="hb">C</span>) · (p − <span class="hb">C</span>) = <span class="hl">r</span>²`, legend: [
       ['p', 'any 3D point we are testing'],
       ['C', 'the centre of the sphere'],
       ['r', 'its radius'],
       ['·', 'the dot product; a vector dotted with itself is its length squared'],
     ], caption: 'Points with a smaller left side are inside the ball, bigger are outside, equal are on its surface.' },
-    { type: 'text', html: `<p>The ray gives us points p(t) = o + t·d. The question “where does the ray hit the sphere?” becomes: <b>for which t is p(t) on the sphere?</b> Plug one into the other and solve for t. Click through:</p>` },
+    { type: 'h', text: 'A ray against the ball' },
+    { type: 'text', html: `<p>The ray gives us points p(t) = o + t·d. The question “where does the ray hit the sphere?” becomes: <b>for which t is p(t) on the sphere?</b> In other words, for which t does the test above come out as exactly 0 = (p(t) − C)·(p(t) − C) − r²?</p>
+<p>Slide t and watch that number. The plot under the picture records it for every t you visit.</p>` },
+    { type: 'widget', title: 'Slide along the ray', caption: 'Slide t to move the violet point p(t) along the ray. Bottom: the squared distance minus r² for every t: positive outside the ball, negative inside, zero exactly on the surface. Drag o (white), the direction (blue handle) and the centre C (blue) to change the setup. Find the two t where the curve crosses zero.', setup(el, api) {
+      const st = { o: [-2.2, -0.55], ang: 0.16, c: [1.0, 0.1], r: 1.8, t: 1.5 };
+      const TMIN = -0.5, TMAX = 6.5;
+      let U = 30, X0 = 0, Y0 = 0, TH = 200;
+      const toS = p => [X0 + p[0] * U, Y0 - p[1] * U];
+      const toW = (x, y) => [(x - X0) / U, (Y0 - y) / U];
+      const dir = () => [Math.cos(st.ang), Math.sin(st.ang)];
+      const P = t => { const d = dir(); return [st.o[0] + d[0] * t, st.o[1] + d[1] * t]; };
+      const F = t => { const p = P(t), dx = p[0] - st.c[0], dy = p[1] - st.c[1]; return dx * dx + dy * dy - st.r * st.r; };
+      const f = api.fig(el, (g, W, H) => {
+        g.clearRect(0, 0, W, H);
+        TH = H * 0.55; U = Math.min(W / 9, TH / 4.6); X0 = W / 2 - 0.6 * U; Y0 = TH / 2;
+        const ink = api.css('--ink'), mute = api.css('--mute'), line = api.css('--line'), ray = api.css('--ray'), nrm = api.css('--nrm'), vio = api.css('--vio'), ok = api.css('--ok');
+        const v = F(st.t), col = Math.abs(v) < 0.08 ? ok : (v < 0 ? nrm : ray);
+        g.save(); g.beginPath(); g.rect(0, 0, W, TH); g.clip();
+        g.globalAlpha = 0.1; api.circle(g, toS(st.c), st.r * U, null, nrm); g.globalAlpha = 1;
+        api.circle(g, toS(st.c), st.r * U, nrm, null, 2.5);
+        api.line(g, toS(st.o), toS(P(-40)), mute, 1.2, [5, 5]);
+        api.line(g, toS(st.o), toS(P(40)), ray, 2);
+        api.line(g, toS(st.c), toS(P(st.t)), col, 1.5, [4, 4]);
+        api.knob(g, toS(st.o), ink);
+        api.knob(g, toS(P(1.2)), nrm);
+        api.knob(g, toS(st.c), nrm);
+        api.circle(g, toS(P(st.t)), 7, null, vio);
+        api.text(g, `p(${st.t.toFixed(2)})`, toS(P(st.t))[0], toS(P(st.t))[1] - 16, vio, 'center', 12, 700);
+        g.restore();
+        const py0 = TH + 10, ph = H - py0 - 8;
+        let fmin = 0, fmax = 0;
+        for (let k = 0; k <= 160; k++) { const v = F(TMIN + (TMAX - TMIN) * k / 160); fmin = Math.min(fmin, v); fmax = Math.max(fmax, v); }
+        const pad = 0.08 * (fmax - fmin || 1), ymin = fmin - pad, ymax = fmax + pad;
+        const PX = t => 30 + (t - TMIN) / (TMAX - TMIN) * (W - 50), PY = y => py0 + (ymax - y) / (ymax - ymin) * ph;
+        api.line(g, [8, py0 - 4], [W - 8, py0 - 4], line, 1);
+        api.line(g, [PX(TMIN), PY(0)], [PX(TMAX), PY(0)], mute, 1);
+        api.text(g, '0', 22, PY(0), mute, 'right', 10);
+        for (let k = 0; k <= TMAX; k += 2) api.text(g, `t=${k}`, PX(k), py0 + ph - 2, mute, 'center', 10);
+        g.save(); g.beginPath(); g.rect(0, py0, W, ph); g.clip();
+        g.strokeStyle = line; g.lineWidth = 1.5; g.beginPath();
+        for (let k = 0; k <= 160; k++) { const t = TMIN + (TMAX - TMIN) * k / 160; k ? g.lineTo(PX(t), PY(F(t))) : g.moveTo(PX(t), PY(F(t))); }
+        g.stroke();
+        g.strokeStyle = vio; g.lineWidth = 2.5; g.beginPath();
+        const n = Math.max(1, Math.round(160 * (st.t - TMIN) / (TMAX - TMIN)));
+        for (let k = 0; k <= n; k++) { const t = TMIN + (st.t - TMIN) * k / n; k ? g.lineTo(PX(t), PY(F(t))) : g.moveTo(PX(t), PY(F(t))); }
+        g.stroke();
+        g.restore();
+        api.circle(g, [PX(st.t), PY(v)], 6, null, col);
+      }, { height: 440 });
+      api.drag(f, () => [
+        { x: toS(st.o)[0], y: toS(st.o)[1], set(x, y) { st.o = toW(x, Math.min(y, TH - 4)); upd(); } },
+        { x: toS(P(1.2))[0], y: toS(P(1.2))[1], set(x, y) { const w = toW(x, y); if (Math.hypot(w[0] - st.o[0], w[1] - st.o[1]) > 0.1) st.ang = Math.atan2(w[1] - st.o[1], w[0] - st.o[0]); upd(); } },
+        { x: toS(st.c)[0], y: toS(st.c)[1], set(x, y) { st.c = toW(x, Math.min(y, TH - 4)); upd(); } },
+      ], { radius: 22 });
+      const c = api.controls(el);
+      c.slider({ label: 't', min: TMIN, max: TMAX, step: 0.02, value: st.t, onInput: v => { st.t = v; f.redraw(); upd(); } });
+      const r = api.readout(el);
+      function upd() {
+        const p = P(st.t), dx = p[0] - st.c[0], dy = p[1] - st.c[1], q = dx * dx + dy * dy, v = q - st.r * st.r;
+        r.innerHTML = `p(t) = o + ${st.t.toFixed(2)}·d = (${n2(p[0])}, ${n2(p[1])}) &nbsp; (p − C)·(p − C) = <b>${n2(q)}</b> &nbsp; r² = ${n2(st.r * st.r)}<br>`
+          + `(p − C)·(p − C) − r² = <b>${n2(v)}</b> → ${Math.abs(v) < 0.08 ? '<b>≈ 0: on the surface, a hit!</b>' : v < 0 ? 'negative: inside the ball' : 'positive: outside the ball'}`;
+      }
+      upd();
+    } },
+    { type: 'text', html: `<p>Whatever you drag, the curve has the same U shape: high far away, lowest somewhere in the middle, and if the ray passes through the ball it dips below zero and crosses zero exactly twice, once going in, once coming out. A U-shaped curve like that is the graph of a [[quadratic equation]], the a·t² + b·t + c from school. That is good news: we do not have to slide t to find the zero crossings, a formula gives them directly. Click through to see where the quadratic comes from:</p>` },
     { type: 'steps', title: 'From a ball and a ray to a quadratic equation', items: [
       { title: 'Substitute the ray', html: '<p>Replace p with the ray point: <code>(o + t·d − C) · (o + t·d − C) = r²</code>. The only unknown is the number t.</p>' },
       { title: 'Name the offset', html: '<p>Let <code>oc = o − C</code>, the arrow from the centre to the ray origin. Then <code>(oc + t·d) · (oc + t·d) = r²</code>.</p>' },
@@ -103,15 +209,9 @@ t₁ = −b − √h     t₂ = −b + √h    (t₁ ≤ t₂)`, legend: [
     { type: 'callout', kind: 'nerd', title: 'The “half-b” trick', html: `<p>Most textbooks write B = 2(oc·d) and carry the 2s and 4s around. Using b = oc·d (half of B) cancels them before any code runs: one multiplication fewer per ray, and the formulas read more cleanly. With millions of rays per second, ray tracers are obsessive about such details.</p>` },
 
     { type: 'h', text: 'The discriminant: miss, graze or pass through' },
-    { type: 'text', html: `<p>The number h = b² − c has a beautiful geometric meaning. The ray comes closest to the centre at t = −b. By Pythagoras, the squared distance from the centre to the ray’s line at that point is |oc|² − b². Substitute c = |oc|² − r² and you get:</p>` },
-    { type: 'math', formula: `h = <span class="hl">r²</span> − <span class="hb">(closest distance from C to the line)²</span>`, legend: [
-      ['h &gt; 0', 'the line passes closer to the centre than r: it pierces the sphere at two points'],
-      ['h = 0', 'the line just touches the sphere: one point, a tangent'],
-      ['h &lt; 0', 'the line passes farther than r: no real square root, no hit'],
-      ['√h', 'half the length of the chord the line cuts through the ball. t₁ and t₂ sit √h before and after the closest point'],
-    ] },
-    { type: 'widget', title: 'Ray against circle, live', caption: 'A 2D slice through the sphere. Drag the white origin, the blue direction handle, the circle’s centre and the violet radius handle. The violet dashed line is the closest approach. Bottom: the quadratic f(t) = t² + 2bt + c as a curve; its zero crossings are exactly the hit distances, and its lowest point sits at t = −b, depth −h.', setup(el, api) {
-      const st = { o: [-4.2, -0.7], ang: 0.12, c: [1.4, 0.2], r: 1.6 };
+    { type: 'text', html: `<p>Before any formula: whether a ray hits a ball depends on one distance. Every line has a point where it comes closest to the centre. If that closest point is nearer than r, the line goes through the ball; if it is farther, it misses. Drag the ray and the circle and compare the violet distance with r.</p>` },
+    { type: 'widget', title: 'Ray against circle, live', caption: 'A 2D slice through the sphere. Drag the white origin, the blue direction handle, the circle’s centre and the violet radius handle. The violet dashed line is the closest approach. Bottom: the same curve as before, f(t) = t² + 2bt + c; its zero crossings are the hit distances. Use “show” to add the numbers one step at a time.', setup(el, api) {
+      const st = { o: [-4.2, -0.7], ang: 0.12, c: [1.4, 0.2], r: 1.6, show: 'dist' };
       const EPS = 1e-4;
       let U = 30, X0 = 0, Y0 = 0, TH = 200;
       const toS = p => [X0 + p[0] * U, Y0 - p[1] * U];
@@ -140,10 +240,12 @@ t₁ = −b − √h     t₂ = −b + √h    (t₁ ≤ t₂)`, legend: [
         api.circle(g, toS(st.c), 3, null, nrm);
         api.line(g, toS(o), toS(P(-40)), mute, 1.5, [5, 5]);
         api.line(g, toS(o), toS(P(40)), ray, 2);
-        const q = P(-s.b);
+        const q = P(-s.b), dist = Math.hypot(q[0] - st.c[0], q[1] - st.c[1]);
         api.line(g, toS(st.c), toS(q), vio, 1.5, [4, 4]);
         api.circle(g, toS(q), 4, null, vio);
-        if (s.h >= 0) {
+        api.text(g, `dist ${dist.toFixed(2)}`, (toS(st.c)[0] + toS(q)[0]) / 2 + 8, (toS(st.c)[1] + toS(q)[1]) / 2, vio, 'left', 11, 700);
+        api.line(g, toS(st.c), toS([st.c[0] + st.r, st.c[1]]), vio, 1, [2, 3]);
+        if (s.h >= 0 && st.show === 'roots') {
           for (const [t, nm] of [[s.t1, 't₁'], [s.t2, 't₂']]) {
             const valid = t > EPS, pp = toS(P(t));
             api.circle(g, pp, 6, null, valid ? ok : mute);
@@ -168,13 +270,13 @@ t₁ = −b − √h     t₂ = −b + √h    (t₁ ≤ t₂)`, legend: [
         for (let k = 0; k <= 200; k++) { const t = -tR + 2 * tR * k / 200, v = t * t + 2 * s.b * t + s.c; k ? g.lineTo(PX(t), PY(v)) : g.moveTo(PX(t), PY(v)); }
         g.stroke();
         api.circle(g, [PX(-s.b), PY(-s.h)], 4, null, vio);
-        api.text(g, '−h', PX(-s.b) + 16, PY(-s.h), vio, 'left', 11);
-        if (s.h >= 0) for (const t of [s.t1, s.t2]) api.circle(g, [PX(t), PY(0)], 5, null, t > EPS ? ok : mute);
+        if (st.show !== 'dist') api.text(g, '−h', PX(-s.b) + 16, PY(-s.h), vio, 'left', 11);
+        if (s.h >= 0 && st.show === 'roots') for (const t of [s.t1, s.t2]) api.circle(g, [PX(t), PY(0)], 5, null, t > EPS ? ok : mute);
         g.restore();
         api.text(g, 't = 0', PX(0), py0 + 8, mute, 'center', 10);
         api.text(g, 'behind the origin', PX(-tR) + 4, py0 + 8, mute, 'left', 10);
         api.text(g, 'f(t) = t² + 2bt + c', W - 10, py0 + 8, vio, 'right', 11);
-        if (s.kind === 'miss') api.text(g, 'h < 0: miss', W / 2, 14, bad, 'center', 13, 700);
+        if (s.kind === 'miss') api.text(g, st.show === 'dist' ? 'miss' : 'h < 0: miss', W / 2, 14, bad, 'center', 13, 700);
       }, { height: 420 });
       api.drag(f, () => {
         const d = [Math.cos(st.ang), Math.sin(st.ang)], o = toS(st.o), tip = toS([st.o[0] + d[0] * 1.5, st.o[1] + d[1] * 1.5]), c = toS(st.c), rh = toS([st.c[0] + st.r, st.c[1]]);
@@ -185,9 +287,16 @@ t₁ = −b − √h     t₂ = −b + √h    (t₁ ≤ t₂)`, legend: [
           { x: rh[0], y: rh[1], set(x, y) { const w = toW(x, y); st.r = Math.max(0.3, Math.min(3, Math.hypot(w[0] - st.c[0], w[1] - st.c[1]))); upd(); } },
         ];
       }, { radius: 22 });
+      const cc = api.controls(el);
+      cc.select({ label: 'show', options: [['dist', '1. closest distance vs r'], ['h', '2. + the number h'], ['roots', '3. + the two hits t₁, t₂']], value: st.show, onChange: v => { st.show = v; f.redraw(); upd(); } });
       const r = api.readout(el);
       function upd() {
         const s = solve();
+        const q = [st.o[0] - s.d[0] * s.b, st.o[1] - s.d[1] * s.b], dist = Math.hypot(q[0] - st.c[0], q[1] - st.c[1]);
+        const l1 = `closest approach at t = −b = ${n2(-s.b)}, distance from C = <b>${dist.toFixed(2)}</b> ${dist < st.r ? '&lt;' : '&gt;'} r = ${st.r.toFixed(2)} → ${dist < st.r ? '<b>the line passes through the ball</b>' : '<b>the line misses the ball</b>'}`;
+        if (st.show === 'dist') { r.innerHTML = l1; return; }
+        const l2 = `h = r² − dist² = ${n2(st.r * st.r)} − ${n2(dist * dist)} = <b>${n2(s.h)}</b> ${s.h >= 0 ? '≥ 0' : '&lt; 0'} &nbsp; (the same number as b² − c = ${n2(s.b * s.b)} − ${n2(s.c)})`;
+        if (st.show === 'h') { r.innerHTML = l1 + '<br>' + l2; return; }
         const verdict = {
           miss: '<b>miss</b>: h &lt; 0, the line passes farther than r from the centre',
           tangent: '<b>tangent</b>: h ≈ 0, the ray just grazes the sphere',
@@ -196,10 +305,18 @@ t₁ = −b − √h     t₂ = −b + √h    (t₁ ≤ t₂)`, legend: [
           behind: '<b>sphere behind</b>: both roots are negative, nothing in front of the ray',
         }[s.kind];
         r.innerHTML = `b = oc·d = ${n2(s.b)} &nbsp; c = |oc|² − r² = ${n2(s.c)} ${s.c < 0 ? '(negative: origin is inside)' : ''}<br>`
-          + `h = b² − c = <b>${n2(s.h)}</b> ${s.h >= 0 ? `&nbsp; √h = ${Math.sqrt(s.h).toFixed(2)} &nbsp; t₁ = ${s.t1.toFixed(2)} &nbsp; t₂ = ${s.t2.toFixed(2)}` : ''}<br>${verdict}`;
+          + `h = b² − c = <b>${n2(s.h)}</b> ${s.h >= 0 ? `&nbsp; √h = ${Math.sqrt(s.h).toFixed(2)} &nbsp; t₁ = −b − √h = ${s.t1.toFixed(2)} &nbsp; t₂ = −b + √h = ${s.t2.toFixed(2)}` : ''}<br>${verdict}`;
       }
       upd();
     } },
+    { type: 'text', html: `<p>Switch “show” to step 2. The number h under the square root in our formula, h = b² − c, turns out to be exactly r² minus the squared closest distance. So its sign answers the question the picture answered: does the line come closer than r? On the curve below, −h is the depth of the lowest point: the curve dips below zero exactly when h is positive.</p>` },
+    { type: 'math', formula: `h = <span class="hl">r²</span> − <span class="hb">(closest distance from C to the line)²</span>`, legend: [
+      ['h &gt; 0', 'the line passes closer to the centre than r: it pierces the sphere at two points'],
+      ['h = 0', 'the line just touches the sphere: one point, a tangent'],
+      ['h &lt; 0', 'the line passes farther than r: no real square root, no hit'],
+      ['√h', 'half the length of the chord the line cuts through the ball. t₁ and t₂ sit √h before and after the closest point (step 3 in the widget)'],
+    ] },
+    { type: 'callout', kind: 'nerd', title: 'Why h = r² − dist²', html: `<p>The ray comes closest to the centre at t = −b (b = oc·d is how far the origin sits along the ray’s direction from the centre). The centre, the origin and that closest point form a right triangle with hypotenuse |oc| and one leg |b|, so by Pythagoras the other leg, the closest distance, satisfies dist² = |oc|² − b². Substitute c = |oc|² − r²: h = b² − c = b² − |oc|² + r² = r² − dist².</p>` },
     { type: 'quiz', q: 'For some ray and sphere, h = b² − c comes out as −0.3. What does that mean?', options: [
       'The ray’s line passes outside the sphere: no hit at all',
       { text: 'The sphere is behind the ray', why: 'Being behind is about the sign of t, not of h. A sphere directly behind you still has h &gt; 0: the line pierces it, just at negative t.' },
@@ -207,90 +324,14 @@ t₁ = −b − √h     t₂ = −b + √h    (t₁ ≤ t₂)`, legend: [
       { text: 'The ray hits at t = −0.3', why: 'h is not a distance. A negative h has no real square root, so there is no t at all.' },
     ], answer: 0, explain: 'h = r² − (closest distance)². Negative h means the closest the line ever gets to the centre is more than r. You can reject the ray right there, before computing any square root: most rays in a scene miss most objects, so this early exit is the common case.' },
 
-    { type: 'h', text: 'Which root? Inside, behind, and the epsilon' },
+    { type: 'h', text: 'Which root? Inside and behind' },
     { type: 'text', html: `<p>Two roots, t₁ ≤ t₂. Only positive t is in front of the ray. That leaves three cases, and every one of them happens in a real renderer:</p>` },
     { type: 'table', head: ['roots', 'situation', 'answer'], rows: [
       ['0 &lt; t₁ ≤ t₂', 'the sphere is in front: the ray enters at t₁, exits at t₂', 't₁'],
       ['t₁ &lt; 0 &lt; t₂', 'the origin is <b>inside</b> the sphere (a ray travelling through glass, lesson 8)', 't₂'],
       ['t₁ ≤ t₂ &lt; 0', 'the whole sphere is <b>behind</b> the origin', 'miss (Infinity)'],
     ], caption: 'Check t₁ first, because it is nearer. Only if t₁ is not in front, try t₂.' },
-    { type: 'text', html: `<p>One catch. Later, rays will start <i>on</i> surfaces: a ray bouncing off the ball starts exactly at the hit point. In exact maths, that ray hits the ball again at t = 0, and we would reject it with <code>t &gt; 0</code>. But computers do not do exact maths. A [[floating-point number]] keeps only so many digits, so the stored hit point is slightly off: sometimes a hair outside the surface, sometimes a hair inside. From a hair inside, the new ray “hits” the same surface at t = 0.0000002 and believes something is in its way.</p>
-<p>The fix is to ignore hits closer than a small [[epsilon]]: <b>t &gt; 1e-4</b> instead of t &gt; 0. 1e-4 is a tenth of a millimetre if our units are metres: invisible, but far larger than rounding errors.</p>` },
-    { type: 'widget', title: 'Shadow acne', caption: 'A preview of lesson 7: a pixel is lit if a ray from its surface point toward the sun escapes. The point is stored in 32-bit floats, as on a GPU. With epsilon = 0, about half the points hit their own surface: speckled [[shadow acne]]. Raise epsilon and it disappears. Raise it too far and real shadows start to disappear too: look where the ball touches the floor.', setup(el, api) {
-      const V = api.v, fr = Math.fround;
-      const EPSS = [0, 1e-7, 1e-6, 1e-5, 1e-4, 1e-2, 0.3, 1, 2];
-      const st = { k: 0 };
-      const RW = 192, RH = 112, asp = RW / RH;
-      const off = document.createElement('canvas'); off.width = RW; off.height = RH;
-      const og = off.getContext('2d'), im = og.createImageData(RW, RH);
-      const C = [0, 1, 0], R = 1, L = V.normalize([-0.55, 1, 0.45]);
-      const pos = [0.4, 1.5, 4.4], fw = V.normalize(V.sub([0, 0.6, 0], pos)), rt = V.normalize(V.cross(fw, [0, 1, 0])), up = V.cross(rt, fw), th = Math.tan(20 * Math.PI / 180);
-      const sph = (o, d, eps) => {
-        const oc = V.sub(o, C), b = V.dot(oc, d), c = V.dot(oc, oc) - R * R, h = b * b - c;
-        if (h < 0) return Infinity;
-        const s = Math.sqrt(h);
-        if (-b - s > eps) return -b - s;
-        if (-b + s > eps) return -b + s;
-        return Infinity;
-      };
-      const pln = (o, d, eps) => { if (Math.abs(d[1]) < 1e-12) return Infinity; const t = -o[1] / d[1]; return t > eps ? t : Infinity; };
-      const prim = [];
-      for (let j = 0; j < RH; j++) for (let i = 0; i < RW; i++) {
-        const u = (2 * (i + 0.5) / RW - 1) * asp * th, v = (1 - 2 * (j + 0.5) / RH) * th;
-        const d = V.normalize(V.add(V.add(fw, V.mul(rt, u)), V.mul(up, v)));
-        const ts = sph(pos, d, 1e-4), tp = pln(pos, d, 1e-4);
-        if (ts === Infinity && tp === Infinity) { prim.push(null); continue; }
-        const onS = ts < tp, t = fr(Math.min(ts, tp));
-        const p = [fr(pos[0] + t * d[0]), fr(pos[1] + t * d[1]), fr(pos[2] + t * d[2])];
-        const n = onS ? V.div(V.sub(p, C), R) : [0, 1, 0];
-        const ndl = V.dot(n, L);
-        const alb = onS ? [0.9, 0.45, 0.2] : (((Math.floor(p[0] * 1.5) + Math.floor(p[2] * 1.5)) & 1) ? [0.75, 0.75, 0.72] : [0.45, 0.45, 0.43]);
-        const po = V.add(p, V.mul(n, 1e-3));
-        const truth = ndl > 0 && sph(po, L, 1e-6) === Infinity && pln(po, L, 1e-6) === Infinity;
-        prim.push({ p, ndl, alb, truth, d });
-      }
-      let stats = { acne: 0, lost: 0, lit: 0 };
-      function paint() {
-        const eps = EPSS[st.k];
-        stats = { acne: 0, lost: 0, lit: 0 };
-        for (let q = 0; q < prim.length; q++) {
-          const P = prim[q];
-          let col;
-          if (!P) { col = [0.75, 0.84, 0.96]; }
-          else {
-            let lit = false;
-            if (P.ndl > 0) lit = sph(P.p, L, eps) === Infinity && pln(P.p, L, eps) === Infinity;
-            if (P.truth) stats.lit++;
-            if (P.truth && !lit) stats.acne++;
-            if (!P.truth && lit) stats.lost++;
-            const k = 0.12 + (lit ? 0.88 * P.ndl : 0);
-            col = P.alb.map(x => x * k);
-          }
-          im.data[q * 4] = 255 * Math.sqrt(col[0]); im.data[q * 4 + 1] = 255 * Math.sqrt(col[1]); im.data[q * 4 + 2] = 255 * Math.sqrt(col[2]); im.data[q * 4 + 3] = 255;
-        }
-        og.putImageData(im, 0, 0);
-      }
-      const f = api.fig(el, (g, W, H) => {
-        g.clearRect(0, 0, W, H);
-        const w = Math.min(W - 8, (H - 8) * asp), h = w / asp;
-        g.imageSmoothingEnabled = false;
-        g.drawImage(off, (W - w) / 2, (H - h) / 2, w, h);
-      }, { height: 330 });
-      const c = api.controls(el);
-      c.slider({ label: 'epsilon', min: 0, max: EPSS.length - 1, step: 1, value: st.k, format: v => { const e = EPSS[v]; return e === 0 ? '0' : (e < 0.01 ? e.toExponential(0) : String(e)); }, onInput: v => { st.k = v; paint(); f.redraw(); upd(); } });
-      const r = api.readout(el);
-      function upd() {
-        const e = EPSS[st.k];
-        r.innerHTML = `rays accept hits with t &gt; ${e === 0 ? '0' : e}<br>`
-          + `lit points wrongly in shadow (acne): <b>${stats.acne}</b> of ${stats.lit} (${(100 * stats.acne / Math.max(1, stats.lit)).toFixed(1)}%)<br>`
-          + `shadowed points wrongly lit (shadow eaten by a huge epsilon): <b>${stats.lost}</b>`;
-      }
-      paint(); upd();
-    } },
-    { type: 'callout', kind: 'nerd', title: 'How many digits do we really have?', html: `<p>A 32-bit float has a 24-bit mantissa: about 7 significant decimal digits. Near 1.0, neighbouring floats are 1.2·10⁻⁷ apart; near 100 they are 7.6·10⁻⁶ apart. So a hit point 100 units from the origin can be off by several millionths, and the epsilon must be bigger than that. JavaScript numbers are 64-bit (about 16 digits), so our CPU tracer suffers less, but the GPU version (lesson 15) uses 32-bit floats. That is why the widget rounds to 32 bits with <code>Math.fround</code>.</p>
-<p>Production renderers avoid a fixed epsilon: they push the new ray’s origin slightly off the surface along the normal, by an amount scaled to the size of the coordinates. We will use the simple t &gt; 1e-4 throughout.</p>` },
-    { type: 'callout', kind: 'warn', title: 'Two more numerical traps', html: `<p><b>Huge spheres.</b> A classic trick makes a ground from a sphere of radius 1000. Then c = |oc|² − r² subtracts two numbers near a million, and in 32-bit floats only about one digit survives: the floor gets noisy. Fine in JavaScript, bad on the GPU; lesson 6 gives us a real plane.</p>
-<p><b>Cancellation in −b + √h.</b> When b is large and h ≈ b², the far root subtracts two nearly equal numbers. The robust version computes q = −b − sign(b)·√h, then t = q / a and t = c / q. We do not need it at our scales, but now you know why some code looks stranger than the school formula.</p>` },
+    { type: 'text', html: `<p>One more rule, explained right after the exercise: “in front” means <b>t &gt; 1e-4</b> (0.0001), not t &gt; 0.</p>` },
 
     { type: 'h', text: 'Code it: your first object' },
     { type: 'text', html: `<p>Write <code>hitSphere(o, d, sphere)</code> with <code>sphere = { center, radius }</code>. It returns the nearest t &gt; 1e-4, or <code>Infinity</code> on a miss. Why Infinity instead of <code>null</code> or <code>-1</code>? Because “the nearest hit” then becomes a plain comparison: any real hit is smaller than Infinity, so <code>if (t &lt; best)</code> just works, with no special case. This exact signature is used in every later lesson.</p>` },
@@ -340,6 +381,90 @@ const f = lastRender();
 expect(near(f(Math.floor(width / 2), Math.floor(height / 2)), [1, 0.5, 0.15]), 'the centre pixel shows the sphere');`,
     },
     { type: 'callout', kind: 'history', title: 'The first ray-traced spheres', html: `<p><b>Arthur Appel</b> at IBM cast rays from the eye to decide visibility and shadows in 1968. In 1980 <b>Turner Whitted</b> at Bell Labs published “An Improved Illumination Model for Shaded Display” with an image of reflective and glass spheres over a checkerboard. The 512 × 512 image took about 74 minutes on a VAX-11/780. Your browser just did a 320 × 180 silhouette in a few milliseconds.</p>` },
+
+    { type: 'h', text: 'Why 1e-4 and not 0' },
+    { type: 'text', html: `<p>Later, rays will start <i>on</i> surfaces: a ray bouncing off the ball starts exactly at the hit point. In exact maths, that ray hits the ball again at t = 0, and we would reject it with <code>t &gt; 0</code>. But computers do not do exact maths. A [[floating-point number]] keeps only so many digits, so the stored hit point is slightly off: sometimes a hair outside the surface, sometimes a hair inside. From a hair inside, the new ray “hits” the same surface at t = 0.0000002 and believes something is in its way.</p>
+<p>The fix is to ignore hits closer than a small [[epsilon]]: <b>t &gt; 1e-4</b> instead of t &gt; 0. 1e-4 is a tenth of a millimetre if our units are metres: invisible, but far larger than rounding errors.</p>` },
+    { type: 'widget', title: 'Shadow acne', caption: 'A preview of lesson 7: a pixel is lit if a ray from its surface point toward the sun escapes. The point is stored in 32-bit floats, as on a GPU. With epsilon = 0, about half the points hit their own surface: speckled [[shadow acne]]. Raise epsilon and it disappears. Raise it too far and real shadows start to disappear too: look where the ball touches the floor.', setup(el, api) {
+      const V = api.v, fr = Math.fround;
+      const EPSS = [0, 1e-7, 1e-6, 1e-5, 1e-4, 1e-2, 0.3, 1, 2];
+      const st = { k: 0 };
+      const RW = 192, RH = 112, asp = RW / RH;
+      const off = document.createElement('canvas'); off.width = RW; off.height = RH;
+      const og = off.getContext('2d'), im = og.createImageData(RW, RH);
+      const C = [0, 1, 0], R = 1, L = V.normalize([-0.55, 1, 0.45]);
+      const pos = [0.4, 1.5, 4.4], fw = V.normalize(V.sub([0, 0.6, 0], pos)), rt = V.normalize(V.cross(fw, [0, 1, 0])), up = V.cross(rt, fw), th = Math.tan(20 * Math.PI / 180);
+      const sph = (o, d, eps) => {
+        const oc = V.sub(o, C), b = V.dot(oc, d), c = V.dot(oc, oc) - R * R, h = b * b - c;
+        if (h < 0) return Infinity;
+        const s = Math.sqrt(h);
+        if (-b - s > eps) return -b - s;
+        if (-b + s > eps) return -b + s;
+        return Infinity;
+      };
+      const pln = (o, d, eps) => { if (Math.abs(d[1]) < 1e-12) return Infinity; const t = -o[1] / d[1]; return t > eps ? t : Infinity; };
+      const prim = [];
+      for (let j = 0; j < RH; j++) for (let i = 0; i < RW; i++) {
+        const u = (2 * (i + 0.5) / RW - 1) * asp * th, v = (1 - 2 * (j + 0.5) / RH) * th;
+        const d = V.normalize(V.add(V.add(fw, V.mul(rt, u)), V.mul(up, v)));
+        const ts = sph(pos, d, 1e-4), tp = pln(pos, d, 1e-4);
+        if (ts === Infinity && tp === Infinity) { prim.push(null); continue; }
+        const onS = ts < tp, t = fr(Math.min(ts, tp));
+        const p = [fr(pos[0] + t * d[0]), fr(pos[1] + t * d[1]), fr(pos[2] + t * d[2])];
+        const n = onS ? V.div(V.sub(p, C), R) : [0, 1, 0];
+        const ndl = V.dot(n, L);
+        const alb = onS ? [0.9, 0.45, 0.2] : (((Math.floor(p[0] * 1.5) + Math.floor(p[2] * 1.5)) & 1) ? [0.75, 0.75, 0.72] : [0.45, 0.45, 0.43]);
+        const po = V.add(p, V.mul(n, 1e-3));
+        const truth = ndl > 0 && sph(po, L, 1e-6) === Infinity && pln(po, L, 1e-6) === Infinity;
+        const own = ndl > 0 ? (onS ? sph(p, L, 0) : pln(p, L, 0)) : Infinity;
+        prim.push({ p, ndl, alb, truth, d, self: own < 1e-3 ? own : 0 });
+      }
+      const selfHits = prim.filter(P => P && P.self > 0).map(P => P.self);
+      const maxSelf = selfHits.reduce((a, b) => Math.max(a, b), 0);
+      let stats = { acne: 0, lost: 0, lit: 0 };
+      function paint() {
+        const eps = EPSS[st.k];
+        stats = { acne: 0, lost: 0, lit: 0 };
+        for (let q = 0; q < prim.length; q++) {
+          const P = prim[q];
+          let col;
+          if (!P) { col = [0.75, 0.84, 0.96]; }
+          else {
+            let lit = false;
+            if (P.ndl > 0) lit = sph(P.p, L, eps) === Infinity && pln(P.p, L, eps) === Infinity;
+            if (P.truth) stats.lit++;
+            if (P.truth && !lit) stats.acne++;
+            if (!P.truth && lit) stats.lost++;
+            const k = 0.12 + (lit ? 0.88 * P.ndl : 0);
+            col = P.alb.map(x => x * k);
+          }
+          im.data[q * 4] = 255 * Math.sqrt(col[0]); im.data[q * 4 + 1] = 255 * Math.sqrt(col[1]); im.data[q * 4 + 2] = 255 * Math.sqrt(col[2]); im.data[q * 4 + 3] = 255;
+        }
+        og.putImageData(im, 0, 0);
+      }
+      const f = api.fig(el, (g, W, H) => {
+        g.clearRect(0, 0, W, H);
+        const w = Math.min(W - 8, (H - 8) * asp), h = w / asp;
+        g.imageSmoothingEnabled = false;
+        g.drawImage(off, (W - w) / 2, (H - h) / 2, w, h);
+      }, { height: 330 });
+      const c = api.controls(el);
+      c.slider({ label: 'epsilon', min: 0, max: EPSS.length - 1, step: 1, value: st.k, format: v => { const e = EPSS[v]; return e === 0 ? '0' : (e < 0.01 ? e.toExponential(0) : String(e)); }, onInput: v => { st.k = v; paint(); f.redraw(); upd(); } });
+      const r = api.readout(el);
+      function upd() {
+        const e = EPSS[st.k];
+        r.innerHTML = `rays accept hits with t &gt; ${e === 0 ? '0' : e}<br>`
+          + `${selfHits.length} shadow rays “hit” their own surface; the farthest such false hit is at t = <b>${maxSelf.toExponential(1)}</b> → ${e > maxSelf ? 'epsilon is bigger: all rejected' : 'epsilon is smaller: some still count as blockers'}<br>`
+          + `lit points wrongly in shadow (acne): <b>${stats.acne}</b> of ${stats.lit} (${(100 * stats.acne / Math.max(1, stats.lit)).toFixed(1)}%)<br>`
+          + `shadowed points wrongly lit (shadow eaten by a huge epsilon): <b>${stats.lost}</b>`;
+      }
+      paint(); upd();
+    } },
+    { type: 'callout', kind: 'nerd', title: 'How many digits do we really have?', html: `<p>A 32-bit float has a 24-bit mantissa: about 7 significant decimal digits. Near 1.0, neighbouring floats are 1.2·10⁻⁷ apart; near 100 they are 7.6·10⁻⁶ apart. So a hit point 100 units from the origin can be off by several millionths, and the epsilon must be bigger than that. JavaScript numbers are 64-bit (about 16 digits), so our CPU tracer suffers less, but the GPU version (lesson 15) uses 32-bit floats. That is why the widget rounds to 32 bits with <code>Math.fround</code>.</p>
+<p>Production renderers avoid a fixed epsilon: they push the new ray’s origin slightly off the surface along the normal, by an amount scaled to the size of the coordinates. We will use the simple t &gt; 1e-4 throughout.</p>` },
+    { type: 'callout', kind: 'warn', title: 'Two more numerical traps', html: `<p><b>Huge spheres.</b> A classic trick makes a ground from a sphere of radius 1000. Then c = |oc|² − r² subtracts two numbers near a million, and in 32-bit floats only about one digit survives: the floor gets noisy. Fine in JavaScript, bad on the GPU; lesson 6 gives us a real plane.</p>
+<p><b>Cancellation in −b + √h.</b> When b is large and h ≈ b², the far root subtracts two nearly equal numbers. The robust version computes q = −b − sign(b)·√h, then t = q / a and t = c / q. We do not need it at our scales, but now you know why some code looks stranger than the school formula.</p>` },
+
 
     { type: 'h', text: 'Normals: which way the surface faces' },
     { type: 'text', html: `<p>A flat orange disc is a silhouette, not a ball. To shade it, the renderer needs to know which way the surface faces at the hit point: the surface [[normal]], a unit vector sticking straight out.</p>
@@ -577,7 +702,62 @@ expect(nearestSphere([], [0, 0, 0], [0, 0, -1]) === null, 'an empty scene return
     ], answer: 1, explain: 'The smallest positive t wins, always. That is how a ray tracer gets correct visibility for free, with no sorting of objects: each pixel compares a handful of numbers.' },
 
     { type: 'h', text: 'Seeing distance: a depth map' },
-    { type: 'text', html: `<p>One more debug picture that every renderer developer uses: show the distance itself. A [[depth map]] maps the hit t to a grey level: near is white, far is black. It shows at a glance whether the geometry is where you think it is. Games store exactly this per pixel (a depth buffer) to decide what is in front.</p>` },
+    { type: 'text', html: `<p>One more debug picture that every renderer developer uses: show the distance itself. A [[depth map]] maps the hit t to a grey level: near is white, far is black. It shows at a glance whether the geometry is where you think it is. Games store exactly this per pixel (a depth buffer) to decide what is in front.</p>
+<p>We need a rule that turns a distance t into a grey level: pick a <i>near</i> distance that should be white and a <i>far</i> distance that should be black, and slide linearly in between. The same distance can also fake haze: the farther the light travels through air, the more of it is replaced by the sky’s colour. Slide t and both rules below.</p>` },
+    { type: 'widget', title: 'Distance to grey, distance to haze', caption: 'Top bar: the grey each distance t gets in the depth map. Middle bar: an orange surface seen through haze at each distance. Bottom: both curves against t. Slide t (the white marker), move near and far, change the haze density.', setup(el, api) {
+      const V = api.v, TMAX = 20, SURF = [0.95, 0.45, 0.15], SKYC = [0.75, 0.84, 0.96];
+      const st = { t: 6, near: 2, far: 14, dens: 0.06 };
+      const grey = t => Math.max(0, Math.min(1, (st.far - t) / (st.far - st.near)));
+      const keep = t => Math.exp(-st.dens * t);
+      const rgb = c => `rgb(${c.map(x => Math.round(255 * Math.sqrt(Math.max(0, Math.min(1, x))))).join(',')})`;
+      const f = api.fig(el, (g, W, H) => {
+        g.clearRect(0, 0, W, H);
+        const ink = api.css('--ink'), mute = api.css('--mute'), line = api.css('--line'), ray = api.css('--ray'), vio = api.css('--vio');
+        const L = 44, R = W - 16, X = t => L + (R - L) * t / TMAX, N = 120;
+        const b1 = 10, b2 = 48, bh = 28;
+        for (let k = 0; k < N; k++) {
+          const t = TMAX * (k + 0.5) / N, x0 = L + (R - L) * k / N, w = (R - L) / N + 1;
+          const gv = grey(t); g.fillStyle = rgb([gv, gv, gv]); g.fillRect(x0, b1, w, bh);
+          g.fillStyle = rgb(V.mix(SURF, SKYC, 1 - keep(t))); g.fillRect(x0, b2, w, bh);
+        }
+        g.strokeStyle = line; g.lineWidth = 1; g.strokeRect(L, b1, R - L, bh); g.strokeRect(L, b2, R - L, bh);
+        api.text(g, 'depth', L - 6, b1 + bh / 2, mute, 'right', 11);
+        api.text(g, 'haze', L - 6, b2 + bh / 2, mute, 'right', 11);
+        const py = b2 + bh + 16, ph = H - py - 24, Y = v => py + (1 - v) * ph;
+        api.line(g, [L, Y(0)], [R, Y(0)], mute, 1);
+        api.line(g, [L, Y(1)], [R, Y(1)], line, 1, [3, 4]);
+        api.text(g, '1', L - 6, Y(1), mute, 'right', 10);
+        api.text(g, '0', L - 6, Y(0), mute, 'right', 10);
+        for (let k = 0; k <= TMAX; k += 4) api.text(g, `t=${k}`, X(k), Y(0) + 12, mute, 'center', 10);
+        for (const [fn, col] of [[grey, ink], [t => 1 - keep(t), ray]]) {
+          g.strokeStyle = col; g.lineWidth = 2.5; g.beginPath();
+          for (let k = 0; k <= N; k++) { const t = TMAX * k / N; k ? g.lineTo(X(t), Y(fn(t))) : g.moveTo(X(t), Y(fn(t))); }
+          g.stroke();
+        }
+        api.line(g, [X(st.near), b1], [X(st.near), Y(0)], vio, 1, [2, 3]);
+        api.line(g, [X(st.far), b1], [X(st.far), Y(0)], vio, 1, [2, 3]);
+        api.text(g, 'near', X(st.near), Y(1) - 8, vio, 'center', 10, 700);
+        api.text(g, 'far', X(st.far), Y(1) - 8, vio, 'center', 10, 700);
+        api.line(g, [X(st.t), b1 - 4], [X(st.t), Y(0)], ink, 2);
+        api.circle(g, [X(st.t), Y(grey(st.t))], 5, null, ink);
+        api.circle(g, [X(st.t), Y(1 - keep(st.t))], 5, null, ray);
+        api.text(g, 'grey', R, Y(grey(TMAX * 0.02)) + 12, ink, 'right', 11, 700);
+        api.text(g, 'sky share 1 − e^(−density·t)', R, Y(1 - keep(TMAX)) - 10, ray, 'right', 11, 700);
+      }, { height: 320 });
+      const c = api.controls(el);
+      c.slider({ label: 't (distance)', min: 0, max: TMAX, step: 0.1, value: st.t, onInput: v => { st.t = v; f.redraw(); upd(); } });
+      c.slider({ label: 'near', min: 0, max: 10, step: 0.5, value: st.near, onInput: v => { st.near = Math.min(v, st.far - 0.5); f.redraw(); upd(); } });
+      c.slider({ label: 'far', min: 4, max: TMAX, step: 0.5, value: st.far, onInput: v => { st.far = Math.max(v, st.near + 0.5); f.redraw(); upd(); } });
+      c.slider({ label: 'haze density', min: 0, max: 0.4, step: 0.01, value: st.dens, onInput: v => { st.dens = v; f.redraw(); upd(); } });
+      const r = api.readout(el);
+      function upd() {
+        const raw = (st.far - st.t) / (st.far - st.near), gv = grey(st.t), k = keep(st.t);
+        r.innerHTML = `grey = (far − t) / (far − near) = (${st.far} − ${st.t.toFixed(1)}) / (${st.far} − ${st.near}) = ${raw.toFixed(3)} → clamped to 0…1 = <b>${gv.toFixed(3)}</b><br>`
+          + `light that survives the haze: e^(−${st.dens.toFixed(2)} · ${st.t.toFixed(1)}) = <b>${k.toFixed(3)}</b> → colour = mix(surface, sky, 1 − ${k.toFixed(3)} = ${(1 - k).toFixed(3)})`;
+      }
+      upd();
+    } },
+    { type: 'text', html: `<p>The haze curve is an exponential: every extra unit of distance lets through the same <i>fraction</i> of what was left (with density 0.06, about 94%), so the surface fades fast at first and then ever more slowly. The same law describes light in smoke, water and tinted glass; you will meet it again with volumes.</p>` },
     { type: 'math', formula: `grey = clamp( (<span class="hl">far</span> − t) / (<span class="hl">far</span> − <span class="hb">near</span>), 0, 1 )
 
 fog:  colour = mix( surface, sky, 1 − e^(−density · t) )`, legend: [

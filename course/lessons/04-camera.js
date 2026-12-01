@@ -11,21 +11,23 @@ Course.glossary({
   'orthonormal': 'A set of vectors that are all unit length and all perpendicular to each other, like the x, y, z axes. Dot products between them are 0, each with itself is 1.',
 });
 
-const CAMERA_SRC = `function makeCamera(pos, lookAt, fovDeg) {
+const MAKECAM_SRC = `function makeCamera(pos, lookAt, fovDeg) {
   const forward = normalize(sub(lookAt, pos));
   const right = normalize(cross(forward, [0, 1, 0]));
   const up = cross(right, forward);
   const tanHalf = Math.tan(fovDeg * PI / 360);   // tan(fov / 2), fov in radians = fovDeg * PI / 180
   return { pos, forward, right, up, tanHalf };
-}
+}`;
 
-function cameraRay(cam, x, y) {
+const CAMRAY_SRC = `function cameraRay(cam, x, y) {
   const aspect = width / height;
   const u = (2 * (x + 0.5) / width - 1) * aspect * cam.tanHalf;
   const v = (1 - 2 * (y + 0.5) / height) * cam.tanHalf;
   const d = normalize(add(add(cam.forward, mul(cam.right, u)), mul(cam.up, v)));
   return { o: cam.pos, d };
 }`;
+
+const CAMERA_SRC = MAKECAM_SRC + '\n\n' + CAMRAY_SRC;
 
 const n2 = v => (Math.abs(v) < 0.005 ? 0 : v).toFixed(2);
 const n3 = v => (Math.abs(v) < 0.0005 ? 0 : v).toFixed(3);
@@ -47,14 +49,8 @@ Course.lesson({
   ],
   blocks: [
     { type: 'h', text: 'A ray: where it starts, where it goes' },
-    { type: 'text', html: `<p>In lesson 0 we said a renderer follows light backwards: from the eye, through a pixel, into the [[scene]]. The thing we follow is a [[ray]]: a start point and a direction. That is all.</p>
-<p>To talk about the points <i>on</i> the ray we need a way to name them. The trick is one number, <b>t</b>: start at the origin, walk <i>t</i> steps of the direction vector. t = 0 is the origin itself, t = 1 is one step, t = 3.5 is three and a half steps.</p>` },
-    { type: 'math', formula: `p(<span class="hl">t</span>) = <span class="hb">o</span> + <span class="hl">t</span> · <span class="hv">d</span>`, legend: [
-      ['p(t)', 'the point on the ray after walking t steps (a 3D position)'],
-      ['o', 'the origin: where the ray starts (for camera rays, the eye)'],
-      ['d', 'the direction: which way the ray goes. We always keep it at length 1 (a “unit vector”)'],
-      ['t', 'the [[parameter t]]: how far along the ray. If |d| = 1, t is exactly the distance from o'],
-    ], caption: 'In code: <code>add(o, mul(d, t))</code>. Three multiplications and three additions.' },
+    { type: 'text', html: `<p>In lesson 0 we said a renderer follows light backwards: from the eye, through a pixel, into the [[scene]]. The thing we follow is a [[ray]]: a start point and a direction. You rode one in lesson 2; here is a quick refresher before we build a camera out of them.</p>
+<p>To name the points <i>on</i> the ray we use one number, <b>t</b>: start at the origin, walk <i>t</i> steps of the direction vector. Slide t below and watch the readout do the arithmetic.</p>` },
     { type: 'widget', title: 'Walk along a ray', caption: 'Drag the white dot (origin o) and the blue dot (direction d). Slide t. The ticks mark t = 1, 2, 3, … Negative t lies behind the origin (dashed): mathematically on the line, but not part of the ray. Tick the box to use a direction of length 2 and watch t stop meaning distance.', setup(el, api) {
       const st = { o: [-0.5, -0.9], ang: 0.28, t: 3.5, long: false };
       let S = 30, X0 = 0, Y0 = 0;
@@ -107,6 +103,12 @@ Course.lesson({
       }
       upd();
     } },
+    { type: 'math', formula: `p(<span class="hl">t</span>) = <span class="hb">o</span> + <span class="hl">t</span> · <span class="hv">d</span>`, legend: [
+      ['p(t)', 'the point on the ray after walking t steps (a 3D position)'],
+      ['o', 'the origin: where the ray starts (for camera rays, the eye)'],
+      ['d', 'the direction: which way the ray goes. We always keep it at length 1 (a “unit vector”)'],
+      ['t', 'the [[parameter t]]: how far along the ray. If |d| = 1, t is exactly the distance from o'],
+    ], caption: 'In code: <code>add(o, mul(d, t))</code>. Three multiplications and three additions.' },
     { type: 'callout', kind: 'intuition', title: 'A ray is a function of one number', html: `<p>Think of <code>p(t)</code> as a tiny program: you give it a distance, it gives you a position. Finding “where does this ray hit the ball” will become “for which t is p(t) on the ball”. Every intersection test in the next two lessons is a search for one number t.</p>` },
     { type: 'quiz', q: 'A ray starts at o = (1, 2, 0) with direction d = (0, 0, −1). Where is p(3)?', options: [
       { text: '(1, 2, 3)', why: 'That walks along +z. The direction is −z, so z decreases.' },
@@ -184,20 +186,10 @@ Course.lesson({
 <p>In 1525 <b>Albrecht Dürer</b> published a woodcut of two men drawing a lute: a string runs from a fixed point on the wall, through a wooden frame, to a point on the lute, and they mark where the string crosses the frame. That is ray casting, done by hand, 450 years before computers did it.</p>` },
 
     { type: 'h', text: 'From pixel numbers to a screen position' },
-    { type: 'text', html: `<p>Our image is <code>width × height</code> pixels, indexed by integers: x from 0 (left) to width − 1, y from 0 (top) to height − 1. The camera does not care about resolution; it wants positions on the image plane. We get there in three small steps.</p>
-<p><b>1. Use the pixel centre.</b> Pixel (0, 0) is a little square from 0 to 1 in each direction. Its centre is (0.5, 0.5). If we used the corner instead, the whole picture would shift by half a pixel and lose its symmetry.</p>
-<p><b>2. Rescale to −1 … +1.</b> Divide by the size (now 0 … 1), double it (0 … 2), subtract 1 (−1 … +1). These are [[normalized device coordinates]]. The image centre becomes (0, 0). Flip y, because pixel rows count downward but “up” in the world is positive.</p>
-<p><b>3. Fix the [[aspect ratio]].</b> The image is wider than tall, but both u and v now run from −1 to +1. A step in u covers more pixels than the same step in v. Multiplying u by width / height makes one unit equally long in both directions, so circles stay circles.</p>` },
-    { type: 'math', formula: `u = ( 2 · (<span class="hl">x + 0.5</span>) / width − 1 ) · <span class="hb">aspect</span>
-v =   1 − 2 · (<span class="hl">y + 0.5</span>) / height`, legend: [
-      ['x, y', 'integer pixel indices; y = 0 is the top row'],
-      ['x + 0.5', 'the centre of the pixel, not its corner'],
-      ['aspect', 'width / height, e.g. 320 / 180 = 1.78'],
-      ['u', 'horizontal position on the image plane: −aspect at the left edge, +aspect at the right edge'],
-      ['v', 'vertical position: +1 at the top edge, −1 at the bottom edge'],
-    ], caption: 'Edges of the image, not pixel centres, map to exactly ±1. The left-most pixel centre is at u = (−1 + 1/width)·aspect.' },
-    { type: 'widget', title: 'Pixel to screen coordinates', caption: 'Click or drag over the grid to pick a pixel. The orange dot is its centre. Change the resolution and notice that the numbers on the right only depend on where the pixel is in the picture, not on how many pixels there are.', setup(el, api) {
-      const st = { nx: 8, ny: 5, px: 5, py: 1 };
+    { type: 'text', html: `<p>Our image is <code>width × height</code> pixels, indexed by integers: x from 0 (left) to width − 1, y from 0 (top) to height − 1, as in lesson 0. The camera does not care about resolution; it wants a position on the image: “a bit left of the middle, near the top”. Lesson 0 already turned x into a share of the width, 0 … 1. Here we want a slightly different ruler: <b>0 in the middle</b>, −1 at the left edge, +1 at the right edge.</p>
+<p>Pick pixels below and read how the readout gets there. Then tick the box and aim at the pixel’s corner instead of its centre: compare the left-most and the right-most column.</p>` },
+    { type: 'widget', title: 'Pixel to screen coordinates', caption: 'Click or drag over the grid to pick a pixel. The orange dot is the point we aim at. Change the resolution: the numbers depend on where the pixel is in the picture, not on how many pixels there are.', setup(el, api) {
+      const st = { nx: 8, ny: 5, px: 5, py: 1, corner: false };
       let G = null;
       const f = api.fig(el, (g, W, H) => {
         g.clearRect(0, 0, W, H);
@@ -224,10 +216,10 @@ v =   1 − 2 · (<span class="hl">y + 0.5</span>) / height`, legend: [
         api.text(g, '+1', x0 + gw + 16, y0, nrm, 'center', 12, 700);
         api.text(g, '−1', x0 + gw + 16, y0 + gh, nrm, 'center', 12, 700);
         api.text(g, 'x →', x0 - 22, y0 - 10, mute, 'center', 11);
-        const c = [x0 + (st.px + 0.5) * cell, y0 + (st.py + 0.5) * cell];
-        api.circle(g, [x0 + st.px * cell, y0 + st.py * cell], 3, null, mute);
+        const off = st.corner ? 0 : 0.5;
+        const c = [x0 + (st.px + off) * cell, y0 + (st.py + off) * cell];
         api.circle(g, c, 5, null, ray);
-        api.text(g, 'centre', c[0], c[1] + 14, ink, 'center', 11);
+        api.text(g, st.corner ? 'corner' : 'centre', c[0], c[1] + 14, ink, 'center', 11);
       }, { height: 280 });
       const pick = (x, y) => { if (!G) return; const i = Math.floor((x - G.x0) / G.cell), j = Math.floor((y - G.y0) / G.cell); if (i >= 0 && i < st.nx && j >= 0 && j < st.ny) { st.px = i; st.py = j; upd(); } };
       api.drag(f, () => [], { onEmpty: pick });
@@ -235,16 +227,80 @@ v =   1 − 2 · (<span class="hl">y + 0.5</span>) / height`, legend: [
       const c = api.controls(el);
       c.slider({ label: 'width (pixels)', min: 2, max: 16, step: 1, value: st.nx, format: v => String(v), onInput: v => { st.nx = v; f.redraw(); upd(); } });
       c.slider({ label: 'height (pixels)', min: 2, max: 12, step: 1, value: st.ny, format: v => String(v), onInput: v => { st.ny = v; f.redraw(); upd(); } });
+      c.check({ label: 'aim at the corner (x) instead of the centre (x + 0.5)', value: false, onChange: v => { st.corner = v; f.redraw(); upd(); } });
       const r = api.readout(el);
       function upd() {
-        const px = Math.min(st.px, st.nx - 1), py = Math.min(st.py, st.ny - 1), asp = st.nx / st.ny;
-        const un = 2 * (px + 0.5) / st.nx - 1, vn = 1 - 2 * (py + 0.5) / st.ny;
-        r.innerHTML = `pixel (x, y) = (${px}, ${py}) → centre (${px + 0.5}, ${py + 0.5})<br>`
-          + `u_ndc = 2·${px + 0.5}/${st.nx} − 1 = <b>${n3(un)}</b> &nbsp; v_ndc = 1 − 2·${py + 0.5}/${st.ny} = <b>${n3(vn)}</b><br>`
-          + `aspect = ${st.nx}/${st.ny} = ${asp.toFixed(3)} → u = u_ndc · aspect = <b>${n3(un * asp)}</b>, v = <b>${n3(vn)}</b> &nbsp; (next: × tan(fov/2))`;
+        const px = Math.min(st.px, st.nx - 1), py = Math.min(st.py, st.ny - 1), off = st.corner ? 0 : 0.5;
+        const sx = px + off, sy = py + off;
+        const share = sx / st.nx, un = 2 * share - 1, vshare = sy / st.ny, vn = 1 - 2 * vshare;
+        const uL = 2 * off / st.nx - 1, uR = 2 * (st.nx - 1 + off) / st.nx - 1;
+        r.innerHTML = `1. pixel (${px}, ${py}) → aim at ${st.corner ? 'its corner' : 'its centre'} (${sx}, ${sy})<br>`
+          + `2. share of the width: ${sx} / ${st.nx} = ${share.toFixed(3)} → ×2 − 1 → u = <b>${n3(un)}</b> &nbsp; share of the height: ${sy} / ${st.ny} = ${vshare.toFixed(3)} → 1 − 2·share → v = <b>${n3(vn)}</b><br>`
+          + `left-most column u = ${n3(uL)}, right-most column u = ${n3(uR)} → ${Math.abs(uL + uR) < 1e-9 ? '<b>symmetric</b> around 0' : `<b>lopsided</b>: the picture is shifted by half a pixel`}`;
       }
       upd();
     } },
+    { type: 'text', html: `<p>The readout did two small steps, one at a time:</p>
+<p><b>1. Aim at the pixel centre.</b> Pixel x is a little square from x to x + 1. Its centre is x + 0.5. With the corner, the left-most column sits exactly on the edge (−1) but the right-most one stops a whole pixel short of +1: the picture is lopsided, shifted half a pixel to the left. With the centre, both ends are half a pixel in from the edge.</p>
+<p><b>2. Rescale to −1 … +1.</b> Divide by the size to get the share (0 … 1, as in lesson 0), double it (0 … 2), subtract 1 (−1 … +1). For v we use 1 − 2·share instead, because pixel rows count downward but “up” in the world is positive. These positions are called [[normalized device coordinates]]: the image centre is (0, 0) whatever the resolution.</p>
+<p>There is one catch. Both u and v now run from −1 to +1, but the image is wider than it is tall. Watch what that does to a circle.</p>` },
+    { type: 'widget', title: 'Squeeze a circle into the screen', caption: 'The white region is every pixel where u² + v² is less than 0.6². Change the screen shape. Drag the orange probe and read the test. Then tick the box to multiply u by width / height first.', setup(el, api) {
+      const R = 0.6;
+      const RES = { '180x180': [180, 180], '320x180': [320, 180], '400x120': [400, 120], '160x240': [160, 240] };
+      const st = { res: '320x180', fix: false, p: [0.42, 0.25] };
+      let M = null;
+      const f = api.fig(el, (g, W, H) => {
+        g.clearRect(0, 0, W, H);
+        const ink = api.css('--ink'), mute = api.css('--mute'), card = api.css('--card'), line = api.css('--line'), nrm = api.css('--nrm');
+        const [rw, rh] = RES[st.res], asp = rw / rh;
+        const k = Math.min((W - 60) / rw, (H - 50) / rh), sw = rw * k, sh = rh * k, ox = (W - sw) / 2, oy = (H - sh) / 2;
+        M = { ox, oy, sw, sh };
+        g.fillStyle = card; g.fillRect(ox, oy, sw, sh);
+        g.strokeStyle = ink; g.lineWidth = 1.5; g.strokeRect(ox, oy, sw, sh);
+        const cx = ox + sw / 2, cy = oy + sh / 2;
+        const rx = st.fix ? R * sh / 2 : R * sw / 2, ry = R * sh / 2;
+        g.save(); g.beginPath(); g.rect(ox, oy, sw, sh); g.clip();
+        g.beginPath(); g.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2); g.fillStyle = '#fff'; g.fill(); g.strokeStyle = ink; g.lineWidth = 1.5; g.stroke();
+        g.restore();
+        api.line(g, [ox, cy], [ox + sw, cy], line, 1, [4, 4]);
+        api.line(g, [cx, oy], [cx, oy + sh], line, 1, [4, 4]);
+        api.text(g, 'u = −1', ox, oy + sh + 14, nrm, 'center', 11, 700);
+        api.text(g, 'u = +1', ox + sw, oy + sh + 14, nrm, 'center', 11, 700);
+        api.text(g, 'v = +1', ox + sw + 6, oy, nrm, 'left', 11, 700);
+        api.text(g, 'v = −1', ox + sw + 6, oy + sh, nrm, 'left', 11, 700);
+        api.text(g, `${rw} × ${rh} pixels`, ox, oy - 12, mute, 'left', 12);
+        const pp = [ox + (st.p[0] + 1) / 2 * sw, oy + (1 - st.p[1]) / 2 * sh];
+        api.knob(g, pp, api.css('--ray'));
+      }, { height: 300 });
+      api.drag(f, () => {
+        if (!M) return [];
+        return [{ x: M.ox + (st.p[0] + 1) / 2 * M.sw, y: M.oy + (1 - st.p[1]) / 2 * M.sh, set(x, y) { st.p = [Math.max(-1, Math.min(1, (x - M.ox) / M.sw * 2 - 1)), Math.max(-1, Math.min(1, 1 - (y - M.oy) / M.sh * 2))]; upd(); } }];
+      });
+      const c = api.controls(el);
+      c.select({ label: 'screen', options: Object.keys(RES).map(k => [k, k.replace('x', ' × ')]), value: st.res, onChange: v => { st.res = v; f.redraw(); upd(); } });
+      c.check({ label: 'multiply u by aspect = width / height', value: false, onChange: v => { st.fix = v; f.redraw(); upd(); } });
+      const r = api.readout(el);
+      function upd() {
+        const [rw, rh] = RES[st.res], asp = rw / rh, [u, v] = st.p, uu = st.fix ? u * asp : u, s = uu * uu + v * v;
+        const dw = st.fix ? R * rh : R * rw, dh = R * rh;
+        r.innerHTML = `probe: u = ${n3(u)}, v = ${n3(v)}${st.fix ? ` &nbsp; aspect = ${rw} / ${rh} = ${asp.toFixed(3)} → u · aspect = ${n3(uu)}` : ''}<br>`
+          + `${st.fix ? '(u·aspect)²' : 'u²'} + v² = ${n3(uu * uu)} + ${n3(v * v)} = <b>${n3(s)}</b> ${s < R * R ? '&lt;' : '≥'} ${n3(R * R)} → <b>${s < R * R ? 'inside' : 'outside'}</b><br>`
+          + `the disc covers ${Math.round(dw)} × ${Math.round(dh)} pixels → <b>${Math.round(dw) === Math.round(dh) ? 'a circle' : 'stretched into an ellipse'}</b>`;
+      }
+      upd();
+    } },
+    { type: 'text', html: `<p>Without the fix, one unit of u is half the image <i>width</i> and one unit of v is half the image <i>height</i>. On a wide screen a unit of u is longer, so the disc stretches sideways. That is step 3:</p>
+<p><b>3. Fix the [[aspect ratio]].</b> Multiply u by aspect = width / height. Now one unit is equally long in both directions, u runs from −aspect to +aspect, and circles stay circles.</p>
+<p>The three steps as one formula:</p>` },
+    { type: 'math', formula: `u = ( 2 · (<span class="hl">x + 0.5</span>) / width − 1 ) · <span class="hb">aspect</span>
+v =   1 − 2 · (<span class="hl">y + 0.5</span>) / height`, legend: [
+      ['x, y', 'integer pixel indices; y = 0 is the top row'],
+      ['x + 0.5', 'step 1: the centre of the pixel, not its corner'],
+      ['2 · share − 1', 'step 2: from 0 … 1 to −1 … +1 (and 1 − 2 · share for v, to flip it)'],
+      ['aspect', 'step 3: width / height, e.g. 320 / 180 = 1.78'],
+      ['u', 'horizontal position on the image: −aspect at the left edge, +aspect at the right edge'],
+      ['v', 'vertical position: +1 at the top edge, −1 at the bottom edge'],
+    ], caption: 'Edges of the image, not pixel centres, map to exactly ±1. The left-most pixel centre is at u = (−1 + 1/width)·aspect.' },
     { type: 'code', id: 'screen-uv', title: 'Pixel centres and a round circle', canvas: [320, 180],
       task: `<p>Write <code>screenUV(x, y)</code> that returns <code>[u, v]</code>, the [[normalized device coordinates]] of the centre of pixel (x, y): both from −1 to +1, (0, 0) in the middle of the image, v positive at the top. Do <b>not</b> multiply by the aspect ratio inside it.</p>
 <p>The render below colours the background by (u, v) and draws a white disc of radius 0.6. Run it: the disc comes out as a stretched ellipse. Fix the disc test so it is round, by multiplying u by the aspect ratio there.</p>`,
@@ -295,17 +351,54 @@ expect(!near(f(side, cy), [1, 1, 1]), 'the disc is round: a point at u ≈ 0.48 
     },
 
     { type: 'h', text: 'Field of view: how much the camera sees' },
-    { type: 'text', html: `<p>Put the image plane exactly 1 unit in front of the eye. How tall should it be? That choice is the zoom of the camera. A tall image plane catches rays from a wide cone of directions (wide angle). A short one catches only a narrow cone (telephoto).</p>
-<p>We describe it by the angle of the cone, the [[field of view]] (FOV). In this course FOV is the <b>vertical</b> angle, from the bottom edge to the top edge of the image. Look at the right triangle formed by the eye, the centre of the image plane and its top edge: the side next to the eye is 1, the angle at the eye is FOV / 2, so the opposite side (half the plane’s height) is tan(FOV / 2).</p>` },
+    { type: 'text', html: `<p>Our screen positions u and v are pure numbers. To turn them into directions we place the image in the world: a flat [[image plane]] exactly 1 unit in front of the eye. How tall should it be? That choice is the zoom of the camera. A tall plane catches rays from a wide cone of directions (wide angle). A short one catches only a narrow cone (telephoto).</p>
+<p>Below is the camera from the side. Drag the top edge of the image plane up and down and watch the angle at the eye.</p>` },
+    { type: 'widget', title: 'How tall is the image plane?', caption: 'Side view: the eye on the left, the image plane 1 unit to the right. Drag the orange handle (the top edge of the plane). The angle at the eye is half the field of view; the orange side is half the plane’s height.', setup(el, api) {
+      const st = { h: 0.58 };
+      const TABLE = [10, 20, 30, 45, 60, 75];
+      let M = null;
+      const f = api.fig(el, (g, W, H) => {
+        g.clearRect(0, 0, W, H);
+        const ink = api.css('--ink'), mute = api.css('--mute'), ray = api.css('--ray'), nrm = api.css('--nrm'), vio = api.css('--vio'), line = api.css('--line');
+        const U = Math.min((W - 80) / 1.6, (H - 30) / 2 / 2.2), ex = Math.max(40, (W - 1.6 * U) / 2), ey = H / 2;
+        M = { U, ex, ey };
+        const toS = p => [ex + p[0] * U, ey - p[1] * U];
+        for (let k = -2; k <= 2; k++) api.line(g, toS([1, k]), toS([1.08, k]), mute, 1);
+        api.line(g, toS([1, -2.2]), toS([1, 2.2]), line, 1, [3, 4]);
+        api.line(g, toS([1, -st.h]), toS([1, st.h]), nrm, 5);
+        g.fillStyle = ray; g.globalAlpha = 0.12; g.beginPath(); g.moveTo(...toS([0, 0])); g.lineTo(...toS([1.6, st.h * 1.6])); g.lineTo(...toS([1.6, -st.h * 1.6])); g.closePath(); g.fill(); g.globalAlpha = 1;
+        api.line(g, toS([0, 0]), toS([1.6, st.h * 1.6]), ray, 1.5);
+        api.line(g, toS([0, 0]), toS([1.6, -st.h * 1.6]), ray, 1.5);
+        api.line(g, toS([0, 0]), toS([1, 0]), ink, 2);
+        api.line(g, toS([1, 0]), toS([1, st.h]), ray, 3);
+        const a = Math.atan(st.h);
+        g.strokeStyle = vio; g.lineWidth = 2; g.beginPath(); g.arc(ex, ey, U * 0.3, -a, 0); g.stroke();
+        api.text(g, `${(a * 180 / Math.PI).toFixed(1)}°`, ex + U * 0.36, ey - U * 0.3 * Math.sin(a / 2) - 4, vio, 'left', 12, 700);
+        api.text(g, '1', ex + U * 0.5, ey + 12, ink, 'center', 13, 700);
+        api.text(g, `h = ${st.h.toFixed(2)}`, ex + U + 12, ey - st.h * U / 2, ray, 'left', 13, 700);
+        api.text(g, 'image plane', ex + U, ey + 2.2 * U + 4, nrm, 'center', 11, 700);
+        api.circle(g, [ex, ey], 6, null, ink);
+        api.text(g, 'eye', ex - 10, ey, ink, 'right', 12);
+        api.knob(g, toS([1, st.h]), ray);
+      }, { height: 300 });
+      api.drag(f, () => M ? [{ x: M.ex + M.U, y: M.ey - st.h * M.U, set(x, y) { st.h = Math.max(0.05, Math.min(2.2, (M.ey - y) / M.U)); upd(); } }] : []);
+      const r = api.readout(el);
+      function upd() {
+        const a = Math.atan(st.h), deg = a * 180 / Math.PI;
+        r.innerHTML = `half-angle = ${deg.toFixed(1)}° → field of view = 2 · ${deg.toFixed(1)}° = <b>${(2 * deg).toFixed(1)}°</b> &nbsp; half-height h = <b>${st.h.toFixed(3)}</b><br>`
+          + `on the unit circle (lesson 3): sin ${deg.toFixed(1)}° = ${Math.sin(a).toFixed(3)}, cos ${deg.toFixed(1)}° = ${Math.cos(a).toFixed(3)} → sin / cos = <b>${Math.tan(a).toFixed(3)}</b> = h<br>`
+          + 'angle → h: ' + TABLE.map(d => { const v = Math.tan(d * Math.PI / 180).toFixed(2); return Math.abs(d - deg) < 2.5 ? `<b>${d}° → ${v}</b>` : `${d}° → ${v}`; }).join(' &nbsp; ');
+      }
+      upd();
+    } },
+    { type: 'text', html: `<p>Two things to notice. The height does not grow in step with the angle: 30° gives 0.58, but 60° gives 1.73, three times as much, and near 90° it shoots off to infinity. And the readout found h a second way: on the unit circle from lesson 3, the point at that angle is (cos, sin); shrink or stretch that triangle until its side along the eye’s axis is 1, and its height becomes sin / cos.</p>
+<p>That ratio has a name: the <b>tangent</b>, tan. In a right triangle, tan(angle) = opposite side / adjacent side. Our adjacent side is 1, so tan is the half-height. Photographers and renderers describe the zoom by the full angle, the [[field of view]] (FOV). In this course FOV is the <b>vertical</b> angle, from the bottom edge to the top edge of the image, so the angle in the triangle is FOV / 2.</p>` },
     { type: 'math', formula: `half height of the image plane = <span class="hl">tan(fov / 2)</span>
-half width                     = aspect · tan(fov / 2)
-
-pixel direction = forward + <span class="hb">u · tan(fov/2)</span> · right + <span class="hv">v · tan(fov/2)</span> · up`, legend: [
-      ['fov', 'vertical [[field of view]], in degrees in our API (convert: radians = degrees · π / 180)'],
-      ['tan(fov/2)', 'in a right triangle, opposite side / adjacent side. Adjacent = 1 (distance to the plane), so this is the half-height'],
-      ['u, v', 'the screen coordinates from the previous step (u already includes aspect)'],
-      ['forward, right, up', 'the camera’s own axes (next section). For a camera looking down −z: (0,0,−1), (1,0,0), (0,1,0)'],
-    ], caption: 'Then normalize the result so the ray direction has length 1.' },
+half width                     = aspect · tan(fov / 2)`, legend: [
+      ['fov', 'vertical [[field of view]], in degrees in our API. Math.tan wants radians: radians = degrees · π / 180'],
+      ['tan(fov/2)', 'opposite side / adjacent side in the right triangle eye – plane centre – top edge. Adjacent = 1, so this is the half-height'],
+      ['aspect', 'width / height: the plane is wider than tall by exactly the image’s shape'],
+    ], caption: 'So a pixel at screen position (u, v) sits at height v · tan(fov/2) and sideways u · tan(fov/2) on the plane (u already includes aspect).' },
     { type: 'widget', title: 'Change the field of view', caption: 'Left: the scene from above. The camera sits at the bottom looking up the page; the orange wedge is what it sees, the blue bar is the image plane 1 unit away. Right: what the camera renders (a tiny ray tracer, 160 × 90 rays). Narrow the FOV and the image plane shrinks, so the same pixels cover a smaller patch of the world: zoom.', setup(el, api) {
       const st = { fov: 50 };
       const RW = 160, RH = 90, asp = RW / RH, CY = 0.35;
@@ -389,22 +482,7 @@ pixel direction = forward + <span class="hb">u · tan(fov/2)</span> · right + <
 
     { type: 'h', text: 'Pointing the camera anywhere' },
     { type: 'text', html: `<p>So far the camera looked down −z. We want to place it anywhere and aim it at anything: “stand at (0, 1, 4), look at the ball at (0, 0.5, 0)”. For that we need the camera’s own three axes, its [[camera frame]]: <b>forward</b> (where it looks), <b>right</b> and <b>up</b>, all unit length and all perpendicular to each other ([[orthonormal]]).</p>
-<p><b>Forward</b> is easy: the arrow from the camera to the target, normalized. For the other two we use the cross product, which takes two vectors and returns a third one perpendicular to both. Its length is |a|·|b|·sin(angle between them).</p>` },
-    { type: 'steps', title: 'Building the camera frame', items: [
-      { title: 'Forward', html: '<p><code>forward = normalize(lookAt − pos)</code>. From the eye toward the target, length 1.</p>' },
-      { title: 'Right', html: '<p>Right must be horizontal and perpendicular to forward. The world’s up direction is <code>(0, 1, 0)</code>. Both forward and world-up lie in the vertical plane we are looking along, so a vector perpendicular to both is horizontal and sideways: <code>right = normalize(cross(forward, (0,1,0)))</code>.</p><p>Normalize it, because when the camera tilts up or down, forward and world-up are no longer at 90°, and the cross product gets shorter (sin of the angle).</p>' },
-      { title: 'Up', html: '<p>The camera’s own up must be perpendicular to both forward and right: <code>up = cross(right, forward)</code>. Two perpendicular unit vectors have a cross product of length 1, so no normalize is needed. When the camera tilts down, this up tilts back, like the top of your head when you look at your feet.</p>' },
-      { title: 'Check the order', html: '<p>The cross product is not symmetric: <code>cross(a, b) = −cross(b, a)</code>. With forward = (0,0,−1): cross(forward, (0,1,0)) = (1, 0, 0). Good, right is +x. Swap the arguments and right becomes −x; up = cross(right, forward) then flips too, and the whole image comes out rotated by 180°.</p>' },
-      { title: 'The pixel ray', html: '<p>Direction = forward + u·tan(fov/2)·right + v·tan(fov/2)·up, normalized. Origin = camera position. Done: every pixel has its ray.</p>' },
-    ] },
-    { type: 'math', formula: `<span class="hl">forward</span> = normalize(lookAt − pos)
-<span class="hb">right</span>   = normalize(forward × (0, 1, 0))
-<span class="hv">up</span>      = right × forward`, legend: [
-      ['pos', 'where the camera (the eye, the pinhole) is'],
-      ['lookAt', 'any point the camera should aim at'],
-      ['×', 'the cross product: a vector perpendicular to both inputs. (a×b) = (a.y·b.z − a.z·b.y, a.z·b.x − a.x·b.z, a.x·b.y − a.y·b.x)'],
-      ['(0, 1, 0)', 'the world’s up direction. In this course y is up'],
-    ] },
+<p><b>Forward</b> is easy: the arrow from the camera to the target, normalized. For the other two we use the cross product from lesson 3: it takes two vectors and returns a third one perpendicular to both. Move the target below and watch the three arrows follow; the readout shows each cross product with its numbers.</p>` },
     { type: 'widget', title: 'The camera frame, live', caption: 'The camera (white dot) stays at (0, 1, 3). Move the target with the sliders; orange = forward, red = right, green = up, the blue rectangle is the image plane. The dot products in the readout stay 0: the three arrows are always perpendicular. Now set target x = 0 and z = 3, so the target is straight above or below the camera.', setup(el, api) {
       const V = api.v;
       const st = { tx: 0, ty: 0.5, tz: -1, yaw: 0.6 };
@@ -460,12 +538,27 @@ pixel direction = forward + <span class="hb">u · tan(fov/2)</span> · right + <
       function upd() {
         const fr = compute(), V2 = api.v;
         if (fr.L < 1e-6) { r.innerHTML = `forward = ${vs(fr.fw)} is parallel to world up (0, 1, 0).<br><b>cross(forward, up) = (0, 0, 0)</b>: normalizing it divides 0 by 0 and every ray becomes NaN. A camera looking straight up or down needs a different helper vector.`; return; }
-        r.innerHTML = `forward = ${vs(fr.fw)} &nbsp; |cross(forward, worldUp)| = ${fr.L.toFixed(3)} (= sin of the angle between them)<br>`
-          + `right = ${vs(fr.right)} &nbsp; up = ${vs(fr.up)}<br>`
+        const T = [st.tx, st.ty, st.tz], cr = V2.cross(fr.fw, [0, 1, 0]);
+        r.innerHTML = `forward = normalize(target − camera) = normalize(${vs(V2.sub(T, pos))}) = <b>${vs(fr.fw)}</b><br>`
+          + `cross(forward, (0, 1, 0)) = ${vs(cr)}, length ${fr.L.toFixed(3)} → right = <b>${vs(fr.right)}</b> &nbsp; up = cross(right, forward) = <b>${vs(fr.up)}</b><br>`
           + `forward·right = ${n3(V2.dot(fr.fw, fr.right))} &nbsp; forward·up = ${n3(V2.dot(fr.fw, fr.up))} &nbsp; right·up = ${n3(V2.dot(fr.right, fr.up))} &nbsp; |up| = ${V2.length(fr.up).toFixed(3)}`;
       }
       upd();
     } },
+    { type: 'steps', title: 'Building the camera frame', items: [
+      { title: 'Forward', html: '<p><code>forward = normalize(lookAt − pos)</code>. From the eye toward the target, length 1.</p>' },
+      { title: 'Right', html: '<p>Right must be horizontal and perpendicular to forward. The world’s up direction is <code>(0, 1, 0)</code>. Both forward and world-up lie in the vertical plane we are looking along, so a vector perpendicular to both is horizontal and sideways: <code>right = normalize(cross(forward, (0,1,0)))</code>.</p><p>Normalize it, because when the camera tilts up or down, forward and world-up are no longer at 90°, and the cross product gets shorter. In the widget, raise target y and watch |cross(forward, worldUp)| drop below 1.</p>' },
+      { title: 'Up', html: '<p>The camera’s own up must be perpendicular to both forward and right: <code>up = cross(right, forward)</code>. Two perpendicular unit vectors have a cross product of length 1, so no normalize is needed. When the camera tilts down, this up tilts back, like the top of your head when you look at your feet.</p>' },
+      { title: 'Check the order', html: '<p>The cross product is not symmetric: <code>cross(a, b) = −cross(b, a)</code>. With forward = (0,0,−1): cross(forward, (0,1,0)) = (1, 0, 0). Good, right is +x. Swap the arguments and right becomes −x; up = cross(right, forward) then flips too, and the whole image comes out rotated by 180°.</p>' },
+    ] },
+    { type: 'math', formula: `<span class="hl">forward</span> = normalize(lookAt − pos)
+<span class="hb">right</span>   = normalize(forward × (0, 1, 0))
+<span class="hv">up</span>      = right × forward`, legend: [
+      ['pos', 'where the camera (the eye, the pinhole) is'],
+      ['lookAt', 'any point the camera should aim at'],
+      ['×', 'the cross product: a vector perpendicular to both inputs. (a×b) = (a.y·b.z − a.z·b.y, a.z·b.x − a.x·b.z, a.x·b.y − a.y·b.x)'],
+      ['(0, 1, 0)', 'the world’s up direction. In this course y is up'],
+    ] },
     { type: 'callout', kind: 'warn', title: 'Looking straight up breaks the camera', html: `<p>If forward is parallel to (0, 1, 0), their cross product is the zero vector, and <code>normalize</code> has nothing to work with. Our runtime’s <code>normalize</code> returns the zero vector unchanged; many others divide by zero and give NaN, which spreads through every later calculation and renders as black or magenta pixels. In this course we simply never aim exactly straight up or down. Real engines switch to a different helper vector (for example (0, 0, 1)) when forward is nearly vertical.</p>` },
     { type: 'quiz', q: 'You accidentally write <code>right = normalize(cross([0, 1, 0], forward))</code>. What happens to the image?', options: [
       { text: 'Nothing: the cross product gives a perpendicular vector either way', why: 'It is perpendicular either way, but it points the opposite way: cross(b, a) = −cross(a, b).' },
@@ -475,13 +568,12 @@ pixel direction = forward + <span class="hb">u · tan(fov/2)</span> · right + <
     ], answer: 2, explain: 'right becomes −right, and then up = cross(−right, forward) = −up. A pixel at the top-left now looks down and to the right: the picture is turned upside down and mirrored, which is a 180° rotation. Always sanity-check a new camera: an object to the right of the target must appear on the right of the image, and the sky must be at the top.' },
 
     { type: 'h', text: 'Write the camera' },
-    { type: 'text', html: `<p>Time to write the two functions every remaining lesson of this course uses. Signatures:</p>
-<ul><li><code>makeCamera(pos, lookAt, fovDeg)</code> → <code>{ pos, forward, right, up, tanHalf }</code>, where <code>fovDeg</code> is the vertical [[field of view]] in degrees and <code>tanHalf = tan(fov / 2)</code>.</li>
-<li><code>cameraRay(cam, x, y)</code> → <code>{ o, d }</code>: the ray through the centre of pixel (x, y), with <code>d</code> normalized. Use the globals <code>width</code> and <code>height</code>.</li></ul>
-<p>To see the result without any objects in the scene, we paint each pixel with its ray direction: map each component from −1…+1 to 0…1 with <code>d · 0.5 + 0.5</code>. Rays pointing right are reddish, up greenish, toward the viewer (+z) blueish.</p>` },
-    { type: 'code', id: 'camera', title: 'makeCamera and cameraRay', canvas: [320, 180],
-      task: `<p>Fill in <code>makeCamera</code> and <code>cameraRay</code>. The render paints each pixel with its ray direction as a colour.</p>
-<p>What to expect: the centre ray is d = (0, 0, −1), which maps to colour (0.5, 0.5, 0), an olive green-brown (−1 maps to 0, so no blue). Moving right, d.x grows, so the image gets redder; moving up, it gets greener.</p>`,
+    { type: 'text', html: `<p>Time to write the two functions every remaining lesson of this course uses, one at a time. First the camera itself:</p>
+<ul><li><code>makeCamera(pos, lookAt, fovDeg)</code> → <code>{ pos, forward, right, up, tanHalf }</code>, where <code>fovDeg</code> is the vertical [[field of view]] in degrees and <code>tanHalf = tan(fov / 2)</code>, the half-height of the image plane.</li></ul>
+<p>To see the result without any objects in the scene, the render paints each pixel with its ray direction: each component mapped from −1…+1 to 0…1 with <code>d · 0.5 + 0.5</code>. Rays pointing right are reddish, up greenish, toward the viewer (+z) blueish. The function that makes those rays, <code>cameraRay</code>, is written for you this time; you write it next.</p>` },
+    { type: 'code', id: 'camera', title: 'makeCamera', canvas: [320, 180], prelude: CAMRAY_SRC,
+      task: `<p>Fill in <code>makeCamera</code>: the three axes of the [[camera frame]] and <code>tanHalf</code>. The render paints each pixel with its ray direction as a colour.</p>
+<p>What to expect: the camera looks 45° to the right, so the centre ray is d ≈ (0.71, 0, −0.71), colour ≈ (0.85, 0.5, 0.15): orange-brown. Change <code>lookAt</code> to <code>[0, 0, -1]</code> and the centre turns olive, (0.5, 0.5, 0).</p>`,
       starter: `function makeCamera(pos, lookAt, fovDeg) {
   // TODO 1: forward = unit vector from pos toward lookAt
   const forward = [0, 0, 0];
@@ -494,13 +586,118 @@ pixel direction = forward + <span class="hb">u · tan(fov/2)</span> · right + <
   return { pos, forward, right, up, tanHalf };
 }
 
-function cameraRay(cam, x, y) {
+const cam = makeCamera([0, 0, 0], [1, 0, -1], 60);
+render((x, y) => {
+  const { d } = cameraRay(cam, x, y);
+  return add(mul(d, 0.5), 0.5);   // direction -1..1  ->  colour 0..1
+});`,
+      solution: MAKECAM_SRC + `
+
+const cam = makeCamera([0, 0, 0], [1, 0, -1], 60);
+render((x, y) => {
+  const { d } = cameraRay(cam, x, y);
+  return add(mul(d, 0.5), 0.5);   // direction -1..1  ->  colour 0..1
+});`,
+      hints: [
+        '<code>forward = normalize(sub(lookAt, pos))</code>.',
+        '<code>right = normalize(cross(forward, [0, 1, 0]))</code>, <code>up = cross(right, forward)</code>.',
+        '<code>tanHalf = Math.tan(fovDeg * PI / 360)</code>: half of fovDeg · π / 180.',
+      ],
+      check: `const c0 = makeCamera([0, 0, 0], [0, 0, -1], 90);
+expect(near(c0.forward, [0, 0, -1]) && near(c0.right, [1, 0, 0]) && near(c0.up, [0, 1, 0]), 'a camera looking down −z has forward (0,0,−1), right (1,0,0), up (0,1,0)');
+expect(near(c0.tanHalf, 1), 'fov 90° → tanHalf = tan(45°) = 1');
+const c1 = makeCamera([5, 2, 0], [0, 2, 0], 60);
+expect(near(c1.forward, [-1, 0, 0]) && near(c1.right, [0, 0, -1]) && near(c1.up, [0, 1, 0]) && near(c1.tanHalf, Math.tan(PI / 6)), 'a camera at (5,2,0) looking at (0,2,0): forward (−1,0,0), right (0,0,−1), up (0,1,0), tanHalf = tan 30°');
+const c2 = makeCamera([0, 3, 3], [0, 0, 0], 40);
+expect(near(length(c2.forward), 1) && near(length(c2.right), 1), 'forward and right are unit length even for a tilted camera (normalize both)');
+expect(near(dot(c2.up, c2.forward), 0) && near(length(c2.up), 1) && c2.up[1] > 0, 'a camera tilted downward still has a unit up vector, perpendicular to forward, pointing mostly up');`,
+    },
+    { type: 'h', text: 'One ray per pixel' },
+    { type: 'text', html: `<p>Now every piece is ready: screen position (u, v) from the pixel, the half-height tan(fov/2), and the three camera arrows. A pixel’s ray starts at the eye and goes to its spot on the image plane. To walk there: one step <b>forward</b> (the plane is 1 unit away), then sideways along <b>right</b>, then along <b>up</b>. Pick a pixel and watch the three arrows add up.</p>` },
+    { type: 'widget', title: 'Assemble a pixel ray', caption: 'The camera (black dot) and its image plane, a 16 × 9 grid of pixels (blue). Orange: one step forward to the plane’s centre. Red: sideways along right. Green: along up. They end on the chosen pixel (filled). The dashed line is the pixel’s ray; the violet dot is its direction d after normalizing (length 1).', setup(el, api) {
+      const V = api.v, NX = 16, NY = 9, asp = NX / NY;
+      const st = { px: 12, py: 2, fov: 50, aim: 0.35, yaw: 0.55 };
+      const pos = [0, 0.8, 1.5];
+      const frame = () => {
+        const look = V.add(pos, [Math.sin(st.aim), -0.25, -Math.cos(st.aim)]);
+        const fw = V.normalize(V.sub(look, pos)), right = V.normalize(V.cross(fw, [0, 1, 0])), up = V.cross(right, fw);
+        const th = Math.tan(st.fov * Math.PI / 360);
+        const un = 2 * (st.px + 0.5) / NX - 1, vn = 1 - 2 * (st.py + 0.5) / NY;
+        const u = un * asp * th, v = vn * th;
+        const B = V.add(pos, fw), Cp = V.add(B, V.mul(right, u)), D = V.add(Cp, V.mul(up, v));
+        const sum = V.sub(D, pos), L = V.length(sum), d = V.div(sum, L);
+        return { fw, right, up, th, un, vn, u, v, B, Cp, D, sum, L, d };
+      };
+      const f = api.fig(el, (g, W, H) => {
+        g.clearRect(0, 0, W, H);
+        const ink = api.css('--ink'), mute = api.css('--mute'), line = api.css('--line'), ray = api.css('--ray'), nrm = api.css('--nrm'), ok = api.css('--ok'), bad = api.css('--bad'), vio = api.css('--vio');
+        const al = 0.45, cY = Math.cos(st.yaw), sY = Math.sin(st.yaw);
+        const Q = p => { const x1 = p[0] * cY - p[2] * sY, z1 = p[0] * sY + p[2] * cY; return [x1, p[1] * Math.cos(al) - z1 * Math.sin(al)]; };
+        const F = frame();
+        const thFit = Math.max(F.th, Math.tan(30 * Math.PI / 180));
+        const fitPts = [pos, F.B, V.add(pos, V.mul(F.d, 1.6))];
+        for (const a of [-1, 1]) for (const b of [-1, 1]) fitPts.push(V.add(V.add(F.B, V.mul(F.right, a * asp * thFit)), V.mul(F.up, b * thFit)));
+        const qs = fitPts.map(Q), xs = qs.map(q => q[0]), ys = qs.map(q => q[1]);
+        const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+        const s = Math.min((W - 48) / Math.max(0.1, x1 - x0), (H - 48) / Math.max(0.1, y1 - y0));
+        const mx = (x0 + x1) / 2, my = (y0 + y1) / 2, cx = W / 2, cy = H / 2;
+        const P = p => { const q = Q(p); return [cx + (q[0] - mx) * s, cy - (q[1] - my) * s]; };
+        const gy = pos[1] - 0.8;
+        for (let k = -4; k <= 4; k++) { api.line(g, P([k, gy, -4]), P([k, gy, 4]), line, 1); api.line(g, P([-4, gy, k]), P([4, gy, k]), line, 1); }
+        const pt = (a, b) => P(V.add(V.add(F.B, V.mul(F.right, a * asp * F.th)), V.mul(F.up, b * F.th)));
+        for (let i = 0; i <= NX; i++) { const a = 2 * i / NX - 1; api.line(g, pt(a, -1), pt(a, 1), nrm, i === 0 || i === NX ? 2 : 0.6); }
+        for (let j = 0; j <= NY; j++) { const b = 1 - 2 * j / NY; api.line(g, pt(-1, b), pt(1, b), nrm, j === 0 || j === NY ? 2 : 0.6); }
+        const a0 = 2 * st.px / NX - 1, a1 = 2 * (st.px + 1) / NX - 1, b0 = 1 - 2 * st.py / NY, b1 = 1 - 2 * (st.py + 1) / NY;
+        g.fillStyle = nrm; g.globalAlpha = 0.45; g.beginPath(); g.moveTo(...pt(a0, b0)); g.lineTo(...pt(a1, b0)); g.lineTo(...pt(a1, b1)); g.lineTo(...pt(a0, b1)); g.closePath(); g.fill(); g.globalAlpha = 1;
+        api.line(g, P(pos), P(V.add(pos, V.mul(F.d, 3.2))), mute, 1.5, [5, 4]);
+        api.arrow(g, P(pos), P(F.B), ray, 4);
+        if (Math.abs(F.u) > 1e-3) api.arrow(g, P(F.B), P(F.Cp), bad, 4);
+        if (Math.abs(F.v) > 1e-3) api.arrow(g, P(F.Cp), P(F.D), ok, 4);
+        api.circle(g, P(V.add(pos, F.d)), 6, null, vio);
+        api.circle(g, P(pos), 7, null, ink);
+        const mid = (a, b) => { const p = P(a), q = P(b); return [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2]; };
+        const fl = mid(pos, F.B);
+        api.text(g, 'forward', fl[0], fl[1] + 16, ray, 'center', 13, 700);
+        if (Math.abs(F.u) > 1e-3) { const m = mid(F.B, F.Cp); api.text(g, 'u·tan·right', m[0], m[1] + 16, bad, 'center', 13, 700); }
+        if (Math.abs(F.v) > 1e-3) { const m = mid(F.Cp, F.D); api.text(g, 'v·tan·up', m[0] + 10, m[1], ok, 'left', 13, 700); }
+        const dl = P(V.add(pos, F.d));
+        api.text(g, 'd', dl[0] - 10, dl[1] - 12, vio, 'center', 13, 700);
+        api.text(g, 'camera', Math.max(28, P(pos)[0]), P(pos)[1] + 20, ink, 'center', 13, 700);
+      }, { height: 400 });
+      const c = api.controls(el);
+      c.slider({ label: 'pixel x', min: 0, max: NX - 1, step: 1, value: st.px, format: v => String(v), onInput: v => { st.px = v; f.redraw(); upd(); } });
+      c.slider({ label: 'pixel y', min: 0, max: NY - 1, step: 1, value: st.py, format: v => String(v), onInput: v => { st.py = v; f.redraw(); upd(); } });
+      c.slider({ label: 'field of view', min: 10, max: 100, step: 1, value: st.fov, format: v => v + '°', onInput: v => { st.fov = v; f.redraw(); upd(); } });
+      c.slider({ label: 'turn the camera', min: -1, max: 1, step: 0.01, value: st.aim, onInput: v => { st.aim = v; f.redraw(); upd(); } });
+      c.slider({ label: 'view angle', min: -1.5, max: 1.5, step: 0.01, value: st.yaw, onInput: v => { st.yaw = v; f.redraw(); } });
+      const r = api.readout(el);
+      function upd() {
+        const F = frame();
+        r.innerHTML = `pixel (${st.px}, ${st.py}) of ${NX} × ${NY}: u = ${n3(F.un)} · ${asp.toFixed(3)} · tan(${st.fov / 2}°) = ${n3(F.un)} · ${asp.toFixed(3)} · ${F.th.toFixed(3)} = <b>${n3(F.u)}</b> &nbsp; v = ${n3(F.vn)} · ${F.th.toFixed(3)} = <b>${n3(F.v)}</b><br>`
+          + `<span style="color:var(--ray)">forward ${vs(F.fw)}</span> + <span style="color:var(--bad)">${n3(F.u)} · right ${vs(F.right)}</span> + <span style="color:var(--ok)">${n3(F.v)} · up ${vs(F.up)}</span><br>`
+          + `= ${vs(F.sum)}, length ${F.L.toFixed(3)} → d = sum / ${F.L.toFixed(3)} = <b>${vs(F.d)}</b>`;
+      }
+      upd();
+    } },
+    { type: 'math', formula: `d = normalize( <span class="hl">forward</span> + <span class="hb">u · tan(fov/2)</span> · right + <span class="hv">v · tan(fov/2)</span> · up )
+o = camera position`, legend: [
+      ['u, v', 'the pixel’s screen position from the section above (u already includes aspect)'],
+      ['tan(fov/2)', 'the half-height of the image plane, so u · tan(fov/2) and v · tan(fov/2) are real distances on it'],
+      ['forward, right, up', 'the [[camera frame]] from makeCamera'],
+      ['normalize', 'the sum points to the right spot but is longer than 1; we keep ray directions at length 1'],
+    ] },
+    { type: 'text', html: `<p>Second function:</p>
+<ul><li><code>cameraRay(cam, x, y)</code> → <code>{ o, d }</code>: the ray through the centre of pixel (x, y), with <code>d</code> normalized. Use the globals <code>width</code> and <code>height</code>.</li></ul>` },
+    { type: 'code', id: 'camera-ray', title: 'cameraRay', canvas: [320, 180], prelude: MAKECAM_SRC,
+      task: `<p>Your <code>makeCamera</code> is in the prelude. Fill in <code>cameraRay</code>: the screen position of the pixel centre, scaled by aspect (u only) and by <code>cam.tanHalf</code> (both), then the direction as in the widget.</p>
+<p>What to expect: the centre ray is d = (0, 0, −1), colour (0.5, 0.5, 0), olive (−1 maps to 0, so no blue). Moving right, d.x grows, so the image gets redder; moving up, it gets greener.</p>`,
+      starter: `function cameraRay(cam, x, y) {
   const aspect = width / height;
-  // TODO 5: screen coordinates of the pixel centre (lesson section above),
-  // scaled by aspect (u only) and by cam.tanHalf (both)
+  // TODO 1: screen position of the pixel centre, -1..+1, v positive at the top
+  // TODO 2: scale u by aspect, then both by cam.tanHalf
   const u = 0;
   const v = 0;
-  // TODO 6: d = normalize(forward + u * right + v * up)
+  // TODO 3: d = normalize(forward + u * right + v * up)
   const d = [0, 0, -1];
   return { o: cam.pos, d };
 }
@@ -510,7 +707,7 @@ render((x, y) => {
   const { d } = cameraRay(cam, x, y);
   return add(mul(d, 0.5), 0.5);   // direction -1..1  ->  colour 0..1
 });`,
-      solution: CAMERA_SRC + `
+      solution: CAMRAY_SRC + `
 
 const cam = makeCamera([0, 0, 0], [0, 0, -1], 60);
 render((x, y) => {
@@ -518,13 +715,11 @@ render((x, y) => {
   return add(mul(d, 0.5), 0.5);   // direction -1..1  ->  colour 0..1
 });`,
       hints: [
-        '<code>forward = normalize(sub(lookAt, pos))</code>; <code>tanHalf = Math.tan(fovDeg * PI / 360)</code> (half of fovDeg · π / 180).',
+        'Same as <code>screenUV</code>: <code>2 * (x + 0.5) / width - 1</code> and <code>1 - 2 * (y + 0.5) / height</code>.',
         '<code>u = (2 * (x + 0.5) / width - 1) * aspect * cam.tanHalf</code> and <code>v = (1 - 2 * (y + 0.5) / height) * cam.tanHalf</code>.',
         '<code>d = normalize(add(add(cam.forward, mul(cam.right, u)), mul(cam.up, v)))</code>.',
       ],
       check: `const c0 = makeCamera([0, 0, 0], [0, 0, -1], 90);
-expect(near(c0.forward, [0, 0, -1]) && near(c0.right, [1, 0, 0]) && near(c0.up, [0, 1, 0]), 'a camera looking down −z has forward (0,0,−1), right (1,0,0), up (0,1,0)');
-expect(near(c0.tanHalf, 1), 'fov 90° → tanHalf = tan(45°) = 1');
 const mid = cameraRay(c0, width / 2 - 0.5, height / 2 - 0.5);
 expect(near(mid.d, [0, 0, -1]) && near(mid.o, [0, 0, 0]), 'the ray through the exact image centre starts at the camera and points straight forward');
 const a = cameraRay(c0, 0, 0).d, b = cameraRay(c0, width - 1, height - 1).d;
@@ -532,15 +727,67 @@ expect(near(length(a), 1) && near(a, [-b[0], -b[1], b[2]]), 'corner rays are uni
 expect(near(cameraRay(c0, -0.5, height / 2 - 0.5).d, normalize([-width / height, 0, -1])), 'the left image edge is at u = −aspect · tan(fov/2): the aspect ratio is applied to u');
 expect(near(cameraRay(c0, width / 2 - 0.5, -0.5).d, normalize([0, 1, -1])), 'the top image edge is 45° up for a 90° vertical fov: v is +1 at the top');
 const c1 = makeCamera([5, 2, 0], [0, 2, 0], 60);
-expect(near(c1.forward, [-1, 0, 0]) && near(c1.right, [0, 0, -1]) && near(c1.up, [0, 1, 0]) && near(c1.tanHalf, Math.tan(PI / 6)), 'a camera at (5,2,0) looking at (0,2,0): forward (−1,0,0), right (0,0,−1), up (0,1,0), tanHalf = tan 30°');
-const c2 = makeCamera([0, 3, 3], [0, 0, 0], 40);
-expect(near(dot(c2.up, c2.forward), 0) && near(length(c2.up), 1) && c2.up[1] > 0, 'a camera tilted downward still has a unit up vector, perpendicular to forward, pointing mostly up');`,
+const r1 = cameraRay(c1, width / 2 - 0.5, height / 2 - 0.5);
+expect(near(r1.d, [-1, 0, 0]) && near(r1.o, [5, 2, 0]), 'with a turned camera the centre ray follows cam.forward and starts at cam.pos: use the camera’s axes, not fixed ones');`,
     },
     { type: 'callout', kind: 'try', title: 'Play with it', html: `<p>In the exercise above, change <code>lookAt</code> to <code>[1, 0, -1]</code> (look 45° to the right): the colours shift toward red, because every ray now has a bigger x. Change the FOV to 10: the image becomes almost flat olive, because all rays point nearly the same way. Change it to 150: the corners get extreme.</p>` },
 
     { type: 'h', text: 'Your first sky' },
     { type: 'text', html: `<p>A ray that hits nothing flies off to infinity and sees the sky. The sky colour depends only on the direction, and mostly on how high the ray points: its y component, <code>d[1]</code>, from −1 (straight down) to +1 (straight up).</p>
-<p>A clear sky is deep blue overhead and pale, almost white near the horizon. The reason is that near the horizon you look through far more air, and the air scatters all colours back at you. The physics behind it is called Rayleigh scattering, and it also explains why the sky is blue at all; today a gradient is enough. Below the horizon we have no ground yet, so we paint it dark.</p>` },
+<p>A clear sky is deep blue overhead and pale, almost white near the horizon. The reason is that near the horizon you look through far more air, and the air scatters all colours back at you. The physics behind it is called Rayleigh scattering, and it also explains why the sky is blue at all; today a gradient is enough. Below the horizon we have no ground yet, so we paint it dark.</p>
+<p>Drag the direction around and watch the colour follow d.y. Then aim it at the sun.</p>` },
+    { type: 'widget', title: 'The sky, one direction at a time', caption: 'A vertical slice through all directions, seen from the side, facing the sun. The ring shows the colour each direction sees. Drag the white handle to aim a ray. The yellow mark is the sun: rays within 3° of it see the sun disc.', setup(el, api) {
+      const V = api.v;
+      const SUN = V.normalize([0.3, 0.25, -1]), HORIZON = [0.85, 0.9, 1.0], ZENITH = [0.12, 0.3, 0.75], GROUND = [0.3, 0.27, 0.24], DARK = [0.03, 0.03, 0.03], SUNC = [20, 18, 14];
+      const COS3 = Math.cos(3 * Math.PI / 180);
+      const hz = V.normalize([SUN[0], 0, SUN[2]]);
+      const dirOf = a => [Math.cos(a) * hz[0], Math.sin(a), Math.cos(a) * hz[2]];
+      const sunA = Math.atan2(SUN[1], Math.hypot(SUN[0], SUN[2]));
+      const st = { a: 0.45 };
+      const sky = d => {
+        const base = d[1] >= 0 ? V.mix(HORIZON, ZENITH, d[1]) : V.mix(GROUND, DARK, Math.min(1, -3 * d[1]));
+        const sun = V.dot(d, SUN) > COS3;
+        return { base, sun, c: sun ? V.add(base, SUNC) : base };
+      };
+      const rgb = c => `rgb(${c.map(x => Math.round(255 * Math.sqrt(Math.max(0, Math.min(1, x))))).join(',')})`;
+      let M = null;
+      const f = api.fig(el, (g, W, H) => {
+        g.clearRect(0, 0, W, H);
+        const ink = api.css('--ink'), mute = api.css('--mute');
+        const R = Math.min(W * 0.36, H * 0.4), cx = W / 2, cy = H / 2;
+        M = { R, cx, cy };
+        const N = 180;
+        for (let k = 0; k < N; k++) {
+          const a0 = -Math.PI + 2 * Math.PI * k / N, a1 = a0 + 2 * Math.PI / N + 0.01;
+          g.strokeStyle = rgb(sky(dirOf((a0 + a1) / 2)).c); g.lineWidth = 18;
+          g.beginPath(); g.arc(cx, cy, R, -a1, -a0); g.stroke();
+        }
+        api.line(g, [cx - R - 24, cy], [cx + R + 24, cy], mute, 1, [5, 4]);
+        api.text(g, 'horizon', cx + R + 24, cy - 10, mute, 'right', 11);
+        api.text(g, 'up', cx, cy - R - 20, mute, 'center', 11);
+        api.text(g, 'down', cx, cy + R + 20, mute, 'center', 11);
+        api.text(g, 'toward the sun →', cx + R + 24, cy + 12, mute, 'right', 11);
+        const sp = [cx + Math.cos(sunA) * (R + 16), cy - Math.sin(sunA) * (R + 16)];
+        api.circle(g, sp, 6, ink, '#ffd84a', 1.5);
+        const d = dirOf(st.a), hp = [cx + Math.cos(st.a) * R, cy - Math.sin(st.a) * R];
+        api.arrow(g, [cx, cy], [cx + Math.cos(st.a) * (R - 14), cy - Math.sin(st.a) * (R - 14)], ink, 2.5);
+        api.circle(g, [cx, cy], 5, null, ink);
+        const s = sky(d);
+        g.fillStyle = rgb(s.c); g.strokeStyle = ink; g.lineWidth = 1.5;
+        g.fillRect(12, 12, 46, 46); g.strokeRect(12, 12, 46, 46);
+        api.text(g, 'this ray', 35, 68, ink, 'center', 11);
+        api.knob(g, hp, ink);
+      }, { height: 320 });
+      api.drag(f, () => M ? [{ x: M.cx + Math.cos(st.a) * M.R, y: M.cy - Math.sin(st.a) * M.R, set(x, y) { st.a = Math.atan2(M.cy - y, x - M.cx); upd(); } }] : [], { onEmpty: (x, y) => { if (M) { st.a = Math.atan2(M.cy - y, x - M.cx); upd(); } } });
+      const r = api.readout(el);
+      function upd() {
+        const d = dirOf(st.a), s = sky(d), cs = V.dot(d, SUN), ang = Math.acos(Math.max(-1, Math.min(1, cs))) * 180 / Math.PI;
+        r.innerHTML = `d = ${vs(d)} &nbsp; d.y = <b>${n2(d[1])}</b><br>`
+          + (d[1] >= 0 ? `d.y ≥ 0 → mix(horizon, zenith, ${n2(d[1])}) = <b>${vs(s.base)}</b>` : `d.y &lt; 0 → mix(ground, dark, min(1, −3 · ${n2(d[1])}) = ${n2(Math.min(1, -3 * d[1]))}) = <b>${vs(s.base)}</b>`) + '<br>'
+          + `d · sunDir = ${cs.toFixed(5)} = cos ${ang.toFixed(1)}° ${s.sun ? `&gt; cos 3° = ${COS3.toFixed(5)} → <b>sun!</b> add ${vs(SUNC)}` : `&lt; cos 3° = ${COS3.toFixed(5)} → no sun`}`;
+      }
+      upd();
+    } },
     { type: 'math', formula: `sky(d) = mix( <span class="hl">horizon</span>, <span class="hb">zenith</span>, d.y )           if d.y ≥ 0
         mix( ground, darker ground, min(1, −3·d.y) ) if d.y &lt; 0
 sun:    if d · sunDir &gt; cos(3°), add a very bright colour`, legend: [

@@ -55,7 +55,7 @@ function checker(p) {
   return (Math.floor(p[0]) + Math.floor(p[2])) & 1;   // 0 or 1, also for negative coordinates
 }`;
 
-const BOX_SRC = `function hitBox(o, d, box) {
+const HITBOX_SRC = `function hitBox(o, d, box) {
   let tNear = -Infinity, tFar = Infinity;
   for (let i = 0; i < 3; i++) {
     if (d[i] === 0) {                               // parallel to this slab: inside it forever, or never
@@ -72,9 +72,9 @@ const BOX_SRC = `function hitBox(o, d, box) {
   if (tNear > 1e-4) return tNear;
   if (tFar > 1e-4) return tFar;                     // origin inside the box
   return Infinity;
-}
+}`;
 
-function boxNormal(box, p) {
+const BOXNORMAL_SRC = `function boxNormal(box, p) {
   // the face whose plane p is closest to; its normal points out of the box
   let best = Infinity, n = [0, 1, 0];
   for (let i = 0; i < 3; i++) {
@@ -84,6 +84,8 @@ function boxNormal(box, p) {
   }
   return n;
 }`;
+
+const BOX_SRC = HITBOX_SRC + '\n\n' + BOXNORMAL_SRC;
 
 const INTERSECT_SRC = `function intersect(scene, o, d) {
   let bestT = Infinity, obj = null;
@@ -172,26 +174,10 @@ Course.lesson({
   ],
   blocks: [
     { type: 'h', text: 'Planes: a floor that never ends' },
-    { type: 'text', html: `<p>In lesson 5 the ground was a sphere of radius 1000, a hack. Today it becomes a real [[plane]]: perfectly flat and infinite. Describe it by any point q on it and its normal n. A point p lies on the plane when the arrow from q to p runs <i>along</i> the plane, which means it is perpendicular to n:</p>` },
-    { type: 'math', formula: `(p − <span class="hb">q</span>) · <span class="hv">n</span> = 0`, legend: [
-      ['q', 'any one point on the plane (for a floor: (0, 0, 0))'],
-      ['n', 'the plane’s normal (for a floor: (0, 1, 0), straight up)'],
-      ['· = 0', 'dot product zero means perpendicular: p − q has no component along n'],
-    ], caption: 'For the floor this reduces to p.y = 0, as it should.' },
-    { type: 'steps', title: 'Solving for t', items: [
-      { title: 'Substitute the ray', html: '<p><code>(o + t·d − q) · n = 0</code>. One unknown, t.</p>' },
-      { title: 'Split the dot product', html: '<p>The dot product distributes over addition: <code>(o − q)·n + t·(d·n) = 0</code>.</p>' },
-      { title: 'Solve', html: '<p><code>t = (q − o)·n / (d·n)</code>. Linear, not quadratic: a plane is hit at most once.</p>' },
-      { title: 'Read it as distance / speed', html: '<p>(q − o)·n is how far the origin is from the plane, measured along the normal (signed). d·n is how much of each unit step along the ray goes toward the plane. Gap divided by closing speed = time to arrive. That is t.</p>' },
-      { title: 'The two failure cases', html: '<p><b>d·n = 0</b>: the ray runs parallel to the plane and never gets closer. Return Infinity (dividing would give ±Infinity or NaN). <b>t ≤ ε</b>: the plane is behind the ray. Also Infinity.</p>' },
-    ] },
-    { type: 'math', formula: `t = <span class="hl">(q − o) · n</span>  /  <span class="hb">(d · n)</span>`, legend: [
-      ['(q − o)·n', 'the signed gap between origin and plane, measured along n'],
-      ['d·n', 'the closing speed: how much the ray moves along n per unit of t. Zero = parallel'],
-      ['t', 'distance along the ray to the hit (keep only t &gt; 1e-4)'],
-    ] },
-    { type: 'widget', title: 'Ray meets plane', caption: 'A side view: the plane is the long line. Drag the ray origin (white), its direction (blue), the plane’s point (violet) and its normal (violet arrow tip). The dashed line is the gap measured along n. Make the ray parallel to the plane, or point it away, and watch t.', setup(el, api) {
-      const st = { o: [-3.5, 2], ang: -0.45, q: [1, -1], phi: 1.75 };
+    { type: 'text', html: `<p>In lesson 5 the ground was a sphere of radius 1000, a hack. Today it becomes a real [[plane]]: perfectly flat and infinite. You already hit one in lesson 2: the floor y = −1, with <code>t = (−1 − o.y) / d.y</code>. Read that as <b>gap / speed</b>: the vertical gap between the ray’s start and the floor, divided by how much height the ray changes per step.</p>
+<p>Play with a side view below. With the box ticked the plane is a flat floor and the readout is exactly the lesson 2 formula. Then untick it and tilt the plane with its violet arrow: the same “gap / speed” still works, it just measures along the tilted direction.</p>` },
+    { type: 'widget', title: 'Ray meets plane', caption: 'A side view: the plane is the long line. Drag the ray origin (white), its direction (blue), the plane’s point (violet) and, once the box is unticked, its normal (violet arrow tip). The dashed line is the gap measured along n. Make the ray parallel to the plane, or point it away, and watch t.', setup(el, api) {
+      const st = { o: [-3.5, 2], ang: -0.45, q: [1, -1], phi: Math.PI / 2, lock: true };
       let U = 30, X0 = 0, Y0 = 0;
       const toS = p => [X0 + p[0] * U, Y0 - p[1] * U];
       const toW = (x, y) => [(x - X0) / U, (Y0 - y) / U];
@@ -235,28 +221,53 @@ Course.lesson({
           { x: a[0], y: a[1], set(x, y) { st.o = toW(x, y); upd(); } },
           { x: b[0], y: b[1], set(x, y) { const w = toW(x, y); if (Math.hypot(w[0] - st.o[0], w[1] - st.o[1]) > 0.1) st.ang = Math.atan2(w[1] - st.o[1], w[0] - st.o[0]); upd(); } },
           { x: q[0], y: q[1], set(x, y) { st.q = toW(x, y); upd(); } },
-          { x: nt[0], y: nt[1], set(x, y) { const w = toW(x, y); if (Math.hypot(w[0] - st.q[0], w[1] - st.q[1]) > 0.1) st.phi = Math.atan2(w[1] - st.q[1], w[0] - st.q[0]); upd(); } },
+          { x: nt[0], y: nt[1], set(x, y) { if (st.lock) return; const w = toW(x, y); if (Math.hypot(w[0] - st.q[0], w[1] - st.q[1]) > 0.1) st.phi = Math.atan2(w[1] - st.q[1], w[0] - st.q[0]); upd(); } },
         ];
       }, { radius: 22 });
+      const c = api.controls(el);
+      c.check({ label: 'flat floor: n = (0, 1)', value: true, onChange: v => { st.lock = v; if (v) st.phi = Math.PI / 2; f.redraw(); upd(); } });
       const r = api.readout(el);
       function upd() {
         const s = solve();
-        r.innerHTML = `gap (q − o)·n = <b>${s.gap.toFixed(2)}</b> &nbsp; closing speed d·n = <b>${s.denom.toFixed(3)}</b><br>`
+        if (st.lock) {
+          r.innerHTML = `gap = q.y − o.y = ${n2(st.q[1])} − ${n2(st.o[1])} = <b>${s.gap.toFixed(2)}</b> &nbsp; speed = d.y = <b>${s.denom.toFixed(3)}</b><br>`
+            + (s.par ? 't = gap / speed = division by ≈ 0: <b>parallel, return Infinity</b>'
+              : `t = gap / speed = ${s.gap.toFixed(2)} / ${s.denom.toFixed(3)} = <b>${s.t.toFixed(2)}</b> ${s.t > 1e-4 ? '→ hit' : '→ negative: behind the origin, return Infinity'}`)
+            + '<br>the lesson 2 floor formula, with the floor at height q.y';
+          return;
+        }
+        r.innerHTML = `n = (${n2(s.n[0])}, ${n2(s.n[1])}) &nbsp; gap (q − o)·n = (${n2(st.q[0] - st.o[0])})·${n2(s.n[0])} + (${n2(st.q[1] - st.o[1])})·${n2(s.n[1])} = <b>${s.gap.toFixed(2)}</b><br>`
+          + `closing speed d·n = ${n2(s.d[0])}·${n2(s.n[0])} + ${n2(s.d[1])}·${n2(s.n[1])} = <b>${s.denom.toFixed(3)}</b><br>`
           + (s.par ? 't = gap / speed = division by ≈ 0: <b>parallel, return Infinity</b>'
             : `t = ${s.gap.toFixed(2)} / ${s.denom.toFixed(3)} = <b>${s.t.toFixed(2)}</b> ${s.t > 1e-4 ? '→ hit' : '→ negative: behind the origin, return Infinity'}`)
           + `<br>${s.denom < 0 ? 'd·n &lt; 0: the ray hits the side n points out of (front face)' : 'd·n &gt; 0: the ray comes from behind the plane (back face)'}`;
       }
       upd();
     } },
+    { type: 'text', html: `<p>With the box unticked, the readout replaced “q.y − o.y” by a dot product with n and “d.y” by d·n. That is all the general formula does: the dot product with a unit vector measures how far something reaches <i>along</i> that vector (lesson 3). For the flat floor n = (0, 1, 0), and the dot product just picks out y.</p>
+<p>Now the formula. Describe the plane by any point q on it and its normal n. A point p lies on the plane when the arrow from q to p runs <i>along</i> the plane, which means it is perpendicular to n:</p>` },
+    { type: 'math', formula: `(p − <span class="hb">q</span>) · <span class="hv">n</span> = 0`, legend: [
+      ['q', 'any one point on the plane (for a floor: (0, 0, 0))'],
+      ['n', 'the plane’s normal (for a floor: (0, 1, 0), straight up)'],
+      ['· = 0', 'dot product zero means perpendicular: p − q has no component along n'],
+    ], caption: 'For the floor this reduces to p.y = 0, as it should.' },
+    { type: 'steps', title: 'Solving for t', items: [
+      { title: 'Substitute the ray', html: '<p><code>(o + t·d − q) · n = 0</code>. One unknown, t.</p>' },
+      { title: 'Split the dot product', html: '<p>The dot product distributes over addition: <code>(o − q)·n + t·(d·n) = 0</code>.</p>' },
+      { title: 'Solve', html: '<p><code>t = (q − o)·n / (d·n)</code>. Linear, not quadratic: a plane is hit at most once.</p>' },
+      { title: 'Read it as gap / speed', html: '<p>(q − o)·n is how far the origin is from the plane, measured along the normal (signed). d·n is how much of each unit step along the ray goes toward the plane. Gap divided by closing speed = time to arrive. That is t, exactly what the widget computed.</p>' },
+      { title: 'The two failure cases', html: '<p><b>d·n = 0</b>: the ray runs parallel to the plane and never gets closer. Return Infinity (dividing would give ±Infinity or NaN). <b>t ≤ ε</b>: the plane is behind the ray. Also Infinity.</p>' },
+    ] },
+    { type: 'math', formula: `t = <span class="hl">(q − o) · n</span>  /  <span class="hb">(d · n)</span>`, legend: [
+      ['(q − o)·n', 'the signed gap between origin and plane, measured along n'],
+      ['d·n', 'the closing speed: how much the ray moves along n per unit of t. Zero = parallel'],
+      ['t', 'distance along the ray to the hit (keep only t &gt; 1e-4)'],
+    ] },
     { type: 'callout', kind: 'intuition', title: 'Planes are two-sided', html: `<p>Notice that the formula does not care which way n points. Flip n and both gap and speed flip sign: same t. A ray from under the floor hits it just as well. Which side was hit matters for shading (and for glass), so <code>intersect</code> will tell us; <code>hitPlane</code> only answers “where”.</p>` },
 
     { type: 'h', text: 'A checkerboard in one line' },
-    { type: 'text', html: `<p>A flat grey floor gives no sense of depth. A checkerboard does: the shrinking squares show perspective at a glance, which is why every ray-tracing demo since 1980 has one. The trick: <code>Math.floor</code> turns a coordinate into the index of the unit tile it is in. Add the tile indices for x and z. Neighbouring tiles differ by 1, so the sum alternates even, odd, even… and its lowest bit is the colour.</p>` },
-    { type: 'math', formula: `tile = ( ⌊p.x⌋ + ⌊p.z⌋ ) <span class="hl">&amp; 1</span>          → 0 or 1`, legend: [
-      ['⌊x⌋', 'floor: the largest integer ≤ x. ⌊2.7⌋ = 2, ⌊−0.3⌋ = −1 (not 0!)'],
-      ['p.x, p.z', 'the hit point’s horizontal coordinates; p.y is 0 on the floor'],
-      ['&amp; 1', 'bitwise AND with 1: keeps the lowest bit. 4 &amp; 1 = 0, 5 &amp; 1 = 1, and also −1 &amp; 1 = 1'],
-    ], caption: 'For bigger or smaller tiles, divide p.x and p.z by the tile size first.' },
+    { type: 'text', html: `<p>A flat grey floor gives no sense of depth. A checkerboard does: the shrinking squares show perspective at a glance, which is why every ray-tracing demo since 1980 has one. You built one in lesson 2: <code>Math.floor</code> turns a coordinate into the index of the unit tile it is in, you add the indices for x and z, and even/odd picks the colour.</p>
+<p>This time we want a function <code>checker(p)</code> that <i>returns</i> 0 or 1, so it can be used as <code>checker(p) ? a : b</code>. Drag the probe below, especially into the negative quarter (left and up), and compare the two ways of getting “even or odd”.</p>` },
     { type: 'widget', title: 'The floor from above', caption: 'Drag the probe over the floor (viewed from above, x to the right, z down). The readout shows the computation. Tick “use % 2” to see the classic bug: in JavaScript, C and Java, −1 % 2 is −1, not 1, so every tile with a negative odd sum gets a third, wrong value (red). (GLSL’s mod() rounds down and is safe.)', setup(el, api) {
       const st = { p: [-0.6, 1.3], s: 1, mod: false };
       let U = 30, X0 = 0, Y0 = 0;
@@ -293,6 +304,12 @@ Course.lesson({
       }
       upd();
     } },
+    { type: 'text', html: `<p>In lesson 2 the test was <code>sum % 2 === 0</code>, which is correct: −1 is not 0, so it counts as odd. The trouble starts when you return <code>sum % 2</code> itself: for negative odd sums it is −1, a third value, and since −1 is truthy, <code>checker(p) ? a : b</code> even hides the bug in some places. The bitwise <code>&amp; 1</code> keeps only the lowest bit of the number and is always 0 or 1, for negative numbers too.</p>` },
+    { type: 'math', formula: `tile = ( ⌊p.x⌋ + ⌊p.z⌋ ) <span class="hl">&amp; 1</span>          → 0 or 1`, legend: [
+      ['⌊x⌋', 'floor: the largest integer ≤ x. ⌊2.7⌋ = 2, ⌊−0.3⌋ = −1 (not 0!)'],
+      ['p.x, p.z', 'the hit point’s horizontal coordinates; p.y is 0 on the floor'],
+      ['&amp; 1', 'bitwise AND with 1: keeps the lowest bit. 4 &amp; 1 = 0, 5 &amp; 1 = 1, and also −1 &amp; 1 = 1'],
+    ], caption: 'For bigger or smaller tiles, divide p.x and p.z by the tile size first.' },
     { type: 'code', id: 'floor', title: 'An infinite checkerboard', canvas: [320, 180], prelude: CAMERA_SRC,
       task: `<p>Write <code>hitPlane(o, d, plane)</code> with <code>plane = { point, normal }</code>: the t from the formula above, or <code>Infinity</code> when the ray is parallel (|d·n| &lt; 1e-9) or the hit is not in front (t ≤ 1e-4).</p>
 <p>Then write <code>checker(p)</code> returning 0 or 1 for unit tiles, correct for negative coordinates. The render fades the floor into the sky with distance, like haze.</p>`,
@@ -348,28 +365,50 @@ expect(checker([-0.5, 0, 0.5]) === 1 && checker([-0.5, 0, -0.5]) === 0, 'negativ
     { type: 'callout', kind: 'history', title: 'Whitted’s checkerboard', html: `<p>Turner Whitted’s 1980 paper that launched recursive ray tracing shows a glass sphere and a mirror sphere floating over a red and yellow checkerboard. The checkerboard was not decoration: reflections and refractions of a regular pattern make the bending and mirroring of light visible at a glance. You will rebuild that image in lesson 8.</p>` },
 
     { type: 'h', text: 'Boxes: the slab method' },
-    { type: 'text', html: `<p>An [[axis-aligned box]] is described by two corners, <code>min</code> and <code>max</code>. It could be built from six rectangles, but there is a far more elegant way to think about it, due to Kay and Kajiya (1986).</p>
-<p>Look at one axis only. The points with min.x ≤ x ≤ max.x form a <b>slab</b>: the infinite space between two parallel planes. The box is exactly the region that lies inside the x-slab <i>and</i> the y-slab <i>and</i> the z-slab. A ray enters and leaves each slab at two values of t (two plane hits, cheap because the planes are axis-aligned). The ray is inside the box when it is inside all three slabs at once: the overlap of three intervals.</p>` },
-    { type: 'steps', title: 'The slab method, step by step', items: [
-      { title: 'One axis', html: '<p>For axis x, the ray’s x coordinate is o.x + t·d.x. It equals min.x at <code>t₀ = (min.x − o.x) / d.x</code> and max.x at <code>t₁ = (max.x − o.x) / d.x</code>.</p>' },
-      { title: 'Order them', html: '<p>If d.x is negative the ray meets max.x first, so t₀ &gt; t₁. Swap them: now the ray is inside the x-slab exactly for t in [t₀, t₁].</p>' },
-      { title: 'All three axes', html: '<p>Do the same for y and z. You get three intervals.</p>' },
-      { title: 'Intersect the intervals', html: '<p>The ray is in the box when it is in all slabs: from the <b>latest entry</b> to the <b>earliest exit</b>. <code>tNear = max(t₀ₓ, t₀ᵧ, t₀𝓏)</code>, <code>tFar = min(t₁ₓ, t₁ᵧ, t₁𝓏)</code>.</p>' },
-      { title: 'Decide', html: '<p>tNear &gt; tFar: the intervals do not overlap, a miss. Otherwise the ray enters at tNear and leaves at tFar, and we pick exactly like the sphere: tNear if it is in front, else tFar (origin inside), else miss (box behind).</p>' },
-      { title: 'Parallel rays', html: '<p>If d.x = 0 the ray never crosses the x planes: it is inside the slab forever (if min.x ≤ o.x ≤ max.x) or never (otherwise). Handle it explicitly; dividing by zero can produce NaN when o.x is exactly on a face.</p>' },
-    ] },
-    { type: 'math', formula: `t₀ᵢ, t₁ᵢ = sort( (min[i] − o[i]) / d[i],  (max[i] − o[i]) / d[i] )     for i = x, y, z
-
-<span class="hl">tNear</span> = max(t₀ₓ, t₀ᵧ, t₀𝓏)        <span class="hb">tFar</span> = min(t₁ₓ, t₁ᵧ, t₁𝓏)
-
-hit ⇔ tNear ≤ tFar  and  tFar &gt; ε`, legend: [
-      ['min, max', 'the box’s two opposite corners'],
-      ['t₀ᵢ, t₁ᵢ', 'when the ray enters and leaves the slab of axis i'],
-      ['tNear', 'the last slab entry: only then is the ray inside all three'],
-      ['tFar', 'the first slab exit: from then on the ray is outside at least one'],
-    ] },
-    { type: 'widget', title: 'Slabs in 2D', caption: 'Drag the box corners (violet), the ray origin (white) and direction (blue). Orange band: the x-slab and the part of the ray inside it. Blue band: the y-slab. The ray is in the box only where both overlap (green). Bottom: the same intervals on the t axis.', setup(el, api) {
-      const st = { a: [0.5, -1.2], b: [3.2, 1.0], o: [-3.6, -2.2], ang: 0.42 };
+    { type: 'text', html: `<p>An [[axis-aligned box]] is described by two corners, <code>min</code> and <code>max</code>. It could be built from six rectangles, but there is a far more elegant way to think about it, due to Kay and Kajiya (1986). It rests on one small question, so let us start there, on a number line.</p>
+<p>Two time windows: “the shop is open from 2 to 5” and “I am free from 6 to 9”. When can I go shopping? Only when both are true at once. Drag the ends of the two windows below.</p>` },
+    { type: 'widget', title: 'Two windows on a line', caption: 'Drag the four ends. The green bar is the time when both windows are open at once. It starts at the later of the two starts and ends at the earlier of the two ends; if that start comes after that end, there is no overlap.', setup(el, api) {
+      const st = { A: [2, 5], B: [6, 9] };
+      const LO = -2, HI = 12;
+      let M = null;
+      const f = api.fig(el, (g, W, H) => {
+        g.clearRect(0, 0, W, H);
+        const ink = api.css('--ink'), mute = api.css('--mute'), line = api.css('--line'), ray = api.css('--ray'), nrm = api.css('--nrm'), ok = api.css('--ok'), bad = api.css('--bad');
+        const L = 56, R = W - 20, X = v => L + (v - LO) / (HI - LO) * (R - L);
+        const ya = H * 0.22, yb = H * 0.45, yc = H * 0.68, ax = H * 0.86;
+        M = { X, ya, yb, L, R };
+        for (let k = LO; k <= HI; k++) { api.line(g, [X(k), ya - 14], [X(k), ax], line, 1); if (k % 2 === 0) api.text(g, String(k), X(k), ax + 10, mute, 'center', 10); }
+        api.line(g, [L, ax], [R, ax], mute, 1);
+        const s = Math.max(st.A[0], st.B[0]), e = Math.min(st.A[1], st.B[1]);
+        api.line(g, [X(s), ya - 18], [X(s), yc + 12], ink, 1, [3, 3]);
+        api.line(g, [X(e), ya - 18], [X(e), yc + 12], ink, 1, [3, 3]);
+        api.text(g, 'A', 14, ya, ray, 'left', 13, 800);
+        api.text(g, 'B', 14, yb, nrm, 'left', 13, 800);
+        api.text(g, 'both', 14, yc, ok, 'left', 12, 800);
+        api.line(g, [X(st.A[0]), ya], [X(st.A[1]), ya], ray, 8);
+        api.line(g, [X(st.B[0]), yb], [X(st.B[1]), yb], nrm, 8);
+        if (s <= e) api.line(g, [X(s), yc], [X(e), yc], ok, 8);
+        else api.text(g, 'no overlap', (X(s) + X(e)) / 2, yc, bad, 'center', 13, 700);
+        for (const v of st.A) api.knob(g, [X(v), ya], ray);
+        for (const v of st.B) api.knob(g, [X(v), yb], nrm);
+      }, { height: 220 });
+      const setEnd = (iv, k, x) => { const v = Math.round((LO + (x - M.L) / (M.R - M.L) * (HI - LO)) * 2) / 2; iv[k] = Math.max(LO, Math.min(HI, v)); if (iv[0] > iv[1]) { const t = iv[0]; iv[0] = iv[1]; iv[1] = t; } upd(); };
+      api.drag(f, () => M ? [
+        ...[0, 1].map(k => ({ x: M.X(st.A[k]), y: M.ya, set(x) { setEnd(st.A, k, x); } })),
+        ...[0, 1].map(k => ({ x: M.X(st.B[k]), y: M.yb, set(x) { setEnd(st.B, k, x); } })),
+      ] : [], { radius: 18 });
+      const r = api.readout(el);
+      function upd() {
+        const s = Math.max(st.A[0], st.B[0]), e = Math.min(st.A[1], st.B[1]);
+        r.innerHTML = `A = [${st.A[0]}, ${st.A[1]}] &nbsp; B = [${st.B[0]}, ${st.B[1]}]<br>`
+          + `start = max(${st.A[0]}, ${st.B[0]}) = <b>${s}</b> &nbsp; end = min(${st.A[1]}, ${st.B[1]}) = <b>${e}</b> → ${s <= e ? `<b>overlap [${s}, ${e}]</b>` : `start &gt; end: <b>no overlap</b>`}`;
+      }
+      upd();
+    } },
+    { type: 'text', html: `<p>Hold on to that: <b>later start, earlier end</b>. Now the box. Look at one axis only. The points with min.x ≤ x ≤ max.x form a <b>slab</b>: the infinite band between two parallel planes. The box is exactly the region that lies inside the x-slab <i>and</i> the y-slab <i>and</i> the z-slab.</p>
+<p>A ray travels through each slab during a window of t: it enters at one face plane and leaves at the other. The ray is inside the box only while it is inside all slabs at once: the overlap of the windows, exactly the warm-up above. Build it up in 2D below, one slab at a time.</p>` },
+    { type: 'widget', title: 'Slabs in 2D', caption: 'Drag the box corners (violet), the ray origin (white) and direction (blue). Orange band: the x-slab and the part of the ray inside it. Blue band: the y-slab. The ray is in the box only where both overlap (green). Bottom: the same windows on the t axis. Use “show” to add them one at a time.', setup(el, api) {
+      const st = { a: [0.5, -1.2], b: [3.2, 1.0], o: [-3.6, -2.2], ang: 0.42, show: 'x' };
       let U = 30, X0 = 0, Y0 = 0, TH = 200;
       const toS = p => [X0 + p[0] * U, Y0 - p[1] * U];
       const toW = (x, y) => [(x - X0) / U, (Y0 - y) / U];
@@ -393,18 +432,19 @@ hit ⇔ tNear ≤ tFar  and  tFar &gt; ε`, legend: [
         const s = solve();
         g.save(); g.beginPath(); g.rect(0, 0, W, TH); g.clip();
         const A = toS(s.mn), B = toS(s.mx);
-        g.globalAlpha = 0.1; g.fillStyle = ray; g.fillRect(A[0], 0, B[0] - A[0], TH); g.fillStyle = nrm; g.fillRect(0, B[1], W, A[1] - B[1]); g.globalAlpha = 1;
+        const showY = st.show !== 'x', showBoth = st.show === 'all';
+        g.globalAlpha = 0.1; g.fillStyle = ray; g.fillRect(A[0], 0, B[0] - A[0], TH); if (showY) { g.fillStyle = nrm; g.fillRect(0, B[1], W, A[1] - B[1]); } g.globalAlpha = 1;
         api.line(g, [A[0], 0], [A[0], TH], ray, 1, [4, 4]); api.line(g, [B[0], 0], [B[0], TH], ray, 1, [4, 4]);
-        api.line(g, [0, A[1]], [W, A[1]], nrm, 1, [4, 4]); api.line(g, [0, B[1]], [W, B[1]], nrm, 1, [4, 4]);
+        if (showY) { api.line(g, [0, A[1]], [W, A[1]], nrm, 1, [4, 4]); api.line(g, [0, B[1]], [W, B[1]], nrm, 1, [4, 4]); }
         g.strokeStyle = ink; g.lineWidth = 2.5; g.strokeRect(A[0], B[1], B[0] - A[0], A[1] - B[1]);
         const P = t => [st.o[0] + s.d[0] * Math.max(-40, Math.min(40, t)), st.o[1] + s.d[1] * Math.max(-40, Math.min(40, t))];
         const nrmv = [-s.d[1] * 5, -s.d[0] * 5];
         api.line(g, toS(st.o), toS(P(-40)), mute, 1, [5, 5]);
         api.line(g, toS(st.o), toS(P(40)), mute, 1.5);
         const seg = (iv, col, off) => { if (iv[0] > iv[1]) return; const a = toS(P(iv[0])), b = toS(P(iv[1])); api.line(g, [a[0] + nrmv[0] * off, a[1] - nrmv[1] * off], [b[0] + nrmv[0] * off, b[1] - nrmv[1] * off], col, 3); };
-        seg(s.iv[0], ray, 1); seg(s.iv[1], nrm, -1);
-        if (s.tNear <= s.tFar) seg([s.tNear, s.tFar], ok, 0);
-        if (s.t < Infinity) api.circle(g, toS(P(s.t)), 7, null, ok);
+        seg(s.iv[0], ray, 1); if (showY) seg(s.iv[1], nrm, -1);
+        if (showBoth && s.tNear <= s.tFar) seg([s.tNear, s.tFar], ok, 0);
+        if (showBoth && s.t < Infinity) api.circle(g, toS(P(s.t)), 7, null, ok);
         g.restore();
         api.knob(g, toS(st.o), ink); api.knob(g, toS(P(1.2)), nrm); api.knob(g, toS(st.a), vio); api.knob(g, toS(st.b), vio);
         const by = TH + 10, bh = H - by - 8, tMin = -3, tMax = 12;
@@ -413,7 +453,7 @@ hit ⇔ tNear ≤ tFar  and  tFar &gt; ε`, legend: [
         for (let k = tMin; k <= tMax; k += 3) api.text(g, String(k), TX(k), by + bh - 12, mute, 'center', 10);
         api.line(g, [TX(0), by], [TX(0), by + bh - 4], line, 1);
         const row = (iv, col, y, lab) => { api.text(g, lab, 6, y, col, 'left', 11, 700); if (iv[0] <= iv[1]) api.line(g, [TX(iv[0]), y], [TX(iv[1]), y], col, 6); };
-        row(s.iv[0], ray, by + 6, 'x'); row(s.iv[1], nrm, by + 20, 'y'); row([s.tNear, s.tFar], ok, by + 34, 'both');
+        row(s.iv[0], ray, by + 6, 'x'); if (showY) row(s.iv[1], nrm, by + 20, 'y'); if (showBoth) row([s.tNear, s.tFar], ok, by + 34, 'both');
       }, { height: 380 });
       api.drag(f, () => {
         const s = solve(), o = toS(st.o), tip = toS([st.o[0] + s.d[0] * 1.2, st.o[1] + s.d[1] * 1.2]), a = toS(st.a), b = toS(st.b);
@@ -425,21 +465,56 @@ hit ⇔ tNear ≤ tFar  and  tFar &gt; ε`, legend: [
           { x: b[0], y: b[1], set(x, y) { st.b = clampY(x, y); upd(); } },
         ];
       }, { radius: 22 });
+      const cc = api.controls(el);
+      cc.select({ label: 'show', options: [['x', '1. the x-slab'], ['y', '2. + the y-slab'], ['all', '3. + the overlap']], value: st.show, onChange: v => { st.show = v; f.redraw(); upd(); } });
       const r = api.readout(el);
       function upd() {
         const s = solve();
-        const verdict = { miss: 'tNear &gt; tFar: the intervals do not overlap → <b>miss</b>', hit: `<b>hit at tNear = ${n2(s.tNear)}</b>`, inside: `tNear &lt; 0 &lt; tFar: origin inside → <b>hit at tFar = ${n2(s.tFar)}</b>`, behind: 'tFar &lt; 0: the box is behind → <b>miss</b>' }[s.kind];
-        r.innerHTML = `x-slab: t ∈ [${n2(s.iv[0][0])}, ${n2(s.iv[0][1])}] &nbsp; y-slab: t ∈ [${n2(s.iv[1][0])}, ${n2(s.iv[1][1])}]<br>`
-          + `tNear = max(${n2(s.iv[0][0])}, ${n2(s.iv[1][0])}) = <b>${n2(s.tNear)}</b> &nbsp; tFar = min(${n2(s.iv[0][1])}, ${n2(s.iv[1][1])}) = <b>${n2(s.tFar)}</b><br>${verdict}`;
+        const slab = (i, nm) => {
+          if (Math.abs(s.d[i]) < 1e-9) return `${nm}-slab: the ray runs parallel to it → ${s.iv[i][0] < s.iv[i][1] ? 'inside forever' : 'never inside'}`;
+          const a = (s.mn[i] - st.o[i]) / s.d[i], b = (s.mx[i] - st.o[i]) / s.d[i];
+          return `${nm}-slab: (min.${nm} − o.${nm}) / d.${nm} = (${n2(s.mn[i])} − ${n2(st.o[i])}) / ${n2(s.d[i])} = ${n2(a)}, (max.${nm} − o.${nm}) / d.${nm} = ${n2(b)}${a > b ? ' → swap' : ''} → t ∈ <b>[${n2(s.iv[i][0])}, ${n2(s.iv[i][1])}]</b>`;
+        };
+        let html = slab(0, 'x');
+        if (st.show !== 'x') html += '<br>' + slab(1, 'y');
+        if (st.show === 'all') {
+          const verdict = { miss: 'tNear &gt; tFar: the windows do not overlap → <b>miss</b>', hit: `<b>hit at tNear = ${n2(s.tNear)}</b>`, inside: `tNear &lt; 0 &lt; tFar: origin inside → <b>hit at tFar = ${n2(s.tFar)}</b>`, behind: 'tFar &lt; 0: the box is behind → <b>miss</b>' }[s.kind];
+          html += `<br>tNear = max(${n2(s.iv[0][0])}, ${n2(s.iv[1][0])}) = <b>${n2(s.tNear)}</b> &nbsp; tFar = min(${n2(s.iv[0][1])}, ${n2(s.iv[1][1])}) = <b>${n2(s.tFar)}</b><br>${verdict}`;
+        }
+        r.innerHTML = html;
       }
       upd();
     } },
-    { type: 'text', html: `<p>The box also needs a normal. The hit point lies on one of the six faces; find the face plane it is closest to and use that face’s outward axis: (−1, 0, 0) for the min.x face, (+1, 0, 0) for max.x, and so on. Here is the signature used from now on (lesson 7 already relies on it):</p>
-<ul><li><code>hitBox(o, d, box)</code> with <code>box = { min, max }</code> → nearest t &gt; 1e-4, or Infinity.</li>
-<li><code>boxNormal(box, p)</code> → the outward unit normal of the face that p lies on.</li></ul>` },
-    { type: 'code', id: 'box', title: 'hitBox and boxNormal', canvas: [320, 180], prelude: CAMERA_SRC + '\n\n' + PLANE_SRC,
-      task: `<p>Implement <code>hitBox(o, d, box)</code> with the slab method and <code>boxNormal(box, p)</code>. Treat <code>d[i] === 0</code> explicitly: return Infinity if <code>o[i]</code> is outside [min[i], max[i]], else skip that axis.</p>
-<p>The render shows a box on the checker floor, coloured by its normals: three visible faces, three colours (top green, front blue, right red).</p>`,
+    { type: 'text', html: `<p>Each window came from two divisions: when does o.x + t·d.x reach min.x, and when does it reach max.x. That is the plane formula from the start of this lesson, made trivial because the planes are axis-aligned. Step by step, in 3D:</p>` },
+    { type: 'steps', title: 'The slab method, step by step', items: [
+      { title: 'One axis', html: '<p>For axis x, the ray’s x coordinate is o.x + t·d.x. It equals min.x at <code>t₀ = (min.x − o.x) / d.x</code> and max.x at <code>t₁ = (max.x − o.x) / d.x</code>.</p>' },
+      { title: 'Order them', html: '<p>If d.x is negative the ray meets max.x first, so t₀ &gt; t₁. Swap them: now the ray is inside the x-slab exactly for t in [t₀, t₁].</p>' },
+      { title: 'All three axes', html: '<p>Do the same for y and z. You get three windows.</p>' },
+      { title: 'Overlap the windows', html: '<p>The ray is in the box when it is in all slabs: from the <b>latest entry</b> to the <b>earliest exit</b>. <code>tNear = max(t₀ₓ, t₀ᵧ, t₀𝓏)</code>, <code>tFar = min(t₁ₓ, t₁ᵧ, t₁𝓏)</code>.</p>' },
+      { title: 'Decide', html: '<p>tNear &gt; tFar: the windows do not overlap, a miss. Otherwise the ray enters at tNear and leaves at tFar, and we pick exactly like the sphere: tNear if it is in front, else tFar (origin inside), else miss (box behind).</p>' },
+      { title: 'Parallel rays', html: '<p>If d.x = 0 the ray never crosses the x planes: it is inside the slab forever (if min.x ≤ o.x ≤ max.x) or never (otherwise). Handle it explicitly; dividing by zero can produce NaN when o.x is exactly on a face.</p>' },
+    ] },
+    { type: 'math', formula: `t₀ᵢ, t₁ᵢ = sort( (min[i] − o[i]) / d[i],  (max[i] − o[i]) / d[i] )     for i = x, y, z
+
+<span class="hl">tNear</span> = max(t₀ₓ, t₀ᵧ, t₀𝓏)        <span class="hb">tFar</span> = min(t₁ₓ, t₁ᵧ, t₁𝓏)
+
+hit ⇔ tNear ≤ tFar  and  tFar &gt; ε`, legend: [
+      ['min, max', 'the box’s two opposite corners'],
+      ['t₀ᵢ, t₁ᵢ', 'when the ray enters and leaves the slab of axis i'],
+      ['tNear', 'the last slab entry: only then is the ray inside all three'],
+      ['tFar', 'the first slab exit: from then on the ray is outside at least one'],
+    ] },
+    { type: 'quiz', q: 'A 2D ray is inside the x-slab for t ∈ [2, 5] and inside the y-slab for t ∈ [6, 9]. What happens?', options: [
+      { text: 'It hits the box at t = 2', why: 'At t = 2 the ray is inside the x-slab but not yet inside the y-slab: it is beside the box, not in it.' },
+      { text: 'It hits at t = 6', why: 'By t = 6 the ray has already left the x-slab (at t = 5).' },
+      'It misses: tNear = 6 &gt; tFar = 5',
+      { text: 'It starts inside the box', why: 'Starting inside would mean t = 0 is in both intervals.' },
+    ], answer: 2, explain: 'The ray leaves the x-slab before it enters the y-slab, so it is never inside both at once. tNear = max(2, 6) = 6, tFar = min(5, 9) = 5, and tNear &gt; tFar is the miss condition. It is the shop-and-free-time warm-up with the same numbers. In the widget, this is the ray passing by a corner.' },
+    { type: 'text', html: `<p>The signature used from now on (lesson 7 already relies on it):</p>
+<ul><li><code>hitBox(o, d, box)</code> with <code>box = { min, max }</code> → nearest t &gt; 1e-4, or Infinity.</li></ul>` },
+    { type: 'code', id: 'box', title: 'hitBox', canvas: [320, 180], prelude: CAMERA_SRC + '\n\n' + PLANE_SRC,
+      task: `<p>Implement <code>hitBox(o, d, box)</code> with the slab method. Treat <code>d[i] === 0</code> explicitly: return Infinity if <code>o[i]</code> is outside [min[i], max[i]], else skip that axis.</p>
+<p>The render shows the box as a flat orange silhouette on the checker floor. It gets its faces in the next exercise.</p>`,
       starter: `function hitBox(o, d, box) {
   let tNear = -Infinity, tFar = Infinity;
   for (let i = 0; i < 3; i++) {
@@ -450,7 +525,89 @@ hit ⇔ tNear ≤ tFar  and  tFar &gt; ε`, legend: [
   return Infinity;
 }
 
-function boxNormal(box, p) {
+const BOX = { min: [-0.8, 0, -0.8], max: [0.8, 1.2, 0.8] };
+const FLOOR = { point: [0, 0, 0], normal: [0, 1, 0] };
+const cam = makeCamera([2.6, 2.4, 3.6], [0, 0.5, 0], 45);
+render((x, y) => {
+  const { o, d } = cameraRay(cam, x, y);
+  const tb = hitBox(o, d, BOX), tf = hitPlane(o, d, FLOOR);
+  if (tb < tf) return [0.95, 0.6, 0.2];
+  if (tf < Infinity) return mix(checker(add(o, mul(d, tf))) ? [0.7, 0.7, 0.7] : [0.35, 0.35, 0.38], sky(d), 1 - Math.exp(-0.06 * tf));
+  return sky(d);
+});`,
+      solution: HITBOX_SRC + `
+
+const BOX = { min: [-0.8, 0, -0.8], max: [0.8, 1.2, 0.8] };
+const FLOOR = { point: [0, 0, 0], normal: [0, 1, 0] };
+const cam = makeCamera([2.6, 2.4, 3.6], [0, 0.5, 0], 45);
+render((x, y) => {
+  const { o, d } = cameraRay(cam, x, y);
+  const tb = hitBox(o, d, BOX), tf = hitPlane(o, d, FLOOR);
+  if (tb < tf) return [0.95, 0.6, 0.2];
+  if (tf < Infinity) return mix(checker(add(o, mul(d, tf))) ? [0.7, 0.7, 0.7] : [0.35, 0.35, 0.38], sky(d), 1 - Math.exp(-0.06 * tf));
+  return sky(d);
+});`,
+      hints: [
+        'Parallel case first: <code>if (d[i] === 0) { if (o[i] &lt; box.min[i] || o[i] &gt; box.max[i]) return Infinity; continue; }</code>',
+        'Then: <code>let t0 = (box.min[i] - o[i]) / d[i], t1 = (box.max[i] - o[i]) / d[i];</code> swap if <code>t0 &gt; t1</code>, then <code>tNear = Math.max(tNear, t0); tFar = Math.min(tFar, t1);</code>',
+        'After the loop: <code>if (tNear &gt; tFar) return Infinity; if (tNear &gt; 1e-4) return tNear; if (tFar &gt; 1e-4) return tFar; return Infinity;</code>',
+      ],
+      check: `const B = { min: [-1, -1, -6], max: [1, 1, -4] };
+expect(near(hitBox([0, 0, 0], [0, 0, -1], B), 4), 'a ray straight at the front face 4 units away hits at t = 4');
+expect(near(hitBox([0, 0, -5], [0, 0, -1], B), 1), 'a ray starting at the box centre exits at t = 1 (origin inside: use tFar)');
+expect(hitBox([2, 0, 0], [0, 0, -1], B) === Infinity, 'a ray passing beside the box (parallel to x, outside the x-slab) misses');
+expect(hitBox([0, 0, 0], [0, 0, 1], B) === Infinity, 'a box behind the ray is a miss');
+expect(hitBox([0, 0, 0], [0, 1, 0], B) === Infinity, 'a ray going up never reaches the box');
+expect(near(hitBox([0, 0, 0], normalize([1, 0, -1]), { min: [1, -1, -5], max: [3, 1, -2] }), 2 * Math.SQRT2), 'an oblique ray enters the box at t = 2√2 (latest slab entry), not at the x-slab entry √2');`,
+    },
+    { type: 'h', text: 'Which face did we hit?' },
+    { type: 'text', html: `<p>The box also needs a normal, and hitBox only gave us a distance. But the hit point lies on one of the faces, so it sits (almost exactly, rounding aside) on one of the six face planes. Find the face plane it is closest to; that face’s outward axis is the normal. Try it in 2D, where a box has four faces.</p>` },
+    { type: 'widget', title: 'Which face is this point on?', caption: 'Drag the orange point, ideally along the box’s outline. The dashed lines measure its distance to each of the four face lines; the smallest one (green) wins, and its outward direction is the normal (arrow). Near a corner two distances are almost equal, and the winner flips.', setup(el, api) {
+      const MN = [-1.6, -1], MX = [1.6, 1];
+      const FACES = [
+        { nm: 'min.x', axis: 0, side: 0, n: [-1, 0] }, { nm: 'max.x', axis: 0, side: 1, n: [1, 0] },
+        { nm: 'min.y', axis: 1, side: 0, n: [0, -1] }, { nm: 'max.y', axis: 1, side: 1, n: [0, 1] },
+      ];
+      const st = { p: [1.6, 0.45] };
+      let U = 30, X0 = 0, Y0 = 0;
+      const toS = p => [X0 + p[0] * U, Y0 - p[1] * U];
+      const toW = (x, y) => [(x - X0) / U, (Y0 - y) / U];
+      const dists = () => FACES.map(fc => Math.abs(st.p[fc.axis] - (fc.side ? MX : MN)[fc.axis]));
+      const best = ds => ds.reduce((b, v, i) => v < ds[b] ? i : b, 0);
+      const f = api.fig(el, (g, W, H) => {
+        g.clearRect(0, 0, W, H);
+        U = Math.min(W / 6.4, H / 4.4); X0 = W / 2; Y0 = H / 2;
+        const ink = api.css('--ink'), mute = api.css('--mute'), ray = api.css('--ray'), ok = api.css('--ok'), nrm = api.css('--nrm');
+        const ds = dists(), k = best(ds);
+        const A = toS(MN), B = toS(MX);
+        g.fillStyle = nrm; g.globalAlpha = 0.1; g.fillRect(A[0], B[1], B[0] - A[0], A[1] - B[1]); g.globalAlpha = 1;
+        g.strokeStyle = ink; g.lineWidth = 2.5; g.strokeRect(A[0], B[1], B[0] - A[0], A[1] - B[1]);
+        FACES.forEach((fc, i) => {
+          const foot = st.p.slice(); foot[fc.axis] = (fc.side ? MX : MN)[fc.axis];
+          api.line(g, toS(st.p), toS(foot), i === k ? ok : mute, i === k ? 2 : 1, [4, 4]);
+          const mid = toS([(st.p[0] + foot[0]) / 2, (st.p[1] + foot[1]) / 2]);
+          api.text(g, ds[i].toFixed(2), mid[0] + (fc.axis ? 16 : 0), mid[1] + (fc.axis ? 0 : -10), i === k ? ok : mute, 'center', 11, 700);
+        });
+        const fk = FACES[k];
+        api.arrow(g, toS(st.p), toS([st.p[0] + fk.n[0] * 0.8, st.p[1] + fk.n[1] * 0.8]), ok, 3);
+        api.knob(g, toS(st.p), ray);
+      }, { height: 280 });
+      api.drag(f, () => [{ x: toS(st.p)[0], y: toS(st.p)[1], set(x, y) { const w = toW(x, y); st.p = [Math.max(-2.8, Math.min(2.8, w[0])), Math.max(-1.9, Math.min(1.9, w[1]))]; upd(); } }]);
+      const r = api.readout(el);
+      function upd() {
+        const ds = dists(), k = best(ds);
+        r.innerHTML = `p = (${n2(st.p[0])}, ${n2(st.p[1])})<br>`
+          + FACES.map((fc, i) => `|p.${'xy'[fc.axis]} − ${fc.nm}| = |${n2(st.p[fc.axis])} − ${n2((fc.side ? MX : MN)[fc.axis])}| = ${i === k ? `<b>${ds[i].toFixed(2)}</b>` : ds[i].toFixed(2)}`).join(' &nbsp; ')
+          + `<br>closest: the ${FACES[k].nm} face → normal <b>(${FACES[k].n.join(', ')})</b>`;
+      }
+      upd();
+    } },
+    { type: 'text', html: `<p>In 3D there are six candidates: for each axis i, the min face (normal −1 on axis i) and the max face (normal +1 on axis i).</p>
+<ul><li><code>boxNormal(box, p)</code> → the outward unit normal of the face that p lies on.</li></ul>` },
+    { type: 'code', id: 'box-normal', title: 'boxNormal', canvas: [320, 180], prelude: CAMERA_SRC + '\n\n' + PLANE_SRC + '\n\n' + HITBOX_SRC,
+      task: `<p>Your <code>hitBox</code> is in the prelude. Implement <code>boxNormal(box, p)</code>: loop over the three axes, measure the distance from p to the min and the max face plane, keep the closest, and return its outward axis.</p>
+<p>The render now colours the box by its normals: three visible faces, three colours (top green, front blue, right red).</p>`,
+      starter: `function boxNormal(box, p) {
   // TODO: find the face plane p is closest to (6 candidates); return its outward axis
   return [0, 1, 0];
 }
@@ -465,7 +622,7 @@ render((x, y) => {
   if (tf < Infinity) return mix(checker(add(o, mul(d, tf))) ? [0.7, 0.7, 0.7] : [0.35, 0.35, 0.38], sky(d), 1 - Math.exp(-0.06 * tf));
   return sky(d);
 });`,
-      solution: BOX_SRC + `
+      solution: BOXNORMAL_SRC + `
 
 const BOX = { min: [-0.8, 0, -0.8], max: [0.8, 1.2, 0.8] };
 const FLOOR = { point: [0, 0, 0], normal: [0, 1, 0] };
@@ -478,26 +635,17 @@ render((x, y) => {
   return sky(d);
 });`,
       hints: [
-        'Inside the loop: <code>let t0 = (box.min[i] - o[i]) / d[i], t1 = (box.max[i] - o[i]) / d[i];</code> then swap if needed, then <code>tNear = Math.max(tNear, t0); tFar = Math.min(tFar, t1);</code>',
-        'After the loop: <code>if (tNear &gt; tFar) return Infinity; if (tNear &gt; 1e-4) return tNear; if (tFar &gt; 1e-4) return tFar; return Infinity;</code>',
-        'boxNormal: for each axis i compare <code>Math.abs(p[i] - box.min[i])</code> (normal −1 on axis i) and <code>Math.abs(p[i] - box.max[i])</code> (normal +1); keep the smallest distance.',
+        'Start with <code>let best = Infinity, n = [0, 1, 0];</code> and loop <code>for (let i = 0; i &lt; 3; i++)</code>.',
+        'For each axis compare <code>Math.abs(p[i] - box.min[i])</code> (normal −1 on axis i) and <code>Math.abs(p[i] - box.max[i])</code> (normal +1).',
+        'When a distance beats <code>best</code>: <code>best = lo; n = [0, 0, 0]; n[i] = -1;</code> (and <code>n[i] = 1</code> for the max face). Return <code>n</code>.',
       ],
       check: `const B = { min: [-1, -1, -6], max: [1, 1, -4] };
-expect(near(hitBox([0, 0, 0], [0, 0, -1], B), 4), 'a ray straight at the front face 4 units away hits at t = 4');
-expect(near(hitBox([0, 0, -5], [0, 0, -1], B), 1), 'a ray starting at the box centre exits at t = 1 (origin inside: use tFar)');
-expect(hitBox([2, 0, 0], [0, 0, -1], B) === Infinity, 'a ray passing beside the box (parallel to x, outside the x-slab) misses');
-expect(hitBox([0, 0, 0], [0, 0, 1], B) === Infinity, 'a box behind the ray is a miss');
-expect(hitBox([0, 0, 0], [0, 1, 0], B) === Infinity, 'a ray going up never reaches the box');
-expect(near(hitBox([0, 0, 0], normalize([1, 0, -1]), { min: [1, -1, -5], max: [3, 1, -2] }), 2 * Math.SQRT2), 'an oblique ray enters the box at t = 2√2 (latest slab entry), not at the x-slab entry √2');
-expect(near(boxNormal(B, [0.2, 1, -5]), [0, 1, 0]) && near(boxNormal(B, [0.3, 0.2, -4]), [0, 0, 1]) && near(boxNormal(B, [-1, 0.5, -5.5]), [-1, 0, 0]), 'boxNormal returns (0,1,0) on the top face, (0,0,1) on the front face (max z), (−1,0,0) on the min-x face');`,
+expect(near(boxNormal(B, [0.3, 0.2, -4]), [0, 0, 1]), 'a point on the front face (z = max.z = −4) has normal (0, 0, 1)');
+expect(near(boxNormal(B, [-1, 0.5, -5.5]), [-1, 0, 0]), 'a point on the min-x face (x = −1) has normal (−1, 0, 0)');
+expect(near(boxNormal(B, [0.2, 1, -5]), [0, 1, 0]) && near(boxNormal(B, [0.2, -1, -5]), [0, -1, 0]), 'top face (0, 1, 0) and bottom face (0, −1, 0)');
+expect(near(boxNormal(B, [1.00001, 0.3, -4.7]), [1, 0, 0]), 'a hit point a hair off the max-x face (rounding) still gets (1, 0, 0): closest face wins');`,
     },
     { type: 'callout', kind: 'nerd', title: 'Boxes are everywhere', html: `<p>Hardly any real scene is made of boxes, yet the slab test is probably the most executed piece of code in production ray tracers. Every acceleration structure (see the end of this lesson) wraps groups of objects in boxes, and a ray tests dozens of them before it touches a single triangle. GPUs with “RT cores” have the slab test built into silicon. Production versions precompute 1/d once per ray and use only multiplications, and rely on IEEE rules (1/0 = ∞) so the parallel case needs no branch (Williams et al., 2005).</p>` },
-    { type: 'quiz', q: 'A 2D ray is inside the x-slab for t ∈ [2, 5] and inside the y-slab for t ∈ [6, 9]. What happens?', options: [
-      { text: 'It hits the box at t = 2', why: 'At t = 2 the ray is inside the x-slab but not yet inside the y-slab: it is beside the box, not in it.' },
-      { text: 'It hits at t = 6', why: 'By t = 6 the ray has already left the x-slab (at t = 5).' },
-      'It misses: tNear = 6 &gt; tFar = 5',
-      { text: 'It starts inside the box', why: 'Starting inside would mean t = 0 is in both intervals.' },
-    ], answer: 2, explain: 'The ray leaves the x-slab before it enters the y-slab, so it is never inside both at once. tNear = max(2, 6) = 6, tFar = min(5, 9) = 5, and tNear &gt; tFar is the miss condition. In the widget, this is the ray passing by a corner.' },
 
     { type: 'h', text: 'A scene, and the one function that searches it' },
     { type: 'text', html: `<p>Now we have three shapes. A [[scene]] is simply a list of objects, each tagged with its type, its geometry, and a material (only a colour for now):</p>
@@ -514,7 +662,63 @@ expect(near(boxNormal(B, [0.2, 1, -5]), [0, 1, 0]) && near(boxNormal(B, [0.3, 0.
       ['<code>obj</code>', 'the object that was hit', 'its material'],
       ['<code>front</code>', 'true if the ray hit the outside ([[front face]])', 'glass: entering or leaving (lesson 8)'],
     ] },
-    { type: 'text', html: `<p>Why flip the normal? Lighting formulas (lesson 7) assume the normal points to the side the viewer is on. Without the flip, the inside of a sphere or the underside of a floor would get normals pointing away from the camera, and come out black. The geometric (outward) normal is not lost: <code>front</code> remembers whether we flipped it.</p>` },
+    { type: 'text', html: `<p>Why flip the normal? Lighting formulas (lesson 7) assume the normal points to the side the viewer is on. Without the flip, the inside of a sphere or the underside of a floor would get normals pointing away from the camera, and come out black. The geometric (outward) normal is not lost: <code>front</code> remembers whether we flipped it.</p>
+<p>Try it: drag the ray’s start inside the ball, or under the floor, and watch the sign of n·d.</p>` },
+    { type: 'widget', title: 'Which side did the ray come from?', caption: 'A side view with a ball and a floor. Drag the white origin and the blue direction handle. At the hit point: the grey dashed arrow is the outward normal, the violet arrow is the normal intersect returns. Move the origin inside the ball or below the floor and the two arrows split.', setup(el, api) {
+      const C = [1.2, 0.5], RAD = 1.2, FY = -1;
+      const st = { o: [-3, 1.6], ang: -0.25 };
+      let U = 30, X0 = 0, Y0 = 0;
+      const toS = p => [X0 + p[0] * U, Y0 - p[1] * U];
+      const toW = (x, y) => [(x - X0) / U, (Y0 - y) / U];
+      const solve = () => {
+        const d = [Math.cos(st.ang), Math.sin(st.ang)], o = st.o;
+        let best = Infinity, what = null;
+        const oc = [o[0] - C[0], o[1] - C[1]], b = oc[0] * d[0] + oc[1] * d[1], c = oc[0] * oc[0] + oc[1] * oc[1] - RAD * RAD, h = b * b - c;
+        if (h >= 0) { const s = Math.sqrt(h); const t = -b - s > 1e-4 ? -b - s : (-b + s > 1e-4 ? -b + s : Infinity); if (t < best) { best = t; what = 'ball'; } }
+        if (Math.abs(d[1]) > 1e-9) { const t = (FY - o[1]) / d[1]; if (t > 1e-4 && t < best) { best = t; what = 'floor'; } }
+        if (!what) return { d, what };
+        const p = [o[0] + d[0] * best, o[1] + d[1] * best];
+        const nOut = what === 'ball' ? [(p[0] - C[0]) / RAD, (p[1] - C[1]) / RAD] : [0, 1];
+        const nd = nOut[0] * d[0] + nOut[1] * d[1], front = nd < 0, n = front ? nOut : [-nOut[0], -nOut[1]];
+        return { d, what, t: best, p, nOut, nd, front, n };
+      };
+      const f = api.fig(el, (g, W, H) => {
+        g.clearRect(0, 0, W, H);
+        U = Math.min(W / 10, H / 6); X0 = W / 2 - U; Y0 = H * 0.45;
+        const ink = api.css('--ink'), mute = api.css('--mute'), ray = api.css('--ray'), nrm = api.css('--nrm'), vio = api.css('--vio'), line = api.css('--line');
+        g.fillStyle = line; g.globalAlpha = 0.5; g.fillRect(0, toS([0, FY])[1], W, H); g.globalAlpha = 1;
+        api.line(g, [0, toS([0, FY])[1]], [W, toS([0, FY])[1]], ink, 2.5);
+        g.globalAlpha = 0.12; api.circle(g, toS(C), RAD * U, null, nrm); g.globalAlpha = 1;
+        api.circle(g, toS(C), RAD * U, nrm, null, 2.5);
+        const s = solve();
+        const end = s.what ? s.p : [st.o[0] + s.d[0] * 30, st.o[1] + s.d[1] * 30];
+        api.line(g, toS(st.o), toS(end), ray, 2.5);
+        if (s.what) {
+          const L = 1.1;
+          api.arrow(g, toS(s.p), toS([s.p[0] + s.nOut[0] * L, s.p[1] + s.nOut[1] * L]), mute, 2);
+          api.arrow(g, toS(s.p), toS([s.p[0] + s.n[0] * L * 0.8, s.p[1] + s.n[1] * L * 0.8]), vio, 3.5);
+          api.circle(g, toS(s.p), 5, null, ink);
+        }
+        api.knob(g, toS(st.o), ink);
+        api.knob(g, toS([st.o[0] + s.d[0] * 1.2, st.o[1] + s.d[1] * 1.2]), nrm);
+      }, { height: 300 });
+      api.drag(f, () => {
+        const d = [Math.cos(st.ang), Math.sin(st.ang)], a = toS(st.o), b = toS([st.o[0] + d[0] * 1.2, st.o[1] + d[1] * 1.2]);
+        return [
+          { x: a[0], y: a[1], set(x, y) { st.o = toW(x, y); upd(); } },
+          { x: b[0], y: b[1], set(x, y) { const w = toW(x, y); if (Math.hypot(w[0] - st.o[0], w[1] - st.o[1]) > 0.1) st.ang = Math.atan2(w[1] - st.o[1], w[0] - st.o[0]); upd(); } },
+        ];
+      }, { radius: 22 });
+      const r = api.readout(el);
+      function upd() {
+        const s = solve();
+        if (!s.what) { r.innerHTML = 'the ray hits nothing: intersect returns <b>null</b>'; return; }
+        r.innerHTML = `hit the <b>${s.what}</b> at t = ${n2(s.t)} &nbsp; outward normal = (${n2(s.nOut[0])}, ${n2(s.nOut[1])}) &nbsp; d = (${n2(s.d[0])}, ${n2(s.d[1])})<br>`
+          + `n · d = ${n2(s.nOut[0])}·${n2(s.d[0])} + ${n2(s.nOut[1])}·${n2(s.d[1])} = <b>${s.nd.toFixed(3)}</b> ${s.front ? '&lt; 0 → <b>front = true</b>: arrived from outside, keep n' : '≥ 0 → <b>front = false</b>: arrived from inside or below, flip n'}<br>`
+          + `returned n = <b>(${n2(s.n[0])}, ${n2(s.n[1])})</b>: always points back toward the ray’s start`;
+      }
+      upd();
+    } },
     { type: 'math', formula: `n = outward normal at p
 <span class="hl">front</span> = (n · d &lt; 0)
 if not front:  n = −n           ⇒ always n · d ≤ 0`, legend: [
