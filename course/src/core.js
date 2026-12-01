@@ -693,7 +693,20 @@ function renderCode(b, lesson, i) {
   };
   newCanvas();
   const status = h('div', 'cb-status', lang === 'glsl' ? `Press Run (or ${MOD} + Enter) to compile on the GPU.` : `Press Run (or ${MOD} + Enter).`);
-  right.append(outWrap, status);
+  const coord = h('div', 'cb-coord', lang === 'glsl'
+    ? `canvas ${cw} × ${ch} · fragCoord starts at the bottom-left · hover to inspect`
+    : `canvas ${cw} × ${ch} · x 0…${cw - 1} → right, y 0…${ch - 1} ↓ down · hover to inspect`);
+  const coordIdle = coord.textContent;
+  outWrap.addEventListener('pointermove', e => {
+    const r = outWrap.getBoundingClientRect();
+    const x = Math.min(cw - 1, Math.max(0, Math.floor((e.clientX - r.left) / r.width * cw)));
+    const y = Math.min(ch - 1, Math.max(0, Math.floor((e.clientY - r.top) / r.height * ch)));
+    coord.textContent = lang === 'glsl'
+      ? `fragCoord = (${x + 0.5}, ${ch - y - 0.5}) of ${cw} × ${ch}   uv = (${((x + 0.5) / cw).toFixed(3)}, ${((ch - y - 0.5) / ch).toFixed(3)})`
+      : `x = ${x}, y = ${y} of ${cw} × ${ch}   x / width = ${(x / cw).toFixed(3)}, y / height = ${(y / ch).toFixed(3)}`;
+  });
+  outWrap.addEventListener('pointerleave', () => { coord.textContent = coordIdle; });
+  right.append(outWrap, coord, status);
   let expoInput = null;
   if (lang === 'glsl' && b.accumulate) {
     const row = h('label', 'cb-expo', 'Exposure ');

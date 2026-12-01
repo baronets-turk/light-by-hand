@@ -188,7 +188,8 @@ kbd{font-size:11px;opacity:.7;margin-left:6px}
 .ctl input[type=range]{width:100%;accent-color:var(--ray);margin:6px 0 2px}
 .ctl-c{display:flex;align-items:center;gap:8px;min-height:36px}
 .ctl-c input{accent-color:var(--ray);width:17px;height:17px}
-.ctl select{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:7px;padding:6px 8px}
+.ctl select{font:inherit;color:var(--ink);background-color:var(--bg);border:1px solid var(--line);border-radius:7px;padding:6px 30px 6px 10px;min-height:36px;-webkit-appearance:none;appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23888' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 11px center;cursor:pointer}
+.ctl select:hover{border-color:var(--ink)}
 .readout{margin-top:12px;font-family:var(--mono);font-size:13.5px;line-height:1.65;background:var(--panel);border-radius:9px;padding:10px 14px;overflow-wrap:anywhere}
 
 /* code exercise */
@@ -212,6 +213,8 @@ kbd{font-size:11px;opacity:.7;margin-left:6px}
 .cb-canvas{width:100%;height:auto;display:block}
 .cb-canvas.px{image-rendering:pixelated}
 .cb-status{font-family:var(--mono);font-size:12.5px;color:#9a9da6}
+.cb-coord{font-family:var(--mono);font-size:12.5px;color:#ffb38a;font-variant-numeric:tabular-nums;white-space:pre-wrap}
+.cb-out{cursor:crosshair}
 .cb-expo{display:flex;align-items:center;gap:8px;font-size:13px;color:#9a9da6}
 .cb-expo input{flex:1;accent-color:#ff7a45}
 .cb-bar{display:flex;gap:8px;flex-wrap:wrap;padding:12px 16px;border-top:1px solid var(--line)}

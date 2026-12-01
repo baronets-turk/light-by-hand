@@ -1,4 +1,33 @@
 {
+const CW = 320, CH = 180;
+
+function screenFrame(g, api, W, H, cw, ch) {
+  const ink = api.css('--ink'), mute = api.css('--mute'), ray = api.css('--ray'), nrm = api.css('--nrm');
+  const padL = W < 520 ? 58 : 96, padR = W < 520 ? 54 : 104, padT = 46, padB = 52;
+  const sw = Math.min(W - padL - padR, (H - padT - padB) * cw / ch), sh = sw * ch / cw;
+  const ox = padL + (W - padL - padR - sw) / 2, oy = padT;
+  g.strokeStyle = ink; g.lineWidth = 1.5; g.strokeRect(ox, oy, sw, sh);
+  api.arrow(g, [ox, oy - 18], [ox + sw, oy - 18], ray, 2.5);
+  api.text(g, 'x →', ox + sw / 2, oy - 34, ray, 'center', 13, 700);
+  api.text(g, '0', ox, oy - 34, ray, 'center', 12);
+  api.text(g, `width − 1 = ${cw - 1}`, ox + sw, oy - 34, ray, 'right', 12);
+  api.arrow(g, [ox - 18, oy], [ox - 18, oy + sh], nrm, 2.5);
+  api.text(g, 'y ↓', ox - 30, oy + sh / 2, nrm, 'right', 13, 700);
+  api.text(g, '0', ox - 26, oy + 6, nrm, 'right', 12);
+  api.text(g, `${ch - 1}`, ox - 26, oy + sh - 6, nrm, 'right', 12);
+  api.text(g, '= height − 1', ox - 26, oy + sh + 12, nrm, 'right', 11);
+  api.line(g, [ox, oy + sh + 18], [ox + sw, oy + sh + 18], mute, 1);
+  api.line(g, [ox, oy + sh + 12], [ox, oy + sh + 24], mute, 1);
+  api.line(g, [ox + sw, oy + sh + 12], [ox + sw, oy + sh + 24], mute, 1);
+  api.text(g, `width = ${cw} pixels`, ox + sw / 2, oy + sh + 34, mute, 'center', 12);
+  api.line(g, [ox + sw + 14, oy], [ox + sw + 14, oy + sh], mute, 1);
+  api.line(g, [ox + sw + 8, oy], [ox + sw + 20, oy], mute, 1);
+  api.line(g, [ox + sw + 8, oy + sh], [ox + sw + 20, oy + sh], mute, 1);
+  api.text(g, 'height', ox + sw + 24, oy + sh / 2 - 9, mute, 'left', 12);
+  api.text(g, `= ${ch} px`, ox + sw + 24, oy + sh / 2 + 9, mute, 'left', 12);
+  return { ox, oy, sw, sh };
+}
+
 Course.glossary({
   'pixel': 'One dot of the screen. It shows one colour, stored as three numbers: red, green and blue.',
   'rendering': 'Computing an image from a description of a scene: shapes, materials, lights and a camera.',
@@ -98,7 +127,7 @@ Course.lesson({
     { type: 'h', text: 'Your first program' },
     { type: 'text', html: `<p>Below is a real code editor. The code runs in your browser and draws into the black box on the right. The <code>render</code> function calls your function once per pixel with its coordinates <code>x</code> and <code>y</code>, and you return a colour as <code>[red, green, blue]</code>, each from 0 (none) to 1 (full).</p>
 <p>Keyboard: <b>⌘/Ctrl + Enter</b> runs, <b>Tab</b> indents, <b>⌘/Ctrl + /</b> comments a line out. Your code is saved automatically.</p>` },
-    { type: 'code', id: 'first', title: 'Paint the screen', canvas: [320, 180],
+    { type: 'code', id: 'first', title: 'Paint the screen', canvas: [CW, CH],
       task: `<p>Run the code as it is. Then change it so the whole image is <b>orange</b>: full red, about half green, no blue. Run again. The check below the editor tells you when it is right.</p>`,
       starter: `render((x, y) => {
   return [0.1, 0.2, 0.6];
@@ -115,9 +144,166 @@ expect(near(c[0], 1, 0.1), 'Red is full (about 1)');
 expect(c[1] > 0.3 && c[1] < 0.7, 'Green is about half');
 expect(near(c[2], 0, 0.1), 'Blue is zero');`,
     },
-    { type: 'code', id: 'gradient', title: 'Use the coordinates', canvas: [320, 180],
-      task: `<p>A constant colour is boring. Pixels know where they are: <code>x</code> goes from 0 (left) to <code>width − 1</code>, and <code>y</code> from 0 (top) to <code>height − 1</code>. Dividing by the size gives a number from 0 to 1.</p>
-<p>Write a function <code>colorAt(x, y)</code> that makes red grow from 0 on the left to 1 on the right, and green grow from 0 at the top to 1 at the bottom. Blue stays 0.2. Then render it.</p>`,
+    { type: 'h', text: 'Where is each pixel?' },
+    { type: 'text', html: `<p>So far every pixel got the same colour. To colour them differently, your function has to know <i>which</i> pixel it is painting. That is what <code>x</code> and <code>y</code> are: the pixel's column and row.</p>
+<ul><li>Counting starts in the <b>top-left corner</b>, at 0, like array indices.</li>
+<li><code>x</code> grows to the <b>right</b>: column 0, 1, 2…</li>
+<li><code>y</code> grows <b>down</b>: row 0, 1, 2… A screen counts rows like lines of text on a page, top to bottom. School graphs go up; screens go down.</li></ul>
+<p>Play with this tiny screen before reading on. Every square is one pixel.</p>` },
+    { type: 'widget', title: 'A tiny screen', caption: 'Hover or tap a pixel. Change the size with the sliders and watch the number of the last column and the last row.', setup(el, api) {
+      const st = { w: 12, h: 7, sel: [7, 2] };
+      let ro = null;
+      const f = api.fig(el, (g, W, H, f) => {
+        g.clearRect(0, 0, W, H);
+        const ink = api.css('--ink'), mute = api.css('--mute'), ray = api.css('--ray'), nrm = api.css('--nrm'), line = api.css('--line'), card = api.css('--card');
+        const padL = 70, padR = 84, padT = 58, padB = 52;
+        const cs = Math.min((W - padL - padR) / st.w, (H - padT - padB) / st.h, 56);
+        const gw = cs * st.w, gh = cs * st.h, ox = padL + (W - padL - padR - gw) / 2, oy = padT;
+        f.map = { ox, oy, cs };
+        for (let y = 0; y < st.h; y++) for (let x = 0; x < st.w; x++) {
+          const on = st.sel[0] === x && st.sel[1] === y;
+          g.fillStyle = on ? ray : card;
+          g.fillRect(ox + x * cs + 1, oy + y * cs + 1, cs - 2, cs - 2);
+          g.strokeStyle = line; g.lineWidth = 1; g.strokeRect(ox + x * cs + 1, oy + y * cs + 1, cs - 2, cs - 2);
+        }
+        const every = cs >= 20 ? 1 : Math.ceil(20 / cs);
+        for (let x = 0; x < st.w; x++) if (x % every === 0 || x === st.w - 1) api.text(g, String(x), ox + (x + 0.5) * cs, oy - 12, x === st.w - 1 || x === st.sel[0] ? ray : mute, 'center', 12, x === st.w - 1 ? 700 : 500);
+        for (let y = 0; y < st.h; y++) api.text(g, String(y), ox - 10, oy + (y + 0.5) * cs, y === st.h - 1 || y === st.sel[1] ? nrm : mute, 'right', 12, y === st.h - 1 ? 700 : 500);
+        api.arrow(g, [ox, oy - 32], [ox + gw, oy - 32], ray, 2.5);
+        api.text(g, 'x →', ox + gw / 2, oy - 46, ray, 'center', 13, 700);
+        api.arrow(g, [ox - 34, oy], [ox - 34, oy + gh], nrm, 2.5);
+        api.text(g, 'y ↓', ox - 42, oy + gh / 2, nrm, 'right', 13, 700);
+        api.line(g, [ox, oy + gh + 16], [ox + gw, oy + gh + 16], mute, 1);
+        api.line(g, [ox, oy + gh + 10], [ox, oy + gh + 22], mute, 1);
+        api.line(g, [ox + gw, oy + gh + 10], [ox + gw, oy + gh + 22], mute, 1);
+        api.text(g, `width = ${st.w} pixels`, ox + gw / 2, oy + gh + 34, mute, 'center', 12);
+        api.line(g, [ox + gw + 14, oy], [ox + gw + 14, oy + gh], mute, 1);
+        api.line(g, [ox + gw + 8, oy], [ox + gw + 20, oy], mute, 1);
+        api.line(g, [ox + gw + 8, oy + gh], [ox + gw + 20, oy + gh], mute, 1);
+        api.text(g, 'height', ox + gw + 24, oy + gh / 2 - 9, mute, 'left', 12);
+        api.text(g, `= ${st.h} px`, ox + gw + 24, oy + gh / 2 + 9, mute, 'left', 12);
+        if (cs >= 40) { g.font = '700 12px -apple-system, system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#fff'; g.fillText(`${st.sel[0]},${st.sel[1]}`, ox + (st.sel[0] + 0.5) * cs, oy + (st.sel[1] + 0.5) * cs); }
+        if (ro) ro.innerHTML = `This pixel: <b>x = ${st.sel[0]}</b> (column), <b>y = ${st.sel[1]}</b> (row).<br>The screen is ${st.w} × ${st.h}, so x runs 0…<b>${st.w - 1}</b> = width − 1 and y runs 0…<b>${st.h - 1}</b> = height − 1.<br>In memory the pixels sit in one long array, row after row: this one is number y · width + x = ${st.sel[1]} · ${st.w} + ${st.sel[0]} = <b>${st.sel[1] * st.w + st.sel[0]}</b>.`;
+      }, { height: 360 });
+      ro = api.readout(el);
+      const pick = e => {
+        const m = f.map; if (!m) return;
+        const r = f.canvas.getBoundingClientRect();
+        const x = Math.floor((e.clientX - r.left - m.ox) / m.cs), y = Math.floor((e.clientY - r.top - m.oy) / m.cs);
+        if (x >= 0 && y >= 0 && x < st.w && y < st.h && (x !== st.sel[0] || y !== st.sel[1])) { st.sel = [x, y]; f.redraw(); }
+      };
+      f.canvas.addEventListener('pointermove', pick);
+      f.canvas.addEventListener('pointerdown', pick);
+      const c = api.controls(el);
+      c.slider({ label: 'width', min: 2, max: 24, step: 1, value: st.w, format: v => String(v), onInput: v => { st.w = v; st.sel[0] = Math.min(st.sel[0], v - 1); f.redraw(); } });
+      c.slider({ label: 'height', min: 2, max: 12, step: 1, value: st.h, format: v => String(v), onInput: v => { st.h = v; st.sel[1] = Math.min(st.sel[1], v - 1); f.redraw(); } });
+    } },
+    { type: 'callout', kind: 'intuition', title: 'Why the last one is width − 1', html: `<p>It is the off-by-one you know from arrays: 5 items have indices 0…4, and the last one is <code>arr[arr.length − 1]</code>. A row of ${CW} pixels has columns 0…${CW - 1}.</p>` },
+    { type: 'quiz', q: `The exercise canvas is ${CW} × ${CH} pixels. What are the coordinates of the <b>bottom-right</b> pixel?`, options: [
+      { text: `(${CW}, ${CH})`, why: `Counting starts at 0, so ${CW} columns are numbered 0…${CW - 1}. Pixel ${CW} would be one past the edge.` },
+      `(${CW - 1}, ${CH - 1})`,
+      { text: `(${CW - 1}, 0)`, why: 'y = 0 is the top row. That is the top-right pixel.' },
+      { text: `(0, ${CH - 1})`, why: 'x = 0 is the left column. That is the bottom-left pixel.' },
+    ], answer: 1, explain: `Right edge: x = width − 1 = ${CW - 1}. Bottom edge: y = height − 1 = ${CH - 1}.` },
+    { type: 'h', text: 'From "which pixel" to "how far across"' },
+    { type: 'text', html: `<p>Say you want the image to get redder from left to right. How red should column <code>x = 240</code> be? The number alone does not tell you. On a screen ${CW} pixels wide, 240 is three quarters of the way across. On a phone 1170 pixels wide, it is near the left edge.</p>
+<p>What matters is <b>how far across</b> the pixel is, as a share of the whole row. It is the same idea as a progress bar: <i>done ÷ total</i>. Drag the marker, then change the screen width.</p>` },
+    { type: 'widget', title: 'One row of pixels as a progress bar', caption: 'When you change the width, the marker stays at the same place on the bar: x changes, the share does not.', setup(el, api) {
+      const st = { w: CW, share: 0.75 };
+      let ro = null;
+      const xOf = () => Math.min(st.w - 1, Math.floor(st.share * st.w));
+      const f = api.fig(el, (g, W, H, f) => {
+        g.clearRect(0, 0, W, H);
+        const ink = api.css('--ink'), mute = api.css('--mute'), ray = api.css('--ray'), line = api.css('--line'), card = api.css('--card');
+        const L = 40, R = W - 40, bw = R - L, by = H * 0.38, bh = 46;
+        f.map = { L, bw, by, bh };
+        const x = xOf();
+        g.fillStyle = card; g.fillRect(L, by, bw, bh);
+        g.fillStyle = ray; g.globalAlpha = 0.22; g.fillRect(L, by, bw * x / st.w, bh); g.globalAlpha = 1;
+        if (st.w <= 40) for (let i = 0; i <= st.w; i++) api.line(g, [L + bw * i / st.w, by], [L + bw * i / st.w, by + bh], line, 1);
+        g.strokeStyle = ink; g.lineWidth = 1.5; g.strokeRect(L, by, bw, bh);
+        const mx = L + bw * (x + 0.5) / st.w;
+        g.fillStyle = ray; g.fillRect(L + bw * x / st.w, by, Math.max(2, bw / st.w), bh);
+        api.knob(g, [mx, by + bh / 2], ink);
+        api.text(g, `x = ${x}`, mx, by - 16, ray, 'center', 14, 700);
+        api.text(g, '0', L, by - 16, mute, 'center', 12);
+        api.text(g, `${st.w - 1}`, R, by - 16, mute, 'right', 12);
+        api.text(g, `row of ${st.w.toLocaleString()} pixels`, L, by + bh + 20, mute, 'left', 12);
+        const sy = by + bh + 54;
+        api.line(g, [L, sy], [R, sy], mute, 1);
+        [0, 0.25, 0.5, 0.75, 1].forEach(t => { api.line(g, [L + bw * t, sy - 5], [L + bw * t, sy + 5], mute, 1); api.text(g, t === 0 ? '0' : t === 1 ? '1' : String(t), L + bw * t, sy + 18, mute, 'center', 12); });
+        api.text(g, 'share of the way across', R, sy - 14, mute, 'right', 12);
+        api.circle(g, [L + bw * x / st.w, sy], 5, null, ray);
+        if (ro) ro.innerHTML = `x = <b>${x}</b> in a row of <b>${st.w.toLocaleString()}</b> pixels &nbsp;→&nbsp; ${x} ÷ ${st.w.toLocaleString()} = <b>${(x / st.w).toFixed(3)}</b> &nbsp;→&nbsp; ${(100 * x / st.w).toFixed(1)}% of the way across`;
+      }, { height: 220 });
+      ro = api.readout(el);
+      const set = px => { const m = f.map; if (!m) return; st.share = Math.max(0, Math.min(0.9999, (px - m.L) / m.bw)); };
+      api.drag(f, () => { const m = f.map; return m ? [{ x: m.L + m.bw * (xOf() + 0.5) / st.w, y: m.by + m.bh / 2, set: x => set(x) }] : []; }, { onEmpty: x => set(x) });
+      const c = api.controls(el);
+      c.select({ label: 'screen width', options: [['8', '8 pixels (toy)'], ['32', '32 pixels'], [String(CW), `${CW} pixels (the exercise)`], ['1170', '1,170 pixels (phone)'], ['1920', '1,920 pixels (full HD)']], value: String(CW), onChange: v => { st.w = Number(v); f.redraw(); } });
+    } },
+    { type: 'text', html: `<p>So the share is <code>x / width</code>: 0 at the left edge, 0.5 in the middle, almost 1 at the right edge. Rows work the same way: <code>y / height</code> is 0 at the top and almost 1 at the bottom. Graphics people call these two shares <b>u</b> (across) and <b>v</b> (down). They are just names.</p>` },
+    { type: 'math', formula: 'u = x / width     how far across: 0 … almost 1\nv = y / height    how far down:   0 … almost 1', legend: [
+      ['x, y', 'the pixel\'s column and row, whole numbers from 0'],
+      ['width, height', `the size of the screen in pixels (${CW} and ${CH} in the exercises)`],
+      ['u, v', 'the same position as a share of the screen, independent of its size'],
+    ] },
+    { type: 'h', text: 'Shares become colours' },
+    { type: 'text', html: `<p>A colour channel is also a number from 0 to 1. So a share can go straight into a channel. If red = <code>u</code>, pixels on the left get no red and pixels on the right get full red, with a smooth fade in between. That fade is called a <b>gradient</b>.</p>
+<p>Build one yourself: choose what goes into each channel, then drag the dot and read the numbers.</p>` },
+    { type: 'widget', title: 'Build a gradient', caption: 'This is the exercise canvas drawn large. Under it is the same choice written as code, with the values for the pixel under the dot in the comments.', setup(el, api) {
+      const EX = { '0': () => 0, 'u': (u) => u, 'v': (u, v) => v, '1 − u': (u) => 1 - u, '1 − v': (u, v) => 1 - v };
+      const st = { r: '0', g: '0', b: 0.2, x: 240, y: 45 };
+      const img = document.createElement('canvas');
+      img.width = 96; img.height = Math.round(96 * CH / CW);
+      let ro = null;
+      const fmt = n => (+n).toFixed(2);
+      const f = api.fig(el, (g, W, H, f) => {
+        g.clearRect(0, 0, W, H);
+        const ig = img.getContext('2d'), id = ig.createImageData(img.width, img.height);
+        for (let j = 0; j < img.height; j++) for (let i = 0; i < img.width; i++) {
+          const u = i / img.width, v = j / img.height, k = (j * img.width + i) * 4;
+          id.data[k] = 255 * EX[st.r](u, v); id.data[k + 1] = 255 * EX[st.g](u, v); id.data[k + 2] = 255 * st.b; id.data[k + 3] = 255;
+        }
+        ig.putImageData(id, 0, 0);
+        const ink = api.css('--ink');
+        const tmp = { ox: 0, oy: 0, sw: 0, sh: 0 };
+        Object.assign(tmp, screenFrame(g, api, W, H, CW, CH));
+        g.imageSmoothingEnabled = true;
+        g.drawImage(img, tmp.ox, tmp.oy, tmp.sw, tmp.sh);
+        screenFrame(g, api, W, H, CW, CH);
+        f.map = tmp;
+        const px = tmp.ox + (st.x + 0.5) / CW * tmp.sw, py = tmp.oy + (st.y + 0.5) / CH * tmp.sh;
+        api.line(g, [px, tmp.oy], [px, py], 'rgba(255,255,255,.85)', 1.2, [4, 4]);
+        api.line(g, [tmp.ox, py], [px, py], 'rgba(255,255,255,.85)', 1.2, [4, 4]);
+        api.knob(g, [px, py], ink);
+        api.text(g, `(${st.x}, ${st.y})`, px + (st.x > CW * 0.7 ? -12 : 12), py - 14, ink, st.x > CW * 0.7 ? 'right' : 'left', 13, 700);
+        const u = st.x / CW, v = st.y / CH, col = [EX[st.r](u, v), EX[st.g](u, v), st.b];
+        const sw = `rgb(${col.map(c => Math.round(255 * c)).join(',')})`;
+        const js = e => e.replace('−', '-');
+        const lines = [
+          ['function colorAt(x, y) {', `// x = ${st.x}, y = ${st.y}`],
+          ['  const u = x / width;', `// ${st.x} / ${CW} = ${u.toFixed(3)}`],
+          ['  const v = y / height;', `// ${st.y} / ${CH} = ${v.toFixed(3)}`],
+          [`  return [${js(st.r)}, ${js(st.g)}, ${+st.b.toFixed(2)}];`, `// [${col.map(fmt).join(', ')}]`],
+          ['}', ''],
+        ];
+        const pad = Math.max(...lines.map(l => l[0].length)) + 3;
+        if (ro) ro.innerHTML = `<pre style="margin:0;font:inherit;white-space:pre;overflow-x:auto">${lines.map(([c, cm], i) => api.esc(c.padEnd(pad)) + `<span style="color:var(--mute)">${api.esc(cm)}</span>` + (i === 3 ? ` <span style="display:inline-block;width:40px;height:14px;border-radius:4px;vertical-align:middle;background:${sw};border:1px solid var(--line)"></span>` : '')).join('\n')}</pre>`;
+      }, { height: 340 });
+      ro = api.readout(el);
+      const set = (x, y) => { const m = f.map; if (!m) return; st.x = Math.max(0, Math.min(CW - 1, Math.floor((x - m.ox) / m.sw * CW))); st.y = Math.max(0, Math.min(CH - 1, Math.floor((y - m.oy) / m.sh * CH))); };
+      api.drag(f, () => { const m = f.map; return m ? [{ x: m.ox + (st.x + 0.5) / CW * m.sw, y: m.oy + (st.y + 0.5) / CH * m.sh, set }] : []; }, { onEmpty: set });
+      const c = api.controls(el);
+      const opts = Object.keys(EX).map(k => [k, k]);
+      c.select({ label: 'red =', options: opts, value: st.r, onChange: v => { st.r = v; f.redraw(); } });
+      c.select({ label: 'green =', options: opts, value: st.g, onChange: v => { st.g = v; f.redraw(); } });
+      c.slider({ label: 'blue =', min: 0, max: 1, step: 0.05, value: st.b, format: v => v.toFixed(2), onInput: v => { st.b = v; f.redraw(); } });
+    } },
+    { type: 'callout', kind: 'try', html: '<p>It starts as the constant colour of the first exercise: red 0, green 0, blue 0.2. Set <b>red = u</b> and watch the fade appear. Then <b>green = v</b>. Then try <b>red = 1 − u</b>: the fade flips. Drag the dot into each corner and read the numbers.</p>' },
+    { type: 'code', id: 'gradient', title: 'Use the coordinates', canvas: [CW, CH],
+      task: `<p>Now write in code the gradient you just built: red = <code>u</code>, green = <code>v</code>, blue = 0.2.</p>
+<p><code>u</code> is already computed for you. Compute <code>v</code> the same way, return the three channels, and run. Hover the result to check the numbers at any pixel.</p>`,
       starter: `function colorAt(x, y) {
   const u = x / width;
   const v = 0;
@@ -138,7 +324,7 @@ expect(near(colorAt(0, 0), [0, 0, 0.2]), 'top-left pixel is dark blue (0, 0, 0.2
 expect(near(colorAt(width / 2, 0), [0.5, 0, 0.2]), 'top-middle has red = 0.5');
 expect(near(colorAt(0, height / 2), [0, 0.5, 0.2]), 'left-middle has green = 0.5');`,
     },
-    { type: 'callout', kind: 'nerd', title: 'What actually ran', html: `<p>Your function was called <b>57,600 times</b> (320 × 180), once per pixel, inside a Web Worker so the page stays responsive. A GPU [[shader]] does exactly the same thing, except it runs thousands of pixels at the same moment. In lesson 15 you will write this exact gradient in GLSL.</p>` },
+    { type: 'callout', kind: 'nerd', title: 'What actually ran', html: `<p>Your function was called <b>${(CW * CH).toLocaleString('en-US')} times</b> (${CW} × ${CH}), once per pixel, inside a Web Worker so the page stays responsive. A GPU [[shader]] does exactly the same thing, except it runs thousands of pixels at the same moment. In lesson 15 you will write this exact gradient in GLSL.</p>` },
     { type: 'code', id: 'peek', lang: 'glsl', optional: true, title: 'Sneak peek: a GPU version', canvas: [480, 270], animate: true,
       task: `<p>Not an exercise yet, just a taste of lesson 15. This is GLSL, the language of GPU [[shader|shaders]]. Press Run: the GPU computes every pixel 60 times a second. Try changing <code>0.2</code> to <code>sin(iTime)</code>.</p>`,
       starter: `void mainImage(out vec4 fragColor, in vec2 fragCoord) {
