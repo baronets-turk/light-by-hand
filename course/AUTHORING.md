@@ -71,6 +71,8 @@ All `html`/`task`/`q`/`explain`/`caption`/legend/option strings are HTML and sup
 }
 ```
 
+**Text figures (book style).** A small static drawing that a paragraph talks about goes into the text block's `html`, before the paragraph it illustrates: `<figure class="tfig" data-fig="some-id"><svg viewBox="…">…</svg><figcaption>What it shows.</figcaption></figure>`. It floats right beside the text (full width on phones) and is numbered automatically as "Figure N.k" in lesson order. Refer to it with `<span class="nw">(see <button type="button" class="figref" data-fig="some-id">the figure</button>)</span>`; the button text becomes "Figure N.k" and scrolls to the figure. Colours in the SVG use the CSS tokens (`var(--ink)`, `var(--line)`, `var(--nrm)`, …) so both themes work.
+
 **Assemble mode.** Every required exercise with TODOs has `slots`. The block then shows a ⌨️ Write / 🧩 Assemble switch (Assemble is the default on touch screens). `find` is an exact substring of `starter` (with its indentation, the TODO comment and the placeholder line), unique, in starter order; the chosen option replaces it, indented like `find`'s first line. `options[0]` is right; the UI shuffles them. 3–4 options. Wrong options are believable mistakes of the same shape (flipped sign, swapped operands, missing normalize or square, wrong factor), never mathematically equivalent to the right one, and must fail the check: verify.mjs assembles the right options (must pass) and each wrong one (must fail). GLSL options are not run by verify; run `node tools/asmtest.mjs ../.playwright-mcp/asm.js <lesson ids> - 1` and execute that file with Playwright's run-code tool.
 
 ### JS runtime (what learner code can use)

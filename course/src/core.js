@@ -572,6 +572,18 @@ function markDone(key, lesson) {
   if (p.done === p.total) toast(`Lesson ${lesson.num} complete. ${lesson.num < lessons[lessons.length - 1].num ? 'On to the next one.' : 'You finished the course!'}`, 'big');
 }
 
+/** Numbers the text figures of a lesson (`<figure class="tfig" data-fig="id">`) as "Figure N.k" and turns every `<button class="figref" data-fig="id">` into a link that scrolls to it. */
+function numberFigures(root, num) {
+  root.querySelectorAll('figure.tfig[data-fig]').forEach((f, i) => {
+    const name = `Figure ${num}.${i + 1}`;
+    const cap = f.querySelector('figcaption');
+    if (cap) cap.insertAdjacentHTML('afterbegin', `<b>${name}.</b> `);
+    root.querySelectorAll(`.figref[data-fig="${f.dataset.fig}"]`).forEach(r => {
+      r.textContent = name;
+      r.onclick = () => { cancelRestore(); f.scrollIntoView({ behavior: 'smooth', block: 'center' }); f.classList.remove('flash'); void f.offsetWidth; f.classList.add('flash'); };
+    });
+  });
+}
 function renderText(b) { const d = h('div', 'b-text prose', rich(b.html)); return d; }
 function renderH(b, lesson, i) {
   const e = h('h2', 'b-h', esc(b.text));
@@ -1374,6 +1386,7 @@ function showLesson(id) {
     } catch (e) { console.error(e); el = h('div', 'cl bad', `Block ${i} failed: ${esc(e.message)}`); }
     s.append(el);
   });
+  numberFigures(s, l.num);
   const nav = h('div', 'l-nav');
   const prev = lessons[idx - 1], next = lessons[idx + 1];
   const pr = lessonProgress(l);
