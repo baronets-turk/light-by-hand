@@ -470,7 +470,7 @@ expect(near(g(checker(25, 45)), 0.15, 0.01) && near(g(checker(45, 45)), 0.85, 0.
           g.strokeStyle = mute; g.lineWidth = 1.5; g.setLineDash([4, 4]); g.beginPath();
           for (let i = 0; i <= 200; i++) { const u = i / 200 * xmax, w = Math.pow(u, 1 / 2.2); i ? g.lineTo(X(u), Y(w)) : g.moveTo(X(u), Y(w)); }
           g.stroke(); g.setLineDash([]);
-          api.text(g, 'pure power L^(1/2.2): vertical at 0', X(0.04 * xmax) + 6, Y(Math.pow(0.04 * xmax, 1 / 2.2)) - 8, mute, 'left', 11);
+          api.text(g, 'pure power: vertical at 0', X(xmax), Y(Math.pow(xmax, 1 / 2.2)) - 12, mute, 'right', 11);
           api.line(g, [X(KNEE), Y(0)], [X(KNEE), Y(ymax)], api.css('--ok'), 1.2, [2, 3]);
           api.text(g, 'straight part ends', X(KNEE) + 4, Y(ymax * 0.12), api.css('--ok'), 'left', 11, 600);
         } else api.line(g, [X(0), Y(0)], [X(1), Y(1)], line, 1.5, [5, 5]);
@@ -488,16 +488,21 @@ expect(near(g(checker(25, 45)), 0.15, 0.01) && near(g(checker(45, 45)), 0.85, 0.
         api.text(g, '0', X(0) - 6, Y(0), mute, 'right', 11);
         api.text(g, 'sRGB curve', X(0.55 * xmax), Y(enc1(0.55 * xmax)) + (st.zoom ? 16 : -14), nrm, 'left', 12, 600);
         if (!st.zoom) api.text(g, 'no curve', X(0.72), Y(0.72) + 14, mute, 'left', 11);
-        const Ls = +st.L.toFixed(4);
+        const Ls = +st.L.toFixed(st.zoom ? 5 : 4);
         const branch = st.L <= KNEE
           ? `L = ${Ls} ≤ ${KNEE}: <b>straight part</b><br>s = 12.92 · ${Ls}<br>&nbsp;&nbsp;= <b>${s.toFixed(4)}</b>`
           : `L = ${Ls} &gt; ${KNEE}: <b>curved part</b><br>s = 1.055 · ${Ls}<sup>1/2.4</sup> − 0.055<br>&nbsp;&nbsp;= 1.055 · ${Math.pow(st.L, 1 / 2.4).toFixed(4)} − 0.055<br>&nbsp;&nbsp;= ${(1.055 * Math.pow(st.L, 1 / 2.4)).toFixed(4)} − 0.055<br>&nbsp;&nbsp;= <b>${s.toFixed(4)}</b>`;
-        if (ro) ro.innerHTML = `light <b>${Ls}</b> (${(st.L * 100).toFixed(2)}% of white) → stored number <b>${s.toFixed(3)}</b> = byte <b>${byte1(s)}</b> ${swatch1([s, s, s])}<br>${branch}` + (st.zoom && st.L > xmax ? ' <span style="color:var(--mute)">(move the light slider below 0.01 to see it on the zoomed chart)</span>' : '') + `<br><span style="color:var(--mute)">This grey sits ${(st.L * 100).toFixed(0)}% along the bottom ramp and ${(s * 100).toFixed(0)}% along the top one. The stored-number ramp looks evenly spaced; the light ramp rushes to bright.</span>`;
+        if (ro) ro.innerHTML = `light <b>${Ls}</b> (${(st.L * 100).toFixed(2)}% of white) → stored number <b>${s.toFixed(3)}</b> = byte <b>${byte1(s)}</b> ${swatch1([s, s, s])}<br>${branch}<br><span style="color:var(--mute)">This grey sits ${(st.L * 100).toFixed(0)}% along the bottom ramp and ${(s * 100).toFixed(0)}% along the top one. The stored-number ramp looks evenly spaced; the light ramp rushes to bright.</span>`;
       }, { height: 374 });
       const c = api.controls(el);
-      c.slider({ label: 'light (linear)', min: 0, max: 1, step: 0.0005, value: st.L, format: v => v.toFixed(4), onInput: v => { st.L = v; f.redraw(); } });
+      const sl = c.slider({ label: 'light (linear)', min: 0, max: 1, step: 0.0005, value: st.L, format: v => v.toFixed(st.zoom ? 5 : 4), onInput: v => { st.L = v; f.redraw(); } });
       c.check({ label: 'show 11 steps instead of a smooth ramp', value: false, onChange: v => { st.steps = v; f.redraw(); } });
-      c.check({ label: 'zoom the chart into the darkest 1%', value: false, onChange: v => { st.zoom = v; f.redraw(); } });
+      c.check({ label: 'zoom the chart and the slider into the darkest 1%', value: false, onChange: v => {
+        st.zoom = v;
+        if (v) { sl.input.max = 0.01; sl.input.step = 0.00001; if (st.L > 0.01) st.L = 0.002; }
+        else { sl.input.max = 1; sl.input.step = 0.0005; st.L = Math.round(st.L / 0.0005) * 0.0005; }
+        sl.set(st.L); f.redraw();
+      } });
       ro = api.readout(el);
       f.redraw();
     } },
