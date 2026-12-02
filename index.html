@@ -2858,8 +2858,8 @@ expect(near(g(checker(25, 45)), 0.15, 0.01) && near(g(checker(45, 45)), 0.85, 0.
         if (!st.zoom) api.text(g, 'no curve', X(0.72), Y(0.72) + 14, mute, 'left', 11);
         const Ls = +st.L.toFixed(4);
         const branch = st.L <= KNEE
-          ? `L = ${Ls} ≤ ${KNEE}: <b>straight part</b>, s = 12.92 · ${Ls} = ${s.toFixed(4)}`
-          : `L = ${Ls} &gt; ${KNEE}: <b>curved part</b>, s = 1.055 · ${Ls}<sup>1/2.4</sup> − 0.055 = ${s.toFixed(4)}`;
+          ? `L = ${Ls} ≤ ${KNEE}: <b>straight part</b><br>s = 12.92 · ${Ls}<br>&nbsp;&nbsp;= <b>${s.toFixed(4)}</b>`
+          : `L = ${Ls} &gt; ${KNEE}: <b>curved part</b><br>s = 1.055 · ${Ls}<sup>1/2.4</sup> − 0.055<br>&nbsp;&nbsp;= 1.055 · ${Math.pow(st.L, 1 / 2.4).toFixed(4)} − 0.055<br>&nbsp;&nbsp;= ${(1.055 * Math.pow(st.L, 1 / 2.4)).toFixed(4)} − 0.055<br>&nbsp;&nbsp;= <b>${s.toFixed(4)}</b>`;
         if (ro) ro.innerHTML = `light <b>${Ls}</b> (${(st.L * 100).toFixed(2)}% of white) → stored number <b>${s.toFixed(3)}</b> = byte <b>${byte1(s)}</b> ${swatch1([s, s, s])}<br>${branch}` + (st.zoom && st.L > xmax ? ' <span style="color:var(--mute)">(move the light slider below 0.01 to see it on the zoomed chart)</span>' : '') + `<br><span style="color:var(--mute)">This grey sits ${(st.L * 100).toFixed(0)}% along the bottom ramp and ${(s * 100).toFixed(0)}% along the top one. The stored-number ramp looks evenly spaced; the light ramp rushes to bright.</span>`;
       }, { height: 374 });
       const c = api.controls(el);
