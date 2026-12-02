@@ -255,22 +255,22 @@ Course.lesson({
       f.redraw();
     } },
     { type: 'text', html: `<p>Look at the coloured lines. The red leg goes straight across (dx), the green leg goes straight down (dy), and the blue line is the distance. They form a <b>right triangle</b>, and for right triangles Pythagoras says: the squares of the two short sides add up to the square of the long side, <code>d² = dx² + dy²</code>. Take the square root and you have d. The next lesson shows why it works.</p>
-<figure class="tfig" data-fig="pixel-middle"><svg viewBox="8 2 208 174" role="img" aria-label="A piece of the pixel grid: pixel (3, 2) is outlined, a dot marks its middle (3.5, 2.5), and a blue line runs from that dot to the disc's centre.">
+<figure class="tfig" data-fig="pixel-middle"><svg viewBox="0 0 240 204" role="img" aria-label="A piece of the pixel grid: pixel (3, 2) is outlined, a dot marks its middle (3.5, 2.5), and a blue line runs from that dot to the disc's centre.">
 <g fill="var(--card)" stroke="var(--line)" stroke-width="1">
-<rect x="28" y="24" width="180" height="144"/>
-<path d="M64 24V168M100 24V168M136 24V168M172 24V168M28 60H208M28 96H208M28 132H208"/>
+<rect x="30" y="30" width="180" height="144"/>
+<path d="M66 30V174M102 30V174M138 30V174M174 30V174M30 66H210M30 102H210M30 138H210"/>
 </g>
-<g font-size="11" fill="var(--mute)" font-family="var(--mono)">
-<text x="28" y="16" text-anchor="middle">2</text><text x="64" y="16" text-anchor="middle">3</text><text x="100" y="16" text-anchor="middle">4</text><text x="136" y="16" text-anchor="middle">5</text><text x="172" y="16" text-anchor="middle">6</text><text x="208" y="16" text-anchor="middle">7</text>
-<text x="20" y="28" text-anchor="end">1</text><text x="20" y="64" text-anchor="end">2</text><text x="20" y="100" text-anchor="end">3</text><text x="20" y="136" text-anchor="end">4</text><text x="20" y="172" text-anchor="end">5</text>
+<g class="ax">
+<text x="66" y="20" text-anchor="middle">3</text><text x="102" y="20" text-anchor="middle">4</text><text x="138" y="20" text-anchor="middle">5</text><text x="174" y="20" text-anchor="middle">6</text>
+<text x="20" y="66" text-anchor="middle" dominant-baseline="central">2</text><text x="20" y="102" text-anchor="middle" dominant-baseline="central">3</text><text x="20" y="138" text-anchor="middle" dominant-baseline="central">4</text>
 </g>
-<rect x="64" y="60" width="36" height="36" fill="none" stroke="var(--ink)" stroke-width="2.5"/>
-<line x1="82" y1="78" x2="172" y2="132" stroke="var(--nrm)" stroke-width="3"/>
-<circle cx="64" cy="60" r="3.5" fill="var(--card)" stroke="var(--mute)" stroke-width="1.5"/>
-<text x="60" y="54" text-anchor="end" font-size="11" fill="var(--mute)" font-family="var(--mono)">(3, 2)</text>
-<circle cx="82" cy="78" r="4" fill="var(--ink)"/>
-<text x="82" y="114" text-anchor="middle" font-size="11" font-weight="700" fill="var(--ink)" font-family="var(--mono)">(3.5, 2.5)</text>
-<circle cx="172" cy="132" r="7" fill="#fff" stroke="var(--mute)" stroke-width="1.5"/>
+<rect x="66" y="66" width="36" height="36" fill="none" stroke="var(--ink)" stroke-width="2.5"/>
+<line x1="84" y1="84" x2="174" y2="138" stroke="var(--nrm)" stroke-width="3"/>
+<circle cx="66" cy="66" r="3.5" fill="var(--card)" stroke="var(--mute)" stroke-width="1.5"/>
+<text class="halo" x="61" y="60" text-anchor="end">(3, 2)</text>
+<circle cx="84" cy="84" r="4" fill="var(--ink)"/>
+<text class="halo strong" x="84" y="120" text-anchor="middle">(3.5, 2.5)</text>
+<circle cx="174" cy="138" r="7" fill="#fff" stroke="var(--mute)" stroke-width="1.5"/>
 </svg><figcaption>Pixel (3, 2) is the outlined square between grid lines 3 and 4 across and 2 and 3 down. The distance to the disc's centre (white knob) is measured from its middle (3.5, 2.5), not from its corner (3, 2).</figcaption></figure>
 <p>One more thing in the picture: the blue line does not start at a corner of the square you point at, but at the small dot in its <b>middle</b> <span class="nw">(see <button type="button" class="figref" data-fig="pixel-middle">the figure</button>).</span> A pixel is a little square, and a distance is measured between two points, so each square needs one point to stand for it. We take its middle: pixel (3, 2) covers x from 3 to 4 and y from 2 to 3, so its middle is (3.5, 2.5). The first line of the readout shows this point for the square you pick.</p>
 <p>Why the middle and not a corner? At the start the white knob sits on a grid line in the middle, with 8 columns on each side (if you moved it, drag it back). Look at the fifth row from the top: 4 orange squares left of the knob, 4 right of it. Now tick the checkbox to measure every square from its top-left corner instead. The same row has 3 on the left and 4 on the right: the disc has moved half a square right and down, away from where you put it.</p>` },

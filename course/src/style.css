@@ -117,6 +117,9 @@ kbd{font-size:11px;opacity:.7;margin-left:6px}
 .b-text{margin:10px 0}
 .tfig{float:right;width:240px;margin:4px 0 12px 22px;padding:6px 6px 8px;border:1px solid var(--line);border-radius:10px;background:var(--panel)}
 .tfig svg{display:block;width:100%;height:auto}
+.tfig text{font-family:var(--sans);font-size:12px;fill:var(--mute);font-variant-numeric:tabular-nums}
+.tfig text.strong{fill:var(--ink);font-weight:650}
+.tfig text.halo{paint-order:stroke;stroke:var(--card);stroke-width:4px;stroke-linejoin:round}
 .tfig figcaption{font-size:13.5px;line-height:1.45;color:var(--mute);margin-top:6px;padding:0 4px}
 .tfig figcaption b{color:var(--ink)}
 .tfig.flash{animation:tfig-flash 1.2s ease-out}
