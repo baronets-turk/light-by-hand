@@ -544,7 +544,17 @@ expect(Array.isArray(__inf) && __inf.every(isFinite), 'Two facing mirrors: the r
 
     { type: 'h', text: 'Refraction: light changes speed' },
     { type: 'text', html: `<p>Put a straw in a glass of water and it looks broken at the surface. Light is not taking a shortcut; it is <b>changing speed</b>. In water light travels at about 225,000 km/s instead of 300,000. The ratio is the material's [[index of refraction]]: n = 300,000 / 225,000 ≈ 1.33.</p>
-<p>When a beam enters the slower material at a slant, the side that enters first slows down first, and the whole beam swings towards the normal, like a car whose right wheels hit mud. Going back out into air, it swings away from the normal again. This is [[refraction]].</p>
+<figure class="tfig" data-fig="beam-swings"><svg viewBox="2 17 216 143" role="img" aria-label="A beam of light enters water at a slant; the lines across it, one per wave crest, bunch up in the water, and the beam turns towards the dashed normal.">
+<rect x="12" y="85" width="196" height="65" fill="var(--nrm)" fill-opacity=".08"/>
+<line x1="12" y1="85" x2="208" y2="85" stroke="var(--ink)" stroke-width="1.5"/>
+<line x1="90" y1="52" x2="90" y2="118" stroke="var(--nrm)" stroke-width="1.25" stroke-dasharray="4 3"/>
+<path d="M62.4 61.9L85.6 34.3M76.2 73.4L99.4 45.9M90 85L113.1 57.4M97.8 96.1L113.5 85L126.9 69M105.6 107.1L137 85L140.7 80.6M113.4 118.2L150.8 91.8M121.2 129.3L158.6 102.9" fill="none" stroke="var(--ink)" stroke-width="1.25"/>
+<path d="M21.1 27.1L90 85L126.3 136.5M77.1 27.1L146 85L182.3 136.5" fill="none" stroke="var(--ray)" stroke-width="2"/>
+<path d="M130.3 142.2L123.4 138.5L129.1 134.5ZM186.3 142.2L179.4 138.5L185.1 134.5Z" fill="var(--ray)"/>
+<text x="204" y="78" text-anchor="end">air</text>
+<text x="204" y="100" text-anchor="end">water</text>
+</svg><figcaption>Each line across the beam is one wave crest. The left edge reaches the water first and slows down while the right edge is still in air, so the crests bunch up and tilt, and the beam turns towards the normal (dashed): 50° in air, 35° in water.</figcaption></figure>
+<p>When a beam enters the slower material at a slant, the side that enters first slows down first, and the whole beam swings towards the normal, like a car whose wheels on one side hit mud first <span class="nw">(see <button type="button" class="figref" data-fig="beam-swings">the figure</button>).</span> Going back out into air, it swings away from the normal again. This is [[refraction]].</p>
 <p>Drag the incoming ray below and pick the two materials. Watch the two angles, and the number n · sin θ on each side in the readout.</p>` },
     { type: 'widget', title: 'Bend a ray', caption: 'Drag the knob to change the angle of the incoming ray; choose the two materials. A part of the light also bounces back; the thickness of each ray shows how the light splits (more on that split later). Try glass → air beyond 42°.', setup(el, api) {
       const media = [['1', 'air (1.00)'], ['1.333', 'water (1.33)'], ['1.5', 'glass (1.50)'], ['2.42', 'diamond (2.42)']];
@@ -887,7 +897,25 @@ expect(near(schlick(0.5, 1, 1.5), 0.04 + 0.96 / 32), 'At 60° (cos = 0.5): 0.04 
 expect(near(schlick(1, 1.5, 1), 0.04), 'F0 is the same in both directions: glass to air head-on is also 4%');`,
     },
     { type: 'callout', kind: 'try', title: 'Read the plot', html: `<p>With n = 1.33 (water) and light from air: 2.0% at 0°, 6% at 60°, 35% at 80°, 58% at 85°. Now tick "leaving the material": the curve hits 100% at the critical angle (48.6°) and stays there. Push n to 2.42 (diamond): F0 = 17%, and the critical angle from inside drops to 24.4°.</p>` },
-    { type: 'text', html: `<p><b>This is why a lake is a mirror.</b> Standing on the shore, you look at the water near your feet almost straight down: about 2% reflection, so you see through to the stones on the bottom. The far side of the lake you see at a grazing angle, say 85° from the normal: about 58% of the light is reflected, more than the light coming up from the dark water, so you see the mountains upside down. Same water, different angle. Every shiny thing does this; artists call it the Fresnel effect.</p>` },
+    { type: 'text', html: `<figure class="tfig" data-fig="lake-angles"><svg viewBox="0 10 224 130" role="img" aria-label="Someone on the shore looks at the water twice: steeply down near their feet, where the sight line goes on through the water to a stone, and far out at 85° from the normal, where it bounces up to a mountain.">
+<path d="M10 68H22L23 130H10Z" fill="var(--ink)" fill-opacity=".06"/>
+<path d="M10 68H22L23 130" fill="none" stroke="var(--ink)" stroke-width="1.5"/>
+<path d="M22.2 80H170V130H23Z" fill="var(--nrm)" fill-opacity=".08"/>
+<line x1="22.2" y1="80" x2="170" y2="80" stroke="var(--ink)" stroke-width="1.5"/>
+<path d="M170 80L192 20L214 80" fill="var(--ink)" fill-opacity=".06" stroke="var(--ink)" stroke-width="1.5" stroke-linejoin="round"/>
+<ellipse cx="37" cy="123" rx="6" ry="3.5" fill="var(--mute)"/>
+<line x1="25.4" y1="62" x2="25.4" y2="80" stroke="var(--nrm)" stroke-width="1.25" stroke-dasharray="3 3"/>
+<line x1="158.2" y1="52" x2="158.2" y2="80" stroke="var(--nrm)" stroke-width="1.25" stroke-dasharray="4 3"/>
+<path d="M21 68L25.4 80L36 120" fill="none" stroke="var(--ray)" stroke-width="1.75" stroke-linejoin="round"/>
+<path d="M21 68L158.2 80L170.4 78.9" fill="none" stroke="var(--ray)" stroke-width="1.75" stroke-linejoin="round"/>
+<path d="M158.2 58A22 22 0 0 0 136.3 78.1" fill="none" stroke="var(--vio)" stroke-width="1.25"/>
+<circle cx="21" cy="68" r="3.5" fill="var(--ink)"/>
+<text x="21" y="58" text-anchor="middle">eye</text>
+<text class="halo" x="34" y="93">2%</text>
+<text class="halo strong" x="135.2" y="54.9" text-anchor="middle" dominant-baseline="central">85°</text>
+<text class="halo" x="158.2" y="94" text-anchor="middle">58%</text>
+</svg><figcaption>The same eye on the shore, two sight lines. Near the feet it looks almost along the normal (dashed): only 2% is reflected, so the line goes on into the water to a stone. Far out it meets the water 85° from the normal: 58% is reflected, so it bounces up to the mountain on the far shore.</figcaption></figure>
+<p><b>This is why a lake is a mirror.</b> Standing on the shore, you look at the water near your feet almost straight down: about 2% reflection, so you see through to the stones on the bottom. The far side of the lake you see at a grazing angle, say 85° from the normal: about 58% of the light is reflected, more than the light coming up from the dark water, so you see the mountains upside down <span class="nw">(see <button type="button" class="figref" data-fig="lake-angles">the figure</button>).</span> Same water, different angle. Every shiny thing does this; artists call it the Fresnel effect.</p>` },
     { type: 'callout', kind: 'nerd', title: 'Brewster’s angle and polarized sunglasses', html: `<p>Tick “show the two polarizations” in the widget above. At tan θ = n₂ / n₁ (56.3° for glass, 53.1° for water) the p-polarized reflection is exactly zero: everything reflected is s-polarized, i.e. oscillating horizontally for a horizontal water surface. Polarized sunglasses contain a filter that blocks horizontal oscillations, so they remove most of the glare from water and roads while dimming everything else only by half. Photographers use the same trick with a polarizing filter to see into water.</p>` },
     { type: 'quiz', q: 'You look at a still lake. Why do you see the bottom near your feet but a reflection of the mountains far away?', options: [
       { text: 'The water is shallower near the shore', why: 'Depth affects how much light comes up from the bottom, but the effect happens on deep lakes too.' },

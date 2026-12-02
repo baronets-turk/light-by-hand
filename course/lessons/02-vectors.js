@@ -85,7 +85,21 @@ Course.lesson({
   blocks: [
     { type: 'h', text: 'Points and arrows' },
     { type: 'text', html: `<p>A ray tracer constantly asks geometric questions: where is the camera, which way does this ray go, where does it hit the sphere, which way does the surface face? All of them are answered with one tool: the [[vector]].</p>
-<p>In code a vector is boringly simple: an array of three numbers, <code>[x, y, z]</code>, its [[component|components]]. The interesting part is that the same three numbers can mean two different things:</p>
+<figure class="tfig" data-fig="point-or-arrow"><svg viewBox="8 14 232 140" role="img" aria-label="A grid with the origin O, a dot at (3, 1) reached by a dashed path 3 right and 1 up, and two identical blue arrows labelled (3, 1) that start at different places.">
+<path class="grid" d="M20 26V130M46 26V130M72 26V130M98 26V130M124 26V130M150 26V130M176 26V130M202 26V130M228 26V130M20 26H228M20 52H228M20 78H228M20 104H228M20 130H228"/>
+<path d="M20 130H98V104" fill="none" stroke="var(--mute)" stroke-width="1" stroke-dasharray="3 3"/>
+<line x1="46" y1="65" x2="118.3" y2="40.9" stroke="var(--nrm)" stroke-width="2"/>
+<path d="M124 39L116.6 45.2L114.4 38.5Z" fill="var(--nrm)"/>
+<line x1="137" y1="117" x2="209.3" y2="92.9" stroke="var(--nrm)" stroke-width="2"/>
+<path d="M215 91L207.6 97.2L205.4 90.5Z" fill="var(--nrm)"/>
+<text class="halo" x="81" y="42" text-anchor="middle">(3, 1)</text>
+<text class="halo" x="172" y="93" text-anchor="middle">(3, 1)</text>
+<circle cx="20" cy="130" r="3" fill="var(--bg)" stroke="var(--ink)" stroke-width="1.25"/>
+<text x="20" y="144" text-anchor="middle">O</text>
+<circle cx="98" cy="104" r="3.5" fill="var(--ink)"/>
+<text class="halo strong" x="104" y="99">(3, 1)</text>
+</svg><figcaption>The same numbers (3, 1) used two ways. As a point (dot): the place 3 right and 1 up from the origin O. As a direction (blue arrows): the move 3 right and 1 up; both arrows are the same vector, just drawn from different starts.</figcaption></figure>
+<p>In code a vector is boringly simple: an array of three numbers, <code>[x, y, z]</code>, its [[component|components]]. The interesting part is that the same three numbers can mean two different things <span class="nw">(see <button type="button" class="figref" data-fig="point-or-arrow">the figure</button>):</span></p>
 <ul><li>a <b>[[point]]</b>: a place, "3 metres right, 1 up, 5 forward from the [[origin]]";</li>
 <li>a <b>direction</b> (or displacement): a move, "go 3 right and 1 up", wherever you start. Drawn as an arrow; only its length and direction matter, not where you draw it.</li></ul>
 <p>A [[ray]] uses both: a starting point and a direction.</p>` },

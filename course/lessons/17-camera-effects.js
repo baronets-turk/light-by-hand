@@ -459,7 +459,25 @@ Course.lesson({
       c.slider({ label: 'aperture a', min: 0, max: 0.5, step: 0.01, value: st.a, onInput: v => { st.a = v; f.redraw(); } });
       c.slider({ label: 'focus distance F', min: 1, max: 13, step: 0.1, value: st.F, format: v => v.toFixed(1), onInput: v => { st.F = v; f.redraw(); } });
     } },
-    { type: 'text', html: `<p>Move the pixel up and down: the further from the centre, the smaller <code>dot(d, forward)</code>, and the longer you must travel along d to reach the plane. That is the one formula of the recipe. So, for each sample:</p>` },
+    { type: 'text', html: `<figure class="tfig" data-fig="focus-distance"><svg viewBox="8 12 212 186" role="img" aria-label="Side view: a ray d leaves the camera tilted 30 degrees from forward; a unit step along d advances only dot(d, forward) forward, so reaching the focus plane at forward distance FOCUS takes FOCUS divided by dot(d, forward) along d.">
+<line x1="190" y1="22" x2="190" y2="150"stroke="var(--mute)" stroke-width="1.25" stroke-dasharray="5 4"/>
+<line x1="20" y1="150" x2="201" y2="150" stroke="var(--ink)" stroke-width="1.5"/>
+<path d="M208 150L200 146.5V153.5Z" fill="var(--ink)"/>
+<line x1="20" y1="150" x2="190" y2="51.85" stroke="var(--ray)" stroke-width="1.25"/>
+<line x1="80.62" y1="115" x2="80.62" y2="150" stroke="var(--mute)" stroke-width="1" stroke-dasharray="3 3"/>
+<line x1="20" y1="150" x2="80.62" y2="150" stroke="var(--nrm)" stroke-width="2.5"/>
+<line x1="20" y1="150" x2="73.69" y2="119" stroke="var(--ray)" stroke-width="2"/>
+<path d="M80.62 115L75.44 122.03L71.94 115.97Z" fill="var(--ray)"/>
+<circle cx="20" cy="150" r="3" fill="var(--ink)"/>
+<circle cx="190" cy="51.85" r="3.5" fill="var(--vio)"/>
+<path d="M20 180H190M20 175V185M190 175V185" stroke="var(--mute)" stroke-width="1"/>
+<text class="halo" x="105" y="184" text-anchor="middle">FOCUS</text>
+<text x="74" y="110" text-anchor="end">d</text>
+<text class="halo strong" x="126" y="80" text-anchor="end">FOCUS / dot(d, fwd)</text>
+<text x="50" y="165" text-anchor="middle">dot(d, fwd)</text>
+<text x="208" y="166" text-anchor="end">forward</text>
+</svg><figcaption>A step of length 1 along the tilted ray d (thick orange) moves you only dot(d, forward) (blue) towards the focus plane (dashed). The plane is FOCUS away in the forward direction, so the ray must run FOCUS / dot(d, forward) to reach it, at the focus point (violet).</figcaption></figure>
+<p>Move the pixel up and down: the further from the centre, the more d tilts away from <code>forward</code>. A step of length 1 along d then gets you only <code>dot(d, forward)</code> closer to the focus plane, so you must travel longer along d to reach it: <code>FOCUS / dot(d, forward)</code> <span class="nw">(see <button type="button" class="figref" data-fig="focus-distance">the figure</button>).</span> That is the one formula of the recipe. So, for each sample:</p>` },
     { type: 'steps', title: 'One thin-lens camera ray', items: [
       { title: 'Pinhole direction', html: `<p>Compute the usual ray <code>d</code> through the (jittered) pixel, as if the camera were a pinhole at <code>cam.pos</code>.</p>` },
       { title: 'Focus point', html: `<p>Follow it to the focus plane: the plane perpendicular to <code>forward</code> at distance <code>FOCUS</code>. Along d, the forward distance grows by <code>dot(d, forward)</code> per unit, so</p>${pre(`vec3 focusPoint = cam.pos + d * (FOCUS / dot(d, cam.forward));`)}<p>Every ray of this pixel must pass through this point. That is what “in focus” means.</p>` },

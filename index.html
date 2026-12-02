@@ -131,6 +131,7 @@ kbd{font-size:11px;opacity:.7;margin-left:6px}
 .tfig text.halo{paint-order:stroke;stroke:var(--bg);stroke-width:5px;stroke-linejoin:round}
 .tfig figcaption{font-family:var(--serif);font-size:14.5px;line-height:1.5;color:var(--mute);margin-top:8px;padding-top:8px;border-top:1px solid var(--line)}
 .tfig figcaption b{font-family:var(--sans);font-size:11.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--ink);margin-right:4px}
+.tfig.wide{float:none;width:auto;max-width:540px;margin:18px auto 20px}
 .tfig.flash{animation:tfig-flash 1.2s ease-out}
 @keyframes tfig-flash{0%{box-shadow:0 0 0 4px var(--ray)}100%{box-shadow:0 0 0 0 transparent}}
 .b-text::after{content:"";display:table;clear:both}
@@ -3190,7 +3191,21 @@ Course.lesson({
   blocks: [
     { type: 'h', text: 'Points and arrows' },
     { type: 'text', html: `<p>A ray tracer constantly asks geometric questions: where is the camera, which way does this ray go, where does it hit the sphere, which way does the surface face? All of them are answered with one tool: the [[vector]].</p>
-<p>In code a vector is boringly simple: an array of three numbers, <code>[x, y, z]</code>, its [[component|components]]. The interesting part is that the same three numbers can mean two different things:</p>
+<figure class="tfig" data-fig="point-or-arrow"><svg viewBox="8 14 232 140" role="img" aria-label="A grid with the origin O, a dot at (3, 1) reached by a dashed path 3 right and 1 up, and two identical blue arrows labelled (3, 1) that start at different places.">
+<path class="grid" d="M20 26V130M46 26V130M72 26V130M98 26V130M124 26V130M150 26V130M176 26V130M202 26V130M228 26V130M20 26H228M20 52H228M20 78H228M20 104H228M20 130H228"/>
+<path d="M20 130H98V104" fill="none" stroke="var(--mute)" stroke-width="1" stroke-dasharray="3 3"/>
+<line x1="46" y1="65" x2="118.3" y2="40.9" stroke="var(--nrm)" stroke-width="2"/>
+<path d="M124 39L116.6 45.2L114.4 38.5Z" fill="var(--nrm)"/>
+<line x1="137" y1="117" x2="209.3" y2="92.9" stroke="var(--nrm)" stroke-width="2"/>
+<path d="M215 91L207.6 97.2L205.4 90.5Z" fill="var(--nrm)"/>
+<text class="halo" x="81" y="42" text-anchor="middle">(3, 1)</text>
+<text class="halo" x="172" y="93" text-anchor="middle">(3, 1)</text>
+<circle cx="20" cy="130" r="3" fill="var(--bg)" stroke="var(--ink)" stroke-width="1.25"/>
+<text x="20" y="144" text-anchor="middle">O</text>
+<circle cx="98" cy="104" r="3.5" fill="var(--ink)"/>
+<text class="halo strong" x="104" y="99">(3, 1)</text>
+</svg><figcaption>The same numbers (3, 1) used two ways. As a point (dot): the place 3 right and 1 up from the origin O. As a direction (blue arrows): the move 3 right and 1 up; both arrows are the same vector, just drawn from different starts.</figcaption></figure>
+<p>In code a vector is boringly simple: an array of three numbers, <code>[x, y, z]</code>, its [[component|components]]. The interesting part is that the same three numbers can mean two different things <span class="nw">(see <button type="button" class="figref" data-fig="point-or-arrow">the figure</button>):</span></p>
 <ul><li>a <b>[[point]]</b>: a place, "3 metres right, 1 up, 5 forward from the [[origin]]";</li>
 <li>a <b>direction</b> (or displacement): a move, "go 3 right and 1 up", wherever you start. Drawn as an arrow; only its length and direction matter, not where you draw it.</li></ul>
 <p>A [[ray]] uses both: a starting point and a direction.</p>` },
@@ -5123,7 +5138,25 @@ expect(!near(f(side, cy), [1, 1, 1]), 'the disc is round: a point at u ≈ 0.48 
       }
       upd();
     } },
-    { type: 'text', html: `<p>Two things to notice. The height does not grow in step with the angle: 30° gives 0.58, but 60° gives 1.73, three times as much, and near 90° it shoots off to infinity. And the readout found h a second way: on the unit circle from lesson 3, the point at that angle is (cos, sin); shrink or stretch that triangle until its side along the eye’s axis is 1, and its height becomes sin / cos.</p>
+    { type: 'text', html: `<figure class="tfig" data-fig="tan-stretch"><svg viewBox="16 14 214 152" role="img" aria-label="Side view at 30 degrees: a small triangle under the unit circle with sides cos and sin, stretched along the ray until its bottom side is 1, where its height on the image plane is sin divided by cos.">
+<path class="grid" d="M180 140A150 150 0 0 0 126.42 25.09"/>
+<line x1="180" y1="30" x2="180" y2="150" stroke="var(--nrm)" stroke-width="1.5"/>
+<line x1="30" y1="140" x2="180" y2="140" stroke="var(--ink)" stroke-width="1.5"/>
+<line x1="159.9" y1="140" x2="159.9" y2="65" stroke="var(--mute)" stroke-width="1.25" stroke-dasharray="4 3"/>
+<line x1="180" y1="140" x2="180" y2="53.4" stroke="var(--ray)" stroke-width="2.5"/>
+<line x1="30" y1="140" x2="180" y2="53.4" stroke="var(--ray)" stroke-width="1.5"/>
+<path d="M58 140A28 28 0 0 0 54.25 126" fill="none" stroke="var(--vio)" stroke-width="1.5"/>
+<text x="64" y="134">30°</text>
+<circle cx="30" cy="140" r="3.5" fill="var(--ink)"/>
+<circle cx="159.9" cy="65" r="3" fill="var(--ink)"/>
+<circle cx="180" cy="53.4" r="3.5" fill="var(--ray)"/>
+<text class="halo" x="153" y="56" text-anchor="end">(cos, sin)</text>
+<text x="154" y="108" text-anchor="end">sin</text>
+<text x="159.9" y="155" text-anchor="middle">cos</text>
+<text x="181" y="155" text-anchor="middle">1</text>
+<text class="strong" x="186" y="100">sin/cos</text>
+</svg><figcaption>At 30°: the dashed triangle under the unit circle has bottom side cos = 0.87 and height sin = 0.5. Slide it out along the orange ray to the image plane (blue), where the bottom side is 1: every side grows by 1 / cos, so the height becomes sin / cos = 0.58.</figcaption></figure>
+<p>Two things to notice. The height does not grow in step with the angle: 30° gives 0.58, but 60° gives 1.73, three times as much, and near 90° it shoots off to infinity. And the readout found h a second way: on the unit circle from lesson 3, the point at that angle is (cos, sin); stretch that triangle along the ray until its side along the eye’s axis is 1, and its height becomes sin / cos <span class="nw">(see <button type="button" class="figref" data-fig="tan-stretch">the figure</button>).</span></p>
 <p>That ratio has a name: the <b>tangent</b>, tan. In a right triangle, tan(angle) = opposite side / adjacent side. Our adjacent side is 1, so tan is the half-height. Photographers and renderers describe the zoom by the full angle, the [[field of view]] (FOV). In this course FOV is the <b>vertical</b> angle, from the bottom edge to the top edge of the image, so the angle in the triangle is FOV / 2.</p>` },
     { type: 'math', formula: `half height of the image plane = <span class="hl">tan(fov / 2)</span>
 half width                     = aspect · tan(fov / 2)`, legend: [
@@ -5966,7 +5999,31 @@ t₁ = −b − √h     t₂ = −b + √h    (t₁ ≤ t₂)`, legend: [
     ], answer: 0, explain: 'h = r² − (closest distance)². Negative h means the closest the line ever gets to the centre is more than r. You can reject the ray right there, before computing any square root: most rays in a scene miss most objects, so this early exit is the common case.' },
 
     { type: 'h', text: 'Which root? Inside and behind' },
-    { type: 'text', html: `<p>Two roots, t₁ ≤ t₂. Only positive t is in front of the ray. That leaves three cases, and every one of them happens in a real renderer:</p>` },
+    { type: 'text', html: `<figure class="tfig wide" data-fig="root-cases"><svg viewBox="2 14 506 116" role="img" aria-label="Three rays and balls: the ball in front with both hits ahead, the ray starting inside the ball with one hit behind and one ahead, and the ball behind the ray with both hits behind.">
+<circle cx="100" cy="60" r="30" fill="none" stroke="var(--ink)" stroke-width="1.5"/>
+<circle cx="255" cy="60" r="35" fill="none" stroke="var(--ink)" stroke-width="1.5"/>
+<circle cx="385" cy="60" r="30" fill="none" stroke="var(--ink)" stroke-width="1.5"/>
+<line x1="185" y1="60" x2="245" y2="60" stroke="var(--mute)" stroke-width="1.25" stroke-dasharray="4 3"/>
+<line x1="345" y1="60" x2="440" y2="60" stroke="var(--mute)" stroke-width="1.25" stroke-dasharray="4 3"/>
+<path d="M15 60H147M245 60H322M440 60H487" stroke="var(--ray)" stroke-width="2"/>
+<path d="M155 60l-8 -4v8zM330 60l-8 -4v8zM495 60l-8 -4v8z" fill="var(--ray)"/>
+<circle cx="70" cy="60" r="3.5" fill="var(--ink)"/>
+<circle cx="130" cy="60" r="3" fill="var(--bg)" stroke="var(--mute)" stroke-width="1.25"/>
+<circle cx="220" cy="60" r="3" fill="var(--bg)" stroke="var(--mute)" stroke-width="1.25"/>
+<circle cx="290" cy="60" r="3.5" fill="var(--ink)"/>
+<circle cx="355" cy="60" r="3" fill="var(--bg)" stroke="var(--mute)" stroke-width="1.25"/>
+<circle cx="415" cy="60" r="3" fill="var(--bg)" stroke="var(--mute)" stroke-width="1.25"/>
+<circle cx="15" cy="60" r="4.5" fill="#fff" stroke="var(--ink)" stroke-width="1.25"/>
+<circle cx="245" cy="60" r="4.5" fill="#fff" stroke="var(--ink)" stroke-width="1.25"/>
+<circle cx="440" cy="60" r="4.5" fill="#fff" stroke="var(--ink)" stroke-width="1.25"/>
+<text x="66" y="77" text-anchor="end">t₁</text><text x="134" y="77">t₂</text>
+<text x="216" y="77" text-anchor="end">t₁</text><text x="294" y="77">t₂</text>
+<text x="351" y="77" text-anchor="end">t₁</text><text x="419" y="77">t₂</text>
+<text class="strong" x="85" y="118" text-anchor="middle">0 &lt; t₁ ≤ t₂</text>
+<text class="strong" x="255" y="118" text-anchor="middle">t₁ &lt; 0 &lt; t₂</text>
+<text class="strong" x="420" y="118" text-anchor="middle">t₁ ≤ t₂ &lt; 0</text>
+</svg><figcaption>The ray starts at the white dot and goes right; dashed is the line behind its start (negative t). Left: the ball is ahead, the answer is t₁. Middle: the start is inside the ball, t₁ is behind, the answer is t₂. Right: the ball is behind, both roots are negative, a miss. Filled dots are the answers.</figcaption></figure>
+<p>Two roots, t₁ ≤ t₂. Only positive t is in front of the ray. That leaves three cases <span class="nw">(see <button type="button" class="figref" data-fig="root-cases">the figure</button>),</span> and every one of them happens in a real renderer:</p>` },
     { type: 'table', head: ['roots', 'situation', 'answer'], rows: [
       ['0 &lt; t₁ ≤ t₂', 'the sphere is in front: the ray enters at t₁, exits at t₂', 't₁'],
       ['t₁ &lt; 0 &lt; t₂', 'the origin is <b>inside</b> the sphere (a ray travelling through glass, lesson 8)', 't₂'],
@@ -6040,7 +6097,21 @@ expect(near(f(Math.floor(width / 2), Math.floor(height / 2)), [1, 0.5, 0.15]), '
     { type: 'callout', kind: 'history', title: 'The first ray-traced spheres', html: `<p><b>Arthur Appel</b> at IBM cast rays from the eye to decide visibility and shadows in 1968. In 1980 <b>Turner Whitted</b> at Bell Labs published “An Improved Illumination Model for Shaded Display” with an image of reflective and glass spheres over a checkerboard. The 512 × 512 image took about 74 minutes on a VAX-11/780. Your browser just did a 320 × 180 silhouette in a few milliseconds.</p>` },
 
     { type: 'h', text: 'Why 1e-4 and not 0' },
-    { type: 'text', html: `<p>Later, rays will start <i>on</i> surfaces: a ray bouncing off the ball starts exactly at the hit point. In exact maths, that ray hits the ball again at t = 0, and we would reject it with <code>t &gt; 0</code>. But computers do not do exact maths. A [[floating-point number]] keeps only so many digits, so the stored hit point is slightly off: sometimes a hair outside the surface, sometimes a hair inside. From a hair inside, the new ray “hits” the same surface at t = 0.0000002 and believes something is in its way.</p>
+    { type: 'text', html: `<figure class="tfig" data-fig="self-hit"><svg viewBox="2 7 216 121" role="img" aria-label="A close-up of the ball's surface: the stored hit point lies a hair inside, so the bounce ray from it crosses the same surface again right away.">
+<rect x="12" y="80" width="196" height="38" fill="var(--ink)" fill-opacity=".06"/>
+<line x1="12" y1="80" x2="208" y2="80" stroke="var(--ink)" stroke-width="1.5"/>
+<line x1="30" y1="20" x2="90.13" y2="71.54" stroke="var(--ray)" stroke-width="2"/>
+<path d="M96.2 76.75L87.53 74.58L92.73 68.5Z" fill="var(--ray)"/>
+<line x1="106" y1="90" x2="183.93" y2="23.21" stroke="var(--ray)" stroke-width="2"/>
+<path d="M190 18L186.53 26.24L181.32 20.17Z" fill="var(--ray)"/>
+<circle cx="100" cy="80" r="3" fill="var(--bg)" stroke="var(--ink)" stroke-width="1.25"/>
+<circle cx="106" cy="90" r="3.5" fill="var(--ink)"/>
+<circle cx="117.67" cy="80" r="3.5" fill="var(--bad)"/>
+<text x="16" y="70">outside</text>
+<text x="16" y="102">inside</text>
+<text class="strong" x="126" y="102">t = 0.0000002</text>
+</svg><figcaption>A close-up of the ball’s surface, with the rounding error hugely exaggerated. The exact hit (hollow dot) is stored a hair inside (filled dot). The bounce ray from there meets the same surface again at once (red): a hit at a tiny t.</figcaption></figure>
+<p>Later, rays will start <i>on</i> surfaces: a ray bouncing off the ball starts exactly at the hit point. In exact maths, that ray hits the ball again at t = 0, and we would reject it with <code>t &gt; 0</code>. But computers do not do exact maths. A [[floating-point number]] keeps only so many digits, so the stored hit point is slightly off: sometimes a hair outside the surface, sometimes a hair inside. From a hair inside, the new ray “hits” the same surface at t = 0.0000002 and believes something is in its way <span class="nw">(see <button type="button" class="figref" data-fig="self-hit">the figure</button>).</span></p>
 <p>The fix is to ignore hits closer than a small [[epsilon]]: <b>t &gt; 1e-4</b> instead of t &gt; 0. 1e-4 is a tenth of a millimetre if our units are metres: invisible, but far larger than rounding errors.</p>` },
     { type: 'widget', title: 'Shadow acne', caption: 'A preview of lesson 7: a pixel is lit if a ray from its surface point toward the sun escapes. The point is stored in 32-bit floats, as on a GPU. With epsilon = 0, about half the points hit their own surface: speckled [[shadow acne]]. Raise epsilon and it disappears. Raise it too far and real shadows start to disappear too: look where the ball touches the floor.', setup(el, api) {
       const V = api.v, fr = Math.fround;
@@ -6773,7 +6844,23 @@ Course.lesson({
       upd();
     } },
     { type: 'text', html: `<p>With the box unticked, the readout replaced “q.y − o.y” by a dot product with n and “d.y” by d·n. That is all the general formula does: the dot product with a unit vector measures how far something reaches <i>along</i> that vector (lesson 3). For the flat floor n = (0, 1, 0), and the dot product just picks out y.</p>
-<p>Now the formula. Describe the plane by any point q on it and its normal n. A point p lies on the plane when the arrow from q to p runs <i>along</i> the plane, which means it is perpendicular to n:</p>` },
+<figure class="tfig" data-fig="plane-perp"><svg viewBox="6 20 210 120" role="img" aria-label="A tilted plane seen edge-on with point q and normal n: the arrow from q to a point p on the plane is perpendicular to n; the arrow to a point p-prime off the plane reaches along n.">
+<line x1="16.87" y1="124.24" x2="205.23" y2="73.77" stroke="var(--ink)" stroke-width="1.5"/>
+<path d="M77.73 107.93L75.66 100.2L67.93 102.27" fill="none" stroke="var(--ink)" stroke-width="1"/>
+<line x1="145.29" y1="43.24" x2="156.93" y2="86.71" stroke="var(--mute)" stroke-width="1.25" stroke-dasharray="4 3"/>
+<line x1="70" y1="110" x2="56.54" y2="59.77" stroke="var(--nrm)" stroke-width="2"/>
+<path d="M54.47 52.04L60.41 58.74L52.68 60.81Z" fill="var(--nrm)"/>
+<line x1="70" y1="110" x2="168.52" y2="83.6" stroke="var(--ok)" stroke-width="2"/>
+<path d="M176.25 81.53L169.56 87.46L167.49 79.74Z" fill="var(--ok)"/>
+<line x1="70" y1="110" x2="139.3" y2="48.55" stroke="var(--bad)" stroke-width="2"/>
+<path d="M145.29 43.24L141.95 51.54L136.65 45.55Z" fill="var(--bad)"/>
+<circle cx="70" cy="110" r="3.5" fill="var(--ink)"/>
+<text class="strong" x="70" y="128" text-anchor="middle">q</text>
+<text x="46" y="52" text-anchor="end">n</text>
+<text x="182" y="99">p</text>
+<text x="151" y="38">p′</text>
+</svg><figcaption>The plane seen edge-on. The green arrow from q to p lies in the plane, at a right angle to the normal n: (p − q) · n = 0. The red arrow to p′, off the plane, also reaches along n (dashed), so its dot product with n is not 0.</figcaption></figure>
+<p>Now the formula. Describe the plane by any point q on it and its normal n. A point p lies on the plane when the arrow from q to p runs <i>along</i> the plane, which means it is perpendicular to n <span class="nw">(see <button type="button" class="figref" data-fig="plane-perp">the figure</button>):</span></p>` },
     { type: 'math', formula: `(p − <span class="hb">q</span>) · <span class="hv">n</span> = 0`, legend: [
       ['q', 'any one point on the plane (for a floor: (0, 0, 0))'],
       ['n', 'the plane’s normal (for a floor: (0, 1, 0), straight up)'],
@@ -7559,7 +7646,21 @@ expect(Array.isArray(c) && c[2] > c[0], 'the top-left pixel is sky (blue dominat
       }
       paint(); upd();
     } },
-    { type: 'text', html: `<p>Cost grows linearly with the number of objects, and real scenes have millions. The fix is the same idea as a database index or a binary search tree: group nearby objects inside a box, group those boxes inside bigger boxes, and so on. A ray that misses a box (one slab test!) skips everything inside it. This is a [[bvh|bounding volume hierarchy]], and it turns N tests into roughly log₂(N). For a million triangles, that is about 20 levels instead of a million tests. Lesson 19 covers how production renderers build them.</p>` },
+    { type: 'text', html: `<figure class="tfig" data-fig="bvh-boxes"><svg viewBox="0 10 216 136" role="img" aria-label="Six balls in two groups, each group in its own box, both boxes inside one big box. The ray passes through the big box and the left box but misses the right box.">
+<rect x="30" y="20" width="176" height="110" fill="none" stroke="var(--ink)" stroke-width="1.25"/>
+<rect x="42" y="58" width="68" height="62" fill="none" stroke="var(--ink)" stroke-width="1.5"/>
+<rect x="124" y="30" width="72" height="56" fill="none" stroke="var(--mute)" stroke-width="1.25" stroke-dasharray="4 3"/>
+<g fill="var(--ink)" fill-opacity=".12" stroke="var(--ink)" stroke-width="1.25">
+<circle cx="60" cy="78" r="9"/><circle cx="88" cy="104" r="10"/><circle cx="92" cy="74" r="7"/>
+</g>
+<g fill="none" stroke="var(--mute)" stroke-width="1.25">
+<circle cx="146" cy="50" r="9"/><circle cx="174" cy="66" r="10"/><circle cx="180" cy="44" r="7"/>
+</g>
+<line x1="10" y1="50" x2="119.6" y2="132.2" stroke="var(--ray)" stroke-width="2"/>
+<path d="M126 137L117.2 135.4L122 129Z" fill="var(--ray)"/>
+<text class="strong" x="160" y="104" text-anchor="middle">skipped</text>
+</svg><figcaption>Six objects, grouped into two boxes inside one big box. The ray passes through the big box and the left box, so only the three objects on the left are tested. It misses the right box: one slab test, and its three objects are skipped.</figcaption></figure>
+<p>Cost grows linearly with the number of objects, and real scenes have millions. The fix is the same idea as a database index or a binary search tree: group nearby objects inside a box, group those boxes inside bigger boxes, and so on. A ray that misses a box (one slab test!) skips everything inside it <span class="nw">(see <button type="button" class="figref" data-fig="bvh-boxes">the figure</button>).</span> This is a [[bvh|bounding volume hierarchy]], and it turns N tests into roughly log₂(N). For a million triangles, that is about 20 levels instead of a million tests. Lesson 19 covers how production renderers build them.</p>` },
     { type: 'callout', kind: 'nerd', title: 'Where the time really goes', html: `<p>Profiles of production renderers routinely show most of the time spent in ray traversal and intersection, not in the physics of light. That is why GPU vendors added dedicated hardware for exactly two operations: ray–box (the slab test you just wrote) and ray–triangle. Everything else in a path tracer is ordinary arithmetic.</p>` },
     { type: 'quiz', q: 'Why does <code>intersect</code> return the hit with the smallest t, rather than, say, the first object in the list that is hit?', options: [
       { text: 'Because it is faster', why: 'It is not faster: you must test every object either way to know which is nearest.' },
@@ -8122,7 +8223,19 @@ expect(near(lambert(__h([0, 0, 1], [0.8, 0.6, 0.2]), { dir: [0, 0, 1], color: [2
       });
       upd();
     } },
-    { type: 'text', html: `<p>One detail is still missing: where exactly the shadow ray starts. At <code>p</code>, you would think. But computers store numbers with limited precision. On a GPU a position is usually a [[float32]], which keeps about 7 significant digits: near 400 the closest representable numbers are 0.00003 apart. So the computed hit point is almost never exactly <i>on</i> the surface: half the time it lands a hair <i>under</i> it. The shadow ray then starts inside the surface, immediately hits it, and the point declares itself in shadow. The result is a speckled mess called [[shadow acne]].</p>` },
+    { type: 'text', html: `<figure class="tfig" data-fig="acne-start"><svg viewBox="0 33 214 112" role="img" aria-label="A floor seen edge-on: the stored hit point sits just below the floor line, and its shadow ray towards the sun crosses the floor at once and is blocked.">
+<rect x="10" y="95" width="194" height="40" fill="var(--ink)" fill-opacity=".06"/>
+<line x1="10" y1="95" x2="204" y2="95" stroke="var(--ink)" stroke-width="1.5"/>
+<line x1="97.1" y1="95" x2="150.1" y2="57.9" stroke="var(--mute)" stroke-width="1.25" stroke-dasharray="4 4"/>
+<line x1="60" y1="121" x2="97.1" y2="95" stroke="var(--bad)" stroke-width="2"/>
+<path d="M91.1 89L103.1 101M91.1 101L103.1 89" stroke="var(--bad)" stroke-width="2"/>
+<circle cx="158.3" cy="52.2" r="9" fill="var(--ray)" fill-opacity=".25" stroke="var(--ray)" stroke-width="1.5"/>
+<circle cx="60" cy="95" r="4.5" fill="var(--bg)" stroke="var(--ink)" stroke-width="1.5"/>
+<circle cx="60" cy="121" r="4.5" fill="var(--ink)"/>
+<text class="halo" x="51" y="88" text-anchor="end">p</text>
+<text class="halo strong" x="51" y="125" text-anchor="end">p′</text>
+</svg><figcaption>The floor seen edge-on. p is the exact hit; p′ is the point the computer stores, a hair below the floor (the gap is hugely exaggerated). The shadow ray from p′ towards the sun hits the floor at once (red cross), so the point counts as shadowed.</figcaption></figure>
+<p>One detail is still missing: where exactly the shadow ray starts. At <code>p</code>, you would think. But computers store numbers with limited precision. On a GPU a position is usually a [[float32]], which keeps about 7 significant digits: near 400 the closest representable numbers are 0.00003 apart. So the computed hit point is almost never exactly <i>on</i> the surface: half the time it lands a hair <i>under</i> it. The shadow ray then starts inside the surface, immediately hits it, and the point declares itself in <span class="nw">shadow (see <button type="button" class="figref" data-fig="acne-start">the figure</button>).</span> The result is a speckled mess called [[shadow acne]].</p>` },
     { type: 'widget', title: 'Shadow acne, live', caption: 'A sphere on a floor in a big world (coordinates in the hundreds, like a game level). The widget imitates 32-bit rounding by nudging every hit point by a tiny pseudo-random amount, up to half the float spacing (±0.000015). Slide ε from 0 upwards. Too small: acne. Too large: the shadow detaches near the contact point.', setup(el, api) {
       const V = api.v;
       const RW = 192, RH = 108, ULP = 3.05e-5;
@@ -9207,7 +9320,17 @@ expect(Array.isArray(__inf) && __inf.every(isFinite), 'Two facing mirrors: the r
 
     { type: 'h', text: 'Refraction: light changes speed' },
     { type: 'text', html: `<p>Put a straw in a glass of water and it looks broken at the surface. Light is not taking a shortcut; it is <b>changing speed</b>. In water light travels at about 225,000 km/s instead of 300,000. The ratio is the material's [[index of refraction]]: n = 300,000 / 225,000 ≈ 1.33.</p>
-<p>When a beam enters the slower material at a slant, the side that enters first slows down first, and the whole beam swings towards the normal, like a car whose right wheels hit mud. Going back out into air, it swings away from the normal again. This is [[refraction]].</p>
+<figure class="tfig" data-fig="beam-swings"><svg viewBox="2 17 216 143" role="img" aria-label="A beam of light enters water at a slant; the lines across it, one per wave crest, bunch up in the water, and the beam turns towards the dashed normal.">
+<rect x="12" y="85" width="196" height="65" fill="var(--nrm)" fill-opacity=".08"/>
+<line x1="12" y1="85" x2="208" y2="85" stroke="var(--ink)" stroke-width="1.5"/>
+<line x1="90" y1="52" x2="90" y2="118" stroke="var(--nrm)" stroke-width="1.25" stroke-dasharray="4 3"/>
+<path d="M62.4 61.9L85.6 34.3M76.2 73.4L99.4 45.9M90 85L113.1 57.4M97.8 96.1L113.5 85L126.9 69M105.6 107.1L137 85L140.7 80.6M113.4 118.2L150.8 91.8M121.2 129.3L158.6 102.9" fill="none" stroke="var(--ink)" stroke-width="1.25"/>
+<path d="M21.1 27.1L90 85L126.3 136.5M77.1 27.1L146 85L182.3 136.5" fill="none" stroke="var(--ray)" stroke-width="2"/>
+<path d="M130.3 142.2L123.4 138.5L129.1 134.5ZM186.3 142.2L179.4 138.5L185.1 134.5Z" fill="var(--ray)"/>
+<text x="204" y="78" text-anchor="end">air</text>
+<text x="204" y="100" text-anchor="end">water</text>
+</svg><figcaption>Each line across the beam is one wave crest. The left edge reaches the water first and slows down while the right edge is still in air, so the crests bunch up and tilt, and the beam turns towards the normal (dashed): 50° in air, 35° in water.</figcaption></figure>
+<p>When a beam enters the slower material at a slant, the side that enters first slows down first, and the whole beam swings towards the normal, like a car whose wheels on one side hit mud first <span class="nw">(see <button type="button" class="figref" data-fig="beam-swings">the figure</button>).</span> Going back out into air, it swings away from the normal again. This is [[refraction]].</p>
 <p>Drag the incoming ray below and pick the two materials. Watch the two angles, and the number n · sin θ on each side in the readout.</p>` },
     { type: 'widget', title: 'Bend a ray', caption: 'Drag the knob to change the angle of the incoming ray; choose the two materials. A part of the light also bounces back; the thickness of each ray shows how the light splits (more on that split later). Try glass → air beyond 42°.', setup(el, api) {
       const media = [['1', 'air (1.00)'], ['1.333', 'water (1.33)'], ['1.5', 'glass (1.50)'], ['2.42', 'diamond (2.42)']];
@@ -9550,7 +9673,25 @@ expect(near(schlick(0.5, 1, 1.5), 0.04 + 0.96 / 32), 'At 60° (cos = 0.5): 0.04 
 expect(near(schlick(1, 1.5, 1), 0.04), 'F0 is the same in both directions: glass to air head-on is also 4%');`,
     },
     { type: 'callout', kind: 'try', title: 'Read the plot', html: `<p>With n = 1.33 (water) and light from air: 2.0% at 0°, 6% at 60°, 35% at 80°, 58% at 85°. Now tick "leaving the material": the curve hits 100% at the critical angle (48.6°) and stays there. Push n to 2.42 (diamond): F0 = 17%, and the critical angle from inside drops to 24.4°.</p>` },
-    { type: 'text', html: `<p><b>This is why a lake is a mirror.</b> Standing on the shore, you look at the water near your feet almost straight down: about 2% reflection, so you see through to the stones on the bottom. The far side of the lake you see at a grazing angle, say 85° from the normal: about 58% of the light is reflected, more than the light coming up from the dark water, so you see the mountains upside down. Same water, different angle. Every shiny thing does this; artists call it the Fresnel effect.</p>` },
+    { type: 'text', html: `<figure class="tfig" data-fig="lake-angles"><svg viewBox="0 10 224 130" role="img" aria-label="Someone on the shore looks at the water twice: steeply down near their feet, where the sight line goes on through the water to a stone, and far out at 85° from the normal, where it bounces up to a mountain.">
+<path d="M10 68H22L23 130H10Z" fill="var(--ink)" fill-opacity=".06"/>
+<path d="M10 68H22L23 130" fill="none" stroke="var(--ink)" stroke-width="1.5"/>
+<path d="M22.2 80H170V130H23Z" fill="var(--nrm)" fill-opacity=".08"/>
+<line x1="22.2" y1="80" x2="170" y2="80" stroke="var(--ink)" stroke-width="1.5"/>
+<path d="M170 80L192 20L214 80" fill="var(--ink)" fill-opacity=".06" stroke="var(--ink)" stroke-width="1.5" stroke-linejoin="round"/>
+<ellipse cx="37" cy="123" rx="6" ry="3.5" fill="var(--mute)"/>
+<line x1="25.4" y1="62" x2="25.4" y2="80" stroke="var(--nrm)" stroke-width="1.25" stroke-dasharray="3 3"/>
+<line x1="158.2" y1="52" x2="158.2" y2="80" stroke="var(--nrm)" stroke-width="1.25" stroke-dasharray="4 3"/>
+<path d="M21 68L25.4 80L36 120" fill="none" stroke="var(--ray)" stroke-width="1.75" stroke-linejoin="round"/>
+<path d="M21 68L158.2 80L170.4 78.9" fill="none" stroke="var(--ray)" stroke-width="1.75" stroke-linejoin="round"/>
+<path d="M158.2 58A22 22 0 0 0 136.3 78.1" fill="none" stroke="var(--vio)" stroke-width="1.25"/>
+<circle cx="21" cy="68" r="3.5" fill="var(--ink)"/>
+<text x="21" y="58" text-anchor="middle">eye</text>
+<text class="halo" x="34" y="93">2%</text>
+<text class="halo strong" x="135.2" y="54.9" text-anchor="middle" dominant-baseline="central">85°</text>
+<text class="halo" x="158.2" y="94" text-anchor="middle">58%</text>
+</svg><figcaption>The same eye on the shore, two sight lines. Near the feet it looks almost along the normal (dashed): only 2% is reflected, so the line goes on into the water to a stone. Far out it meets the water 85° from the normal: 58% is reflected, so it bounces up to the mountain on the far shore.</figcaption></figure>
+<p><b>This is why a lake is a mirror.</b> Standing on the shore, you look at the water near your feet almost straight down: about 2% reflection, so you see through to the stones on the bottom. The far side of the lake you see at a grazing angle, say 85° from the normal: about 58% of the light is reflected, more than the light coming up from the dark water, so you see the mountains upside down <span class="nw">(see <button type="button" class="figref" data-fig="lake-angles">the figure</button>).</span> Same water, different angle. Every shiny thing does this; artists call it the Fresnel effect.</p>` },
     { type: 'callout', kind: 'nerd', title: 'Brewster’s angle and polarized sunglasses', html: `<p>Tick “show the two polarizations” in the widget above. At tan θ = n₂ / n₁ (56.3° for glass, 53.1° for water) the p-polarized reflection is exactly zero: everything reflected is s-polarized, i.e. oscillating horizontally for a horizontal water surface. Polarized sunglasses contain a filter that blocks horizontal oscillations, so they remove most of the glare from water and roads while dimming everything else only by half. Photographers use the same trick with a polarizing filter to see into water.</p>` },
     { type: 'quiz', q: 'You look at a still lake. Why do you see the bottom near your feet but a reflection of the mountains far away?', options: [
       { text: 'The water is shallower near the shore', why: 'Depth affects how much light comes up from the bottom, but the effect happens on deep lakes too.' },
@@ -10150,7 +10291,24 @@ Course.lesson({
       ['2π(1 − cos α)', 'the area of the cap the cone cuts out of the unit sphere (Archimedes: a cap of height h on a unit sphere has area 2πh, here h = 1 − cos α)'],
       ['π α²', 'for small cones the cap is nearly a flat disc of radius α'],
     ], caption: 'The solid angle of a cone. Check it on the buttons: α = 90° gives 2π(1 − 0) = 2π, α = 180° gives 2π(1 + 1) = 4π.' },
-    { type: 'text', html: `<p>For a small object at distance r, the patch is roughly its area divided by r² (and times the cosine if it is tilted): <code>Ω ≈ A cos θ / r²</code>. The Sun has radius 696,000 km and is 149.6 million km away: <code>Ω ≈ π · 696000² / 149600000² ≈ 6.8 · 10⁻⁵ sr</code>. One part in 185,000 of the sky sphere, yet it lights the whole world.</p>` },
+    { type: 'text', html: `<figure class="tfig" data-fig="small-patch"><svg viewBox="4 48 202 104" role="img" aria-label="A slice through the unit sphere around the eye: a small tilted plate far away is seen through a narrow cone, which cuts a short orange arc out of the unit circle.">
+<path class="grid" d="M29.4 57.7A45 45 0 0 1 29.4 142.3"/>
+<line x1="14" y1="100" x2="39.8" y2="63.1" stroke="var(--mute)" stroke-width="1"/>
+<line x1="14" y1="100" x2="174" y2="100" stroke="var(--mute)" stroke-width="1" stroke-dasharray="4 4"/>
+<path d="M14 100L194.6 75.5M14 100L153.4 124.5" fill="none" stroke="var(--mute)" stroke-width="1.25"/>
+<path d="M58.6 94A45 45 0 0 1 58.3 107.8" fill="none" stroke="var(--ray)" stroke-width="3"/>
+<line x1="153.4" y1="124.5" x2="194.6" y2="75.5" stroke="var(--ink)" stroke-width="1.75"/>
+<line x1="174" y1="100" x2="144.2" y2="74.9" stroke="var(--nrm)" stroke-width="2"/>
+<path d="M138.8 70.4L146.4 72.2L141.9 77.6Z" fill="var(--nrm)"/>
+<path d="M158 100A16 16 0 0 1 161.7 89.7" fill="none" stroke="var(--vio)" stroke-width="1.25"/>
+<circle cx="14" cy="100" r="3" fill="var(--ink)"/>
+<text x="33" y="80">1</text>
+<text class="halo" x="120" y="96" text-anchor="middle">r</text>
+<text class="halo" x="153.3" y="92.5" text-anchor="middle" dominant-baseline="central">θ</text>
+<text x="184" y="110" text-anchor="middle">A</text>
+<text class="halo strong" x="63" y="100" dominant-baseline="central">Ω</text>
+</svg><figcaption>A slice through the sphere of radius 1 around the eye. A small plate of area A at distance r, turned by θ away from facing the eye, fills a narrow cone that cuts the orange patch out of the sphere: about A cos θ / r².</figcaption></figure>
+<p>For a small object at distance r, the patch is roughly its area divided by r² (and times the cosine if it is tilted): <code>Ω ≈ A cos θ / r²</code> <span class="nw">(see <button type="button" class="figref" data-fig="small-patch">the figure</button>).</span> The Sun has radius 696,000 km and is 149.6 million km away: <code>Ω ≈ π · 696000² / 149600000² ≈ 6.8 · 10⁻⁵ sr</code>. One part in 185,000 of the sky sphere, yet it lights the whole world.</p>` },
     { type: 'quiz', q: 'You stand in the middle of a huge flat field under an overcast sky. What solid angle does the sky cover?', options: [
       { text: '4π sr', why: 'That is the whole sphere of directions, including the ground below you.' },
       '2π sr: the upper hemisphere',
@@ -11363,7 +11521,22 @@ P(x) = ∫₋∞ˣ p(t) dt`, legend: [
         }
         upd();
       } },
-    { type: 'text', html: `<p>What you did by dragging has a name: <b>[[inverse transform sampling]]</b>. Going from u back to x means solving <code>P(x) = u</code> for x. For <code>p(x) = 2x</code>, the area to the left of x is a triangle with base x and height 2x, so <code>P(x) = x²</code>, and solving <code>x² = u</code> gives <code>x = √u</code>.</p>` },
+    { type: 'text', html: `<figure class="tfig" data-fig="cdf-triangle"><svg viewBox="17 22 200 164" role="img" aria-label="The line p(x) = 2x rising from 0 to 2 over [0, 1]; the area under it to the left of x is a shaded triangle with base x and height 2x.">
+<path d="M40 160L136 160L136 88Z" fill="var(--ok)" fill-opacity=".18"/>
+<path class="grid" d="M40 100H200M40 40H200M200 160V40"/>
+<path d="M40 32V160H208" fill="none" stroke="var(--ink)" stroke-width="1.25"/>
+<path d="M136 160V88" stroke="var(--ok)" stroke-width="2"/>
+<path d="M40 160L200 40" stroke="var(--ray)" stroke-width="2"/>
+<text x="40" y="176" text-anchor="middle">0</text>
+<text class="strong" x="136" y="176" text-anchor="middle">x</text>
+<text x="200" y="176" text-anchor="middle">1</text>
+<text x="33" y="100" text-anchor="end" dominant-baseline="central">1</text>
+<text x="33" y="40" text-anchor="end" dominant-baseline="central">2</text>
+<text class="halo" x="142" y="124" dominant-baseline="central">2x</text>
+<text class="halo strong" x="110" y="140" text-anchor="middle" dominant-baseline="central">x²</text>
+<text x="156.8" y="66.4" text-anchor="end">p(x) = 2x</text>
+</svg><figcaption>The density p(x) = 2x is the orange line. The share of samples below x is the green area under it: a triangle with base x and height 2x, so its area is ½ · x · 2x = x².</figcaption></figure>
+<p>What you did by dragging has a name: <b>[[inverse transform sampling]]</b>. Going from u back to x means solving <code>P(x) = u</code> for x. For <code>p(x) = 2x</code>, the area to the left of x is a triangle with base x and height 2x <span class="nw">(see <button type="button" class="figref" data-fig="cdf-triangle">the figure</button>),</span> so <code>P(x) = x²</code>, and solving <code>x² = u</code> gives <code>x = √u</code>.</p>` },
     { type: 'math', formula: `x = P⁻¹(u)          example  p(x) = 2x:   P(x) = x²   ⇒   <span class="hl">x = √u</span>`, legend: [
       ['u', 'a uniform random number in [0, 1), from random() (the knob on the right axis)'],
       ['P⁻¹', 'the inverse of the CDF: given a level u, the x where the CDF reaches it'],
@@ -11420,8 +11593,26 @@ expect(near(top, 1 - 0.81, 0.01), 'P(X > 0.9) = 1 − 0.9² = 0.19 (got ' + top.
     ], answer: 2, explain: 'The CDF is ∫₀ˣ 3t² dt = x³. Setting x³ = u gives x = u^(1/3). Roots pull small u up toward 1, matching a density that grows with x.' },
 
     { type: 'h', text: 'Random directions on a hemisphere' },
-    { type: 'text', html: `<p>A path tracer needs random <b>directions</b>, not numbers. Picture the unit hemisphere above a surface, with the normal pointing up along z. A direction is a point on that dome. "Uniform" means every patch of the dome with the same area gets the same share of directions.</p>
-<p>A direction is described by two angles: θ (theta), the angle from the normal, and φ (phi), the angle around it. The tempting recipe is "pick θ uniformly in [0, 90°] and φ uniformly in [0, 360°]". Try it, and compare it with a second recipe: pick the <i>height</i> z uniformly in [0, 1].</p>` },
+    { type: 'text', html: `<figure class="tfig" data-fig="hemi-angles"><svg viewBox="16 22 202 160" role="img" aria-label="A dome over a flat disc, the normal n pointing straight up, and one direction ω from the centre to the dome: θ is its angle from n, φ the angle of its shadow on the disc, measured around n.">
+<path d="M26 140A86 29.4 0 0 1 198 140" fill="none" stroke="var(--mute)" stroke-width="1" stroke-dasharray="3 3"/>
+<path d="M26 140A86 29.4 0 0 0 198 140" fill="none" stroke="var(--ink)" stroke-width="1.5"/>
+<path d="M26 140A86 86 0 0 1 198 140" fill="none" stroke="var(--ink)" stroke-width="1.25"/>
+<path class="grid" d="M112 140L198 140"/>
+<path d="M112 140L163.9 153.9L163.9 101.9" fill="none" stroke="var(--mute)" stroke-width="1" stroke-dasharray="3 3"/>
+<path d="M112 140L112 47.4" stroke="var(--nrm)" stroke-width="2"/>
+<path d="M112 41.4L115.2 48.4L108.8 48.4Z" fill="var(--nrm)"/>
+<path d="M112 140L159.1 105.5" stroke="var(--ray)" stroke-width="2"/>
+<path d="M163.9 101.9L160.2 108.6L156.4 103.5Z" fill="var(--ray)"/>
+<path d="M112 115.8L113.5 116.2L114.9 116.8L116.4 117.5L117.8 118.3L119.2 119.3L120.6 120.3L121.9 121.5L123.2 122.7L124.4 124.1L125.5 125.5L126.6 127L127.6 128.6" fill="none" stroke="var(--ink)" stroke-width="1"/>
+<path d="M143 140L142.9 140.6L142.8 141.2L142.5 141.7L142.2 142.3L141.8 142.9L141.3 143.4L140.7 144L140 144.5L139.2 145.1L138.4 145.6L137.4 146L136.4 146.5" fill="none" stroke="var(--ink)" stroke-width="1"/>
+<circle cx="112" cy="140" r="2.5" fill="var(--ink)"/>
+<text x="120" y="47.4">n</text>
+<text class="strong" x="170.9" y="97.9">ω</text>
+<text class="halo" x="124.6" y="111.1" text-anchor="middle" dominant-baseline="central">θ</text>
+<text class="halo" x="154.7" y="145.8" text-anchor="middle" dominant-baseline="central">φ</text>
+</svg><figcaption>The direction ω (orange) runs from the centre to a point on the dome. θ is its tilt away from the normal n; φ is where its shadow on the disc points, measured around n from a fixed line (grey).</figcaption></figure>
+<p>A path tracer needs random <b>directions</b>, not numbers. Picture the unit hemisphere above a surface, with the normal pointing up along z. A direction is a point on that dome. "Uniform" means every patch of the dome with the same area gets the same share of directions.</p>
+<p>A direction is described by two angles: θ (theta), the angle from the normal, and φ (phi), the angle around it <span class="nw">(see <button type="button" class="figref" data-fig="hemi-angles">the figure</button>).</span> The tempting recipe is "pick θ uniformly in [0, 90°] and φ uniformly in [0, 360°]". Try it, and compare it with a second recipe: pick the <i>height</i> z uniformly in [0, 1].</p>` },
     { type: 'widget', title: 'Two ways to pick a random direction', caption: 'Left: 1500 random directions seen from the side, with the dome cut into five bands of equal height. Right: the share of directions in each band. Five bands of equal area should each get 20%. The highlighted band shows why equal heights mean equal areas.',
       setup(el, api) {
         const BANDS = 5;
@@ -11915,7 +12106,28 @@ Course.lesson({
         c.slider({ label: 'Floor albedo', min: 0, max: 1, step: 0.05, value: st.alb, format: v => v.toFixed(2), onInput: v => { st.alb = v; f.redraw(); } });
       } },
     { type: 'callout', kind: 'try', html: '<p>Drag the arrow from straight up toward the horizon: the contribution shrinks with cos θ even though the sky stays the same. Drag it onto the wall: the light comes from x′, and its value depends on how the wall itself is lit. Then set Patches to 1, 4, 16, 64 and watch the sum settle.</p>' },
-    { type: 'text', html: `<p>You just did everything the rendering equation says. Now name the pieces, one at a time.</p>` },
+    { type: 'text', html: `<figure class="tfig" data-fig="re-geometry"><svg viewBox="8 30 216 148" role="img" aria-label="A cross-section: point x on the floor with normal n; direction ωo goes up-right toward the camera, direction ωi goes up-left at angle θi from n and reaches the wall at x′; light leaves x′ along −ωi back toward x.">
+<path d="M18 150H214M40 150V40.4" fill="none" stroke="var(--ink)" stroke-width="1.5"/>
+<path d="M85.4 115.2L40 74.4M170.4 118.7L192.8 103.6" class="grid" stroke-dasharray="3 3"/>
+<path d="M124 150L124 90" stroke="var(--nrm)" stroke-width="2"/>
+<path d="M124 84L127.2 91L120.8 91Z" fill="var(--nrm)"/>
+<path d="M124 150L89.8 119.2M124 150L165.5 122" stroke="var(--ink)" stroke-width="1.5"/>
+<path d="M85.4 115.2L92.7 117.5L88.4 122.3ZM170.4 118.7L166.4 125.3L162.8 119.9Z" fill="var(--ink)"/>
+<path d="M40 74.4L68.2 99.8" stroke="var(--ray)" stroke-width="2"/>
+<path d="M72.7 103.8L65.4 101.5L69.6 96.7Z" fill="var(--ray)"/>
+<path d="M124 126A24 24 0 0 0 106.2 133.9" fill="none" stroke="var(--ink)" stroke-width="1"/>
+<rect x="193.8" y="94.1" width="13" height="9" rx="1.5" fill="none" stroke="var(--ink)" stroke-width="1.25" transform="rotate(-34 200.3 98.6)"/>
+<circle cx="124" cy="150" r="2.5" fill="var(--ink)"/>
+<circle cx="40" cy="74.4" r="2.5" fill="var(--ink)"/>
+<text class="strong" x="124" y="165" text-anchor="middle">x</text>
+<text class="strong" x="34" y="74.4" text-anchor="end" dominant-baseline="central">x′</text>
+<text x="131" y="90">n</text>
+<text class="halo" x="109.8" y="118" text-anchor="middle" dominant-baseline="central">θi</text>
+<text class="halo" x="89.4" y="129.2" text-anchor="middle">ωi</text>
+<text class="halo" x="172.4" y="134.7" text-anchor="middle">ωo</text>
+<text class="halo" x="60.7" y="117.8" text-anchor="middle">−ωi</text>
+</svg><figcaption>The symbols at one point x on the floor: ωo points to the camera (small box), ωi points to where light comes from, at angle θi from the normal n. Following ωi reaches x′ on the wall; the light leaves x′ in the opposite direction, −ωi (orange).</figcaption></figure>
+<p>You just did everything the rendering equation says. Now name the pieces, one at a time; every symbol sits in one picture <span class="nw">(see <button type="button" class="figref" data-fig="re-geometry">the figure</button>).</span></p>` },
     { type: 'steps', title: 'Building the equation', items: [
       { title: 'The question', html: `<p>A pixel wants to know the [[radiance]] arriving at the camera. Radiance is constant along a ray in empty space (lesson 9), so that is the same as the radiance <b>leaving</b> the first surface point <code>x</code> the camera ray hits, in the direction <code>ωo</code> pointing back at the camera. Call it <code>Lo(x, ωo)</code>. That is the unknown.</p>` },
       { title: 'Light the surface makes itself', html: `<p>Some surfaces glow: a lamp, a TV, lava. Add the radiance the point <b>emits</b> on its own: <code>Le(x, ωo)</code>. For everything in today's scenes it is 0, and only the sky emits.</p><pre>Lo(x, ωo) = Le(x, ωo) + …</pre>` },
@@ -12047,7 +12259,22 @@ uniform hemisphere:  <span class="hl">p</span> = 1 / (2π)       Lambert:  <span
 
     { type: 'h', text: 'Recursion = bounces, and why we follow a path, not a tree' },
     { type: 'text', html: `<p>To evaluate <code>Li</code> for our random direction we shoot a ray, find the next point <code>x′</code>, and estimate <code>Lo(x′)</code>, which picks another random direction, and so on. Each level of the recursion is one [[bounce]]. It stops when a ray escapes to the sky (whose radiance we know) or when we hit a bounce limit.</p>
-<p>Why only <b>one</b> direction per bounce? You could shoot 16 directions at each hit to get a better local estimate. But then the second bounce needs 16 × 16 = 256 rays, the fifth bounce a million. Kajiya's insight: the first bounce matters most, and averaging many <i>pixel samples</i> already averages the deeper bounces too. So each sample traces a single chain of rays: a <b>path</b>. Many cheap noisy paths beat one expensive exact tree.</p>` },
+<figure class="tfig wide" data-fig="tree-path"><svg viewBox="8 6 494 182" role="img" aria-label="Left: a tree of rays where every hit point sends 3 new rays, giving 3 and then 9 rays. Right: a path where every hit point sends just 1 ray, until the last one escapes.">
+<path d="M18 92H37M268 92H287" stroke="var(--mute)" stroke-width="1.25" stroke-dasharray="3 3"/>
+<path d="M40 92L120 42M40 92L120 92M40 92L120 142M120 42L205 25M120 42L205 42M120 42L205 59M120 92L205 75M120 92L205 92M120 92L205 109M120 142L205 125M120 142L205 142M120 142L205 159" fill="none" stroke="var(--ray)" stroke-width="1.5"/>
+<path d="M290 92L355 50L415 128L470 70L488.5 44.8" fill="none" stroke="var(--ray)" stroke-width="1.5"/>
+<path d="M492 40L490.4 47.5L485.3 43.8Z" fill="var(--ray)"/>
+<path d="M37.5 92a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0M117.5 42a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0M117.5 92a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0M117.5 142a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0M202.5 25a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0M202.5 42a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0M202.5 59a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0M202.5 75a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0M202.5 92a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0M202.5 109a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0M202.5 125a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0M202.5 142a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0M202.5 159a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0" fill="var(--ink)"/>
+<path d="M287.5 92a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0M352.5 50a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0M412.5 128a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0M467.5 70a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0" fill="var(--ink)"/>
+<text class="strong" x="40" y="18" text-anchor="middle">tree</text>
+<text class="strong" x="290" y="18" text-anchor="middle">path</text>
+<text x="120" y="182" text-anchor="middle">3</text>
+<text x="205" y="182" text-anchor="middle">9</text>
+<text x="355" y="182" text-anchor="middle">1</text>
+<text x="415" y="182" text-anchor="middle">1</text>
+<text x="470" y="182" text-anchor="middle">1</text>
+</svg><figcaption>Both start at the first hit point (left dot) of one camera ray (dashed). The tree sends several rays from every hit, drawn here with 3 instead of 16: 3, then 9, then 27. The path sends one ray per hit, so every bounce costs just 1 ray, until one escapes to the sky (arrow). Numbers under the dots count the rays at that bounce.</figcaption></figure>
+<p>Why only <b>one</b> direction per bounce? You could shoot 16 directions at each hit to get a better local estimate. But then the second bounce needs 16 × 16 = 256 rays, the fifth bounce a million. Kajiya's insight: the first bounce matters most, and averaging many <i>pixel samples</i> already averages the deeper bounces too. So each sample traces a single chain of rays: a <b>path</b>. Many cheap noisy paths beat one expensive exact tree <span class="nw">(see <button type="button" class="figref" data-fig="tree-path">the figure</button>).</span></p>` },
     { type: 'steps', title: 'Unrolling the recursion into a throughput', items: [
       { title: 'One bounce', html: `<p>With emission 0, a one-bounce estimate is <code>L ≈ w₁ · Li</code> where <code>w₁ = f · cos θ / p</code> is the <b>bounce weight</b> (for our matte surfaces: <code>2 · albedo · cos θ</code>).</p>` },
       { title: 'Two bounces', html: `<p><code>Li</code> itself is estimated at the next point: <code>Li ≈ w₂ · Li′</code>. So <code>L ≈ w₁ · w₂ · Li′</code>.</p>` },
@@ -14088,7 +14315,25 @@ Course.lesson({
       c.button({ label: 'New surface', onClick: () => { st.seed++; base = L13.profile(st.seed, N); upd(); } });
       upd();
     } },
-    { type: 'text', html: `<p>A tilted facet's shadow is its length times the cosine of its tilt, and for the facet normal h that cosine is n·h. So "the shadows tile the surface" becomes "add up facet area × (n·h) over all tilts and get exactly 1". In 3D, adding up over all tilts is an integral over directions, which is what the next formula writes down.</p>` },
+    { type: 'text', html: `<figure class="tfig" data-fig="facet-shadow"><svg viewBox="4 26 212 156" role="img" aria-label="One facet of length L tilted by angle theta above a flat surface; its shadow straight down has length L cos theta, and its normal h is tilted by the same theta from the surface normal n.">
+<line x1="14" y1="150" x2="206" y2="150" stroke="var(--ink)" stroke-width="1.5"/>
+<line x1="28" y1="150" x2="150.87" y2="150" stroke="var(--vio)" stroke-width="3.5"/>
+<line x1="150.87" y1="63.96" x2="150.87" y2="150" stroke="var(--mute)" stroke-width="1" stroke-dasharray="3 3"/>
+<line x1="28" y1="150" x2="150.87" y2="63.96" stroke="var(--ink)" stroke-width="2"/>
+<path d="M54 150A26 26 0 0 0 49.3 135.09" fill="none" stroke="var(--mute)" stroke-width="1"/>
+<text x="62" y="139" text-anchor="middle" dominant-baseline="central">θ</text>
+<line x1="89.44" y1="106.98" x2="89.44" y2="55.98" stroke="var(--mute)" stroke-width="1.25" stroke-dasharray="4 3"/>
+<path d="M89.44 48.98L85.94 55.98H92.94Z" fill="var(--mute)"/>
+<line x1="89.44" y1="106.98" x2="60.19" y2="65.2" stroke="var(--nrm)" stroke-width="2"/>
+<path d="M56.17 59.47L63.05 63.19L57.32 67.21Z" fill="var(--nrm)"/>
+<path d="M89.44 82.98A24 24 0 0 0 75.67 87.32" fill="none" stroke="var(--mute)" stroke-width="1"/>
+<text x="79" y="73" text-anchor="middle" dominant-baseline="central">θ</text>
+<text x="89.44" y="42" text-anchor="middle">n</text>
+<text x="50" y="57" text-anchor="end">h</text>
+<text x="99" y="121">L</text>
+<text class="strong" x="89.44" y="168" text-anchor="middle">L cos θ</text>
+</svg><figcaption>One facet of length L, tilted by θ. Its shadow straight down (violet) is L cos θ long. Its normal h leans away from the surface normal n by the same angle θ, so that cosine is n·h.</figcaption></figure>
+<p>A tilted facet's shadow is its length times the cosine of its tilt, and for the facet normal h that cosine is n·h <span class="nw">(see <button type="button" class="figref" data-fig="facet-shadow">the figure</button>).</span> So "the shadows tile the surface" becomes "add up facet area × (n·h) over all tilts and get exactly 1". In 3D, adding up over all tilts is an integral over directions, which is what the next formula writes down.</p>` },
     { type: 'math', formula: `∫  D(h) · (n·h)  dω<sub>h</sub>  =  1
 hemisphere`, legend: [
       ['∫ … dω<sub>h</sub>', 'add up over all facet directions h in the upper hemisphere (dω is a tiny patch of solid angle)'],
@@ -14296,7 +14541,25 @@ expect(near(G_smith(0.5, 0.8, 0.4), G1(0.5, 0.4) * G1(0.8, 0.4), 1e-9) && G_smit
     },
 
     { type: 'h', text: 'Fresnel: why edges shine' },
-    { type: 'text', html: `<p>The third term is an old friend from lesson 8: the [[fresnel effect|Fresnel effect]]. A surface reflects little light head-on and more and more toward grazing angles, up to a perfect mirror at 90°. The reading at 0° is called [[f0|F0]]. For a microfacet, the angle that matters is the one between the light and the <i>facet</i> normal h, so cos θ = v·h.</p>
+    { type: 'text', html: `<figure class="tfig" data-fig="fresnel-angle"><svg viewBox="2 26 216 136" role="img" aria-label="A facet with normal h at minus 15 degrees, the light direction l at minus 50 degrees and the eye direction v at 20 degrees; both l and v are 35 degrees from h.">
+<line x1="12" y1="150" x2="208" y2="150" stroke="var(--ink)" stroke-width="1.5"/>
+<line x1="110" y1="144" x2="110" y2="74" stroke="var(--mute)" stroke-width="1.25" stroke-dasharray="4 3"/>
+<path d="M79.36 118.29A40 40 0 0 1 99.65 105.36A40 40 0 0 1 123.68 106.41" fill="none" stroke="var(--mute)" stroke-width="1"/>
+<line x1="110" y1="144" x2="38.76" y2="84.22" stroke="var(--ray)" stroke-width="2"/>
+<path d="M33.4 79.72L41.01 81.54L36.51 86.9Z" fill="var(--ray)"/>
+<line x1="110" y1="144" x2="141.81" y2="56.61" stroke="var(--ok)" stroke-width="2"/>
+<path d="M144.2 50.03L145.1 57.81L138.52 55.41Z" fill="var(--ok)"/>
+<line x1="110" y1="144" x2="93.69" y2="83.15" stroke="var(--nrm)" stroke-width="2"/>
+<path d="M91.88 76.39L97.07 82.24L90.31 84.06Z" fill="var(--nrm)"/>
+<line x1="88.75" y1="149.69" x2="131.25" y2="138.31" stroke="var(--ink)" stroke-width="3" stroke-linecap="round"/>
+<text class="halo" x="83" y="101" text-anchor="middle" dominant-baseline="central">θ</text>
+<text class="halo" x="115" y="94" text-anchor="middle" dominant-baseline="central">θ</text>
+<text x="26" y="72" text-anchor="middle" dominant-baseline="central">l</text>
+<text x="148" y="40" text-anchor="middle" dominant-baseline="central">v</text>
+<text class="strong" x="88" y="65" text-anchor="middle" dominant-baseline="central">h</text>
+<text x="110" y="66" text-anchor="middle" dominant-baseline="central">n</text>
+</svg><figcaption>Light (l) at −50°, eye (v) at 20°: the facet that connects them has its normal h at −15°. Fresnel measures the angle from h, not from the surface normal n, and it is the same 35° on both sides.</figcaption></figure>
+<p>The third term is an old friend from lesson 8: the [[fresnel effect|Fresnel effect]]. A surface reflects little light head-on and more and more toward grazing angles, up to a perfect mirror at 90°. The reading at 0° is called [[f0|F0]]. For a microfacet, the angle that matters is measured from the <i>facet</i> normal h, not from the surface normal n. Since h lies exactly halfway between the light and the eye, both are at the same angle θ from it <span class="nw">(see <button type="button" class="figref" data-fig="fresnel-angle">the figure</button>),</span> so cos θ = v·h (or l·h, the same number).</p>
 <p>What is new here is metals. Pick a few materials below, and compare the non-metals with the metals.</p>` },
     { type: 'widget', title: 'Fresnel curves of real materials', caption: 'Pick a material. For non-metals the dashed line is the exact Fresnel equation and the solid line Schlick\'s approximation. For metals each colour channel has its own curve. The strip under the plot is the colour the reflection actually takes at each angle. Drag on the plot to read values.', setup(el, api) {
       const MATS = {
@@ -15287,7 +15550,22 @@ Course.lesson({
       else api.loop(dt => { addRays(3); flashes.forEach(fl => { fl.life -= dt; }); flashes = flashes.filter(fl => fl.life > 0); showCount(); f.redraw(); });
     } },
     { type: 'callout', kind: 'try', html: '<p>Start at a sun 10° across: a hit every hundred or so bounces, a grainy but usable strip. Shrink it to 0.5°: the second readout line counts thousands of bounces without a single hit, and the strip turns black with a few white sparks. Raise the samples per pixel: the sparks get denser, but the strip stays noisy for a long time. Leave next event estimation off for now.</p>' },
-    { type: 'text', html: `<p>The chance in the first readout line is easy to compute. Cosine sampling (lesson 12) favours directions near the normal, so a sun overhead is found more often than a sun near the horizon, and a disc of angular radius δ covers a share of about sin²δ of the hemisphere:</p>` },
+    { type: 'text', html: `<figure class="tfig" data-fig="sun-shadow"><svg viewBox="5 30 210 130" role="img" aria-label="Side view of the hemisphere of directions over a floor point: the sun is an orange cap of angular radius delta, at angle theta-s from the normal, and its shadow straight down on the flat base is an orange segment.">
+<line x1="110" y1="150" x2="110" y2="55" stroke="var(--mute)" stroke-width="1" stroke-dasharray="4 3"/>
+<path class="grid" d="M110 150L147.12 62.55M110 150L179.48 85.21"/>
+<line x1="110" y1="150" x2="164.49" y2="72.18" stroke="var(--mute)" stroke-width="1" stroke-dasharray="4 3"/>
+<path d="M15 150A95 95 0 0 1 205 150" fill="none" stroke="var(--ink)" stroke-width="1.25"/>
+<line x1="15" y1="150" x2="205" y2="150" stroke="var(--ink)" stroke-width="1.5"/>
+<path d="M147.12 62.55V150M179.48 85.21V150" fill="none" stroke="var(--ray)" stroke-width="1" stroke-dasharray="3 3"/>
+<path d="M147.12 62.55A95 95 0 0 1 179.48 85.21" fill="none" stroke="var(--ray)" stroke-width="4"/>
+<line x1="147.12" y1="150" x2="179.48" y2="150" stroke="var(--ray)" stroke-width="4"/>
+<path d="M110 120A30 30 0 0 1 127.21 125.43M145.56 99.21A62 62 0 0 1 155.34 107.72" fill="none" stroke="var(--mute)" stroke-width="1"/>
+<text class="halo" x="122.6" y="110" text-anchor="middle" dominant-baseline="central">θ<tspan font-size="8" dy="2">s</tspan></text>
+<text class="halo strong" x="158.5" y="94.2" text-anchor="middle" dominant-baseline="central">δ</text>
+<text x="110" y="47" text-anchor="middle">n</text>
+<circle cx="110" cy="150" r="3" fill="var(--ink)"/>
+</svg><figcaption>The sun (orange cap) drawn far bigger than it is. A cosine-sampled bounce is a point thrown uniformly on the flat base, then lifted to the dome, so it finds the sun only if the point lands in the sun's shadow below.</figcaption></figure>
+<p>The chance in the first readout line is easy to compute. Remember how cosine sampling works (lesson 12): throw a point uniformly onto the flat disc under the hemisphere, then lift it straight up to the dome. So a bounce finds the sun exactly when its point lands in the sun's shadow on that disc <span class="nw">(see <button type="button" class="figref" data-fig="sun-shadow">the figure</button>).</span> A sun disc of angular radius δ standing right overhead casts a round shadow of area about π sin²δ. Tilted θ<sub>s</sub> away from the normal, the shadow gets squashed by cos θ<sub>s</sub>, so a sun overhead is found more often than a sun near the horizon. Divide by the area π of the whole disc:</p>` },
     { type: 'math', formula: `P(cosine-sampled bounce hits the sun) = <span class="hl">sin²δ</span> · cos θ<sub>s</sub>
 
 real sun: δ = 0.27°  →  sin²δ ≈ 0.000022  →  1 bounce in ~46,000`, legend: [
@@ -15302,7 +15580,20 @@ real sun: δ = 0.27°  →  sin²δ ≈ 0.000022  →  1 bounce in ~46,000`, leg
     ], caption: 'The real sun overhead: P = 1/46,000 gives a relative noise of about 215 per sample. With N samples it drops to 215/√N, so a 10% error needs (215 / 0.1)² ≈ 4.6 million samples.' },
 
     { type: 'h', text: 'Next event estimation: aim at the light' },
-    { type: 'text', html: `<p>We know where the sun is. So why wait for luck? At every bounce, before choosing the next random direction, send one extra ray straight at a random point of the sun. If nothing blocks it (a [[shadow ray]]), add the sun's contribution right away. This is [[next event estimation]] (NEE): we estimate the "next event" of the path, reaching the light, directly.</p>
+    { type: 'text', html: `<figure class="tfig" data-fig="nee-path"><svg viewBox="2 0 216 176" role="img" aria-label="A path from the camera hits the floor at point 1, bounces to a ball at point 2 and leaves for the sky; from each of the two points a dashed green shadow ray goes straight to the sun.">
+<line x1="12" y1="150" x2="208" y2="150" stroke="var(--ink)" stroke-width="1.5"/>
+<circle cx="130" cy="124" r="26" fill="none" stroke="var(--ink)" stroke-width="1.5"/>
+<circle cx="40" cy="18" r="9" fill="var(--ray)" fill-opacity=".35" stroke="var(--ray)" stroke-width="1.5"/>
+<path d="M58 150L41.22 26.92M109.2 108.4L45.47 25.15" fill="none" stroke="var(--ok)" stroke-width="1.75" stroke-dasharray="5 3"/>
+<path d="M14 96L53.58 144.57M58 150L103.77 112.81M109.2 108.4L136.5 35.36" fill="none" stroke="var(--mute)" stroke-width="1.5"/>
+<path d="M58 150L56.29 142.36L50.87 146.78ZM109.2 108.4L105.98 115.53L101.56 110.09ZM138.95 28.8L139.78 36.58L133.22 34.13Z" fill="var(--mute)"/>
+<circle cx="14" cy="96" r="4" fill="var(--bg)" stroke="var(--ink)" stroke-width="1.25"/>
+<circle cx="58" cy="150" r="3" fill="var(--ink)"/>
+<circle cx="109.2" cy="108.4" r="3" fill="var(--ink)"/>
+<text class="strong" x="58" y="165" text-anchor="middle">1</text>
+<text class="halo strong" x="93" y="103" text-anchor="middle" dominant-baseline="central">2</text>
+</svg><figcaption>A path from the camera (hollow dot) bounces off the floor at 1 and the ball at 2, then flies off to the sky. At each bounce, NEE also sends a shadow ray (dashed green) straight at the sun; if nothing blocks it, the sun's light is added there and then.</figcaption></figure>
+<p>We know where the sun is. So why wait for luck? At every bounce, before choosing the next random direction, send one extra ray straight at a random point of the sun <span class="nw">(see <button type="button" class="figref" data-fig="nee-path">the figure</button>).</span> If nothing blocks it (a [[shadow ray]]), add the sun's contribution right away. This is [[next event estimation]] (NEE): we estimate the "next event" of the path, reaching the light, directly.</p>
 <p>It is still Monte Carlo: we pick a random direction inside the sun's disc, so we divide by the [[pdf]] of that choice. The simplest choice is "every direction inside the sun equally likely". That sounds trivial, but the obvious code for it is wrong. Compare two ways below.</p>` },
     { type: 'widget', title: 'Pick a point on the sun', caption: 'The sun seen face-on, with 600 random directions inside it. The dashed circle is at half the sun\'s radius and holds a quarter of its area. Switch between picking the angle from the centre uniformly and picking its cosine uniformly, and watch where the dots crowd. The orange dot follows the u₁, u₂ sliders.', setup(el, api) {
       const st = { rad: 10, mode: 'cos', u1: 0.6, u2: 0.2 };
@@ -18203,7 +18494,25 @@ Course.lesson({
       c.slider({ label: 'aperture a', min: 0, max: 0.5, step: 0.01, value: st.a, onInput: v => { st.a = v; f.redraw(); } });
       c.slider({ label: 'focus distance F', min: 1, max: 13, step: 0.1, value: st.F, format: v => v.toFixed(1), onInput: v => { st.F = v; f.redraw(); } });
     } },
-    { type: 'text', html: `<p>Move the pixel up and down: the further from the centre, the smaller <code>dot(d, forward)</code>, and the longer you must travel along d to reach the plane. That is the one formula of the recipe. So, for each sample:</p>` },
+    { type: 'text', html: `<figure class="tfig" data-fig="focus-distance"><svg viewBox="8 12 212 186" role="img" aria-label="Side view: a ray d leaves the camera tilted 30 degrees from forward; a unit step along d advances only dot(d, forward) forward, so reaching the focus plane at forward distance FOCUS takes FOCUS divided by dot(d, forward) along d.">
+<line x1="190" y1="22" x2="190" y2="150"stroke="var(--mute)" stroke-width="1.25" stroke-dasharray="5 4"/>
+<line x1="20" y1="150" x2="201" y2="150" stroke="var(--ink)" stroke-width="1.5"/>
+<path d="M208 150L200 146.5V153.5Z" fill="var(--ink)"/>
+<line x1="20" y1="150" x2="190" y2="51.85" stroke="var(--ray)" stroke-width="1.25"/>
+<line x1="80.62" y1="115" x2="80.62" y2="150" stroke="var(--mute)" stroke-width="1" stroke-dasharray="3 3"/>
+<line x1="20" y1="150" x2="80.62" y2="150" stroke="var(--nrm)" stroke-width="2.5"/>
+<line x1="20" y1="150" x2="73.69" y2="119" stroke="var(--ray)" stroke-width="2"/>
+<path d="M80.62 115L75.44 122.03L71.94 115.97Z" fill="var(--ray)"/>
+<circle cx="20" cy="150" r="3" fill="var(--ink)"/>
+<circle cx="190" cy="51.85" r="3.5" fill="var(--vio)"/>
+<path d="M20 180H190M20 175V185M190 175V185" stroke="var(--mute)" stroke-width="1"/>
+<text class="halo" x="105" y="184" text-anchor="middle">FOCUS</text>
+<text x="74" y="110" text-anchor="end">d</text>
+<text class="halo strong" x="126" y="80" text-anchor="end">FOCUS / dot(d, fwd)</text>
+<text x="50" y="165" text-anchor="middle">dot(d, fwd)</text>
+<text x="208" y="166" text-anchor="end">forward</text>
+</svg><figcaption>A step of length 1 along the tilted ray d (thick orange) moves you only dot(d, forward) (blue) towards the focus plane (dashed). The plane is FOCUS away in the forward direction, so the ray must run FOCUS / dot(d, forward) to reach it, at the focus point (violet).</figcaption></figure>
+<p>Move the pixel up and down: the further from the centre, the more d tilts away from <code>forward</code>. A step of length 1 along d then gets you only <code>dot(d, forward)</code> closer to the focus plane, so you must travel longer along d to reach it: <code>FOCUS / dot(d, forward)</code> <span class="nw">(see <button type="button" class="figref" data-fig="focus-distance">the figure</button>).</span> That is the one formula of the recipe. So, for each sample:</p>` },
     { type: 'steps', title: 'One thin-lens camera ray', items: [
       { title: 'Pinhole direction', html: `<p>Compute the usual ray <code>d</code> through the (jittered) pixel, as if the camera were a pinhole at <code>cam.pos</code>.</p>` },
       { title: 'Focus point', html: `<p>Follow it to the focus plane: the plane perpendicular to <code>forward</code> at distance <code>FOCUS</code>. Along d, the forward distance grows by <code>dot(d, forward)</code> per unit, so</p>${pre(`vec3 focusPoint = cam.pos + d * (FOCUS / dot(d, cam.forward));`)}<p>Every ray of this pixel must pass through this point. That is what “in focus” means.</p>` },

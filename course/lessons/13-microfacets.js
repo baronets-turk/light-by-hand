@@ -571,7 +571,25 @@ Course.lesson({
       c.button({ label: 'New surface', onClick: () => { st.seed++; base = L13.profile(st.seed, N); upd(); } });
       upd();
     } },
-    { type: 'text', html: `<p>A tilted facet's shadow is its length times the cosine of its tilt, and for the facet normal h that cosine is n·h. So "the shadows tile the surface" becomes "add up facet area × (n·h) over all tilts and get exactly 1". In 3D, adding up over all tilts is an integral over directions, which is what the next formula writes down.</p>` },
+    { type: 'text', html: `<figure class="tfig" data-fig="facet-shadow"><svg viewBox="4 26 212 156" role="img" aria-label="One facet of length L tilted by angle theta above a flat surface; its shadow straight down has length L cos theta, and its normal h is tilted by the same theta from the surface normal n.">
+<line x1="14" y1="150" x2="206" y2="150" stroke="var(--ink)" stroke-width="1.5"/>
+<line x1="28" y1="150" x2="150.87" y2="150" stroke="var(--vio)" stroke-width="3.5"/>
+<line x1="150.87" y1="63.96" x2="150.87" y2="150" stroke="var(--mute)" stroke-width="1" stroke-dasharray="3 3"/>
+<line x1="28" y1="150" x2="150.87" y2="63.96" stroke="var(--ink)" stroke-width="2"/>
+<path d="M54 150A26 26 0 0 0 49.3 135.09" fill="none" stroke="var(--mute)" stroke-width="1"/>
+<text x="62" y="139" text-anchor="middle" dominant-baseline="central">θ</text>
+<line x1="89.44" y1="106.98" x2="89.44" y2="55.98" stroke="var(--mute)" stroke-width="1.25" stroke-dasharray="4 3"/>
+<path d="M89.44 48.98L85.94 55.98H92.94Z" fill="var(--mute)"/>
+<line x1="89.44" y1="106.98" x2="60.19" y2="65.2" stroke="var(--nrm)" stroke-width="2"/>
+<path d="M56.17 59.47L63.05 63.19L57.32 67.21Z" fill="var(--nrm)"/>
+<path d="M89.44 82.98A24 24 0 0 0 75.67 87.32" fill="none" stroke="var(--mute)" stroke-width="1"/>
+<text x="79" y="73" text-anchor="middle" dominant-baseline="central">θ</text>
+<text x="89.44" y="42" text-anchor="middle">n</text>
+<text x="50" y="57" text-anchor="end">h</text>
+<text x="99" y="121">L</text>
+<text class="strong" x="89.44" y="168" text-anchor="middle">L cos θ</text>
+</svg><figcaption>One facet of length L, tilted by θ. Its shadow straight down (violet) is L cos θ long. Its normal h leans away from the surface normal n by the same angle θ, so that cosine is n·h.</figcaption></figure>
+<p>A tilted facet's shadow is its length times the cosine of its tilt, and for the facet normal h that cosine is n·h <span class="nw">(see <button type="button" class="figref" data-fig="facet-shadow">the figure</button>).</span> So "the shadows tile the surface" becomes "add up facet area × (n·h) over all tilts and get exactly 1". In 3D, adding up over all tilts is an integral over directions, which is what the next formula writes down.</p>` },
     { type: 'math', formula: `∫  D(h) · (n·h)  dω<sub>h</sub>  =  1
 hemisphere`, legend: [
       ['∫ … dω<sub>h</sub>', 'add up over all facet directions h in the upper hemisphere (dω is a tiny patch of solid angle)'],
@@ -779,7 +797,25 @@ expect(near(G_smith(0.5, 0.8, 0.4), G1(0.5, 0.4) * G1(0.8, 0.4), 1e-9) && G_smit
     },
 
     { type: 'h', text: 'Fresnel: why edges shine' },
-    { type: 'text', html: `<p>The third term is an old friend from lesson 8: the [[fresnel effect|Fresnel effect]]. A surface reflects little light head-on and more and more toward grazing angles, up to a perfect mirror at 90°. The reading at 0° is called [[f0|F0]]. For a microfacet, the angle that matters is the one between the light and the <i>facet</i> normal h, so cos θ = v·h.</p>
+    { type: 'text', html: `<figure class="tfig" data-fig="fresnel-angle"><svg viewBox="2 26 216 136" role="img" aria-label="A facet with normal h at minus 15 degrees, the light direction l at minus 50 degrees and the eye direction v at 20 degrees; both l and v are 35 degrees from h.">
+<line x1="12" y1="150" x2="208" y2="150" stroke="var(--ink)" stroke-width="1.5"/>
+<line x1="110" y1="144" x2="110" y2="74" stroke="var(--mute)" stroke-width="1.25" stroke-dasharray="4 3"/>
+<path d="M79.36 118.29A40 40 0 0 1 99.65 105.36A40 40 0 0 1 123.68 106.41" fill="none" stroke="var(--mute)" stroke-width="1"/>
+<line x1="110" y1="144" x2="38.76" y2="84.22" stroke="var(--ray)" stroke-width="2"/>
+<path d="M33.4 79.72L41.01 81.54L36.51 86.9Z" fill="var(--ray)"/>
+<line x1="110" y1="144" x2="141.81" y2="56.61" stroke="var(--ok)" stroke-width="2"/>
+<path d="M144.2 50.03L145.1 57.81L138.52 55.41Z" fill="var(--ok)"/>
+<line x1="110" y1="144" x2="93.69" y2="83.15" stroke="var(--nrm)" stroke-width="2"/>
+<path d="M91.88 76.39L97.07 82.24L90.31 84.06Z" fill="var(--nrm)"/>
+<line x1="88.75" y1="149.69" x2="131.25" y2="138.31" stroke="var(--ink)" stroke-width="3" stroke-linecap="round"/>
+<text class="halo" x="83" y="101" text-anchor="middle" dominant-baseline="central">θ</text>
+<text class="halo" x="115" y="94" text-anchor="middle" dominant-baseline="central">θ</text>
+<text x="26" y="72" text-anchor="middle" dominant-baseline="central">l</text>
+<text x="148" y="40" text-anchor="middle" dominant-baseline="central">v</text>
+<text class="strong" x="88" y="65" text-anchor="middle" dominant-baseline="central">h</text>
+<text x="110" y="66" text-anchor="middle" dominant-baseline="central">n</text>
+</svg><figcaption>Light (l) at −50°, eye (v) at 20°: the facet that connects them has its normal h at −15°. Fresnel measures the angle from h, not from the surface normal n, and it is the same 35° on both sides.</figcaption></figure>
+<p>The third term is an old friend from lesson 8: the [[fresnel effect|Fresnel effect]]. A surface reflects little light head-on and more and more toward grazing angles, up to a perfect mirror at 90°. The reading at 0° is called [[f0|F0]]. For a microfacet, the angle that matters is measured from the <i>facet</i> normal h, not from the surface normal n. Since h lies exactly halfway between the light and the eye, both are at the same angle θ from it <span class="nw">(see <button type="button" class="figref" data-fig="fresnel-angle">the figure</button>),</span> so cos θ = v·h (or l·h, the same number).</p>
 <p>What is new here is metals. Pick a few materials below, and compare the non-metals with the metals.</p>` },
     { type: 'widget', title: 'Fresnel curves of real materials', caption: 'Pick a material. For non-metals the dashed line is the exact Fresnel equation and the solid line Schlick\'s approximation. For metals each colour channel has its own curve. The strip under the plot is the colour the reflection actually takes at each angle. Drag on the plot to read values.', setup(el, api) {
       const MATS = {

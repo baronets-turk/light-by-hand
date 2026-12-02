@@ -250,7 +250,24 @@ Course.lesson({
       ['2π(1 − cos α)', 'the area of the cap the cone cuts out of the unit sphere (Archimedes: a cap of height h on a unit sphere has area 2πh, here h = 1 − cos α)'],
       ['π α²', 'for small cones the cap is nearly a flat disc of radius α'],
     ], caption: 'The solid angle of a cone. Check it on the buttons: α = 90° gives 2π(1 − 0) = 2π, α = 180° gives 2π(1 + 1) = 4π.' },
-    { type: 'text', html: `<p>For a small object at distance r, the patch is roughly its area divided by r² (and times the cosine if it is tilted): <code>Ω ≈ A cos θ / r²</code>. The Sun has radius 696,000 km and is 149.6 million km away: <code>Ω ≈ π · 696000² / 149600000² ≈ 6.8 · 10⁻⁵ sr</code>. One part in 185,000 of the sky sphere, yet it lights the whole world.</p>` },
+    { type: 'text', html: `<figure class="tfig" data-fig="small-patch"><svg viewBox="4 48 202 104" role="img" aria-label="A slice through the unit sphere around the eye: a small tilted plate far away is seen through a narrow cone, which cuts a short orange arc out of the unit circle.">
+<path class="grid" d="M29.4 57.7A45 45 0 0 1 29.4 142.3"/>
+<line x1="14" y1="100" x2="39.8" y2="63.1" stroke="var(--mute)" stroke-width="1"/>
+<line x1="14" y1="100" x2="174" y2="100" stroke="var(--mute)" stroke-width="1" stroke-dasharray="4 4"/>
+<path d="M14 100L194.6 75.5M14 100L153.4 124.5" fill="none" stroke="var(--mute)" stroke-width="1.25"/>
+<path d="M58.6 94A45 45 0 0 1 58.3 107.8" fill="none" stroke="var(--ray)" stroke-width="3"/>
+<line x1="153.4" y1="124.5" x2="194.6" y2="75.5" stroke="var(--ink)" stroke-width="1.75"/>
+<line x1="174" y1="100" x2="144.2" y2="74.9" stroke="var(--nrm)" stroke-width="2"/>
+<path d="M138.8 70.4L146.4 72.2L141.9 77.6Z" fill="var(--nrm)"/>
+<path d="M158 100A16 16 0 0 1 161.7 89.7" fill="none" stroke="var(--vio)" stroke-width="1.25"/>
+<circle cx="14" cy="100" r="3" fill="var(--ink)"/>
+<text x="33" y="80">1</text>
+<text class="halo" x="120" y="96" text-anchor="middle">r</text>
+<text class="halo" x="153.3" y="92.5" text-anchor="middle" dominant-baseline="central">θ</text>
+<text x="184" y="110" text-anchor="middle">A</text>
+<text class="halo strong" x="63" y="100" dominant-baseline="central">Ω</text>
+</svg><figcaption>A slice through the sphere of radius 1 around the eye. A small plate of area A at distance r, turned by θ away from facing the eye, fills a narrow cone that cuts the orange patch out of the sphere: about A cos θ / r².</figcaption></figure>
+<p>For a small object at distance r, the patch is roughly its area divided by r² (and times the cosine if it is tilted): <code>Ω ≈ A cos θ / r²</code> <span class="nw">(see <button type="button" class="figref" data-fig="small-patch">the figure</button>).</span> The Sun has radius 696,000 km and is 149.6 million km away: <code>Ω ≈ π · 696000² / 149600000² ≈ 6.8 · 10⁻⁵ sr</code>. One part in 185,000 of the sky sphere, yet it lights the whole world.</p>` },
     { type: 'quiz', q: 'You stand in the middle of a huge flat field under an overcast sky. What solid angle does the sky cover?', options: [
       { text: '4π sr', why: 'That is the whole sphere of directions, including the ground below you.' },
       '2π sr: the upper hemisphere',

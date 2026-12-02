@@ -408,7 +408,25 @@ expect(!near(f(side, cy), [1, 1, 1]), 'the disc is round: a point at u ≈ 0.48 
       }
       upd();
     } },
-    { type: 'text', html: `<p>Two things to notice. The height does not grow in step with the angle: 30° gives 0.58, but 60° gives 1.73, three times as much, and near 90° it shoots off to infinity. And the readout found h a second way: on the unit circle from lesson 3, the point at that angle is (cos, sin); shrink or stretch that triangle until its side along the eye’s axis is 1, and its height becomes sin / cos.</p>
+    { type: 'text', html: `<figure class="tfig" data-fig="tan-stretch"><svg viewBox="16 14 214 152" role="img" aria-label="Side view at 30 degrees: a small triangle under the unit circle with sides cos and sin, stretched along the ray until its bottom side is 1, where its height on the image plane is sin divided by cos.">
+<path class="grid" d="M180 140A150 150 0 0 0 126.42 25.09"/>
+<line x1="180" y1="30" x2="180" y2="150" stroke="var(--nrm)" stroke-width="1.5"/>
+<line x1="30" y1="140" x2="180" y2="140" stroke="var(--ink)" stroke-width="1.5"/>
+<line x1="159.9" y1="140" x2="159.9" y2="65" stroke="var(--mute)" stroke-width="1.25" stroke-dasharray="4 3"/>
+<line x1="180" y1="140" x2="180" y2="53.4" stroke="var(--ray)" stroke-width="2.5"/>
+<line x1="30" y1="140" x2="180" y2="53.4" stroke="var(--ray)" stroke-width="1.5"/>
+<path d="M58 140A28 28 0 0 0 54.25 126" fill="none" stroke="var(--vio)" stroke-width="1.5"/>
+<text x="64" y="134">30°</text>
+<circle cx="30" cy="140" r="3.5" fill="var(--ink)"/>
+<circle cx="159.9" cy="65" r="3" fill="var(--ink)"/>
+<circle cx="180" cy="53.4" r="3.5" fill="var(--ray)"/>
+<text class="halo" x="153" y="56" text-anchor="end">(cos, sin)</text>
+<text x="154" y="108" text-anchor="end">sin</text>
+<text x="159.9" y="155" text-anchor="middle">cos</text>
+<text x="181" y="155" text-anchor="middle">1</text>
+<text class="strong" x="186" y="100">sin/cos</text>
+</svg><figcaption>At 30°: the dashed triangle under the unit circle has bottom side cos = 0.87 and height sin = 0.5. Slide it out along the orange ray to the image plane (blue), where the bottom side is 1: every side grows by 1 / cos, so the height becomes sin / cos = 0.58.</figcaption></figure>
+<p>Two things to notice. The height does not grow in step with the angle: 30° gives 0.58, but 60° gives 1.73, three times as much, and near 90° it shoots off to infinity. And the readout found h a second way: on the unit circle from lesson 3, the point at that angle is (cos, sin); stretch that triangle along the ray until its side along the eye’s axis is 1, and its height becomes sin / cos <span class="nw">(see <button type="button" class="figref" data-fig="tan-stretch">the figure</button>).</span></p>
 <p>That ratio has a name: the <b>tangent</b>, tan. In a right triangle, tan(angle) = opposite side / adjacent side. Our adjacent side is 1, so tan is the half-height. Photographers and renderers describe the zoom by the full angle, the [[field of view]] (FOV). In this course FOV is the <b>vertical</b> angle, from the bottom edge to the top edge of the image, so the angle in the triangle is FOV / 2.</p>` },
     { type: 'math', formula: `half height of the image plane = <span class="hl">tan(fov / 2)</span>
 half width                     = aspect · tan(fov / 2)`, legend: [

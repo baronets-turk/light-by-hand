@@ -536,7 +536,19 @@ expect(near(lambert(__h([0, 0, 1], [0.8, 0.6, 0.2]), { dir: [0, 0, 1], color: [2
       });
       upd();
     } },
-    { type: 'text', html: `<p>One detail is still missing: where exactly the shadow ray starts. At <code>p</code>, you would think. But computers store numbers with limited precision. On a GPU a position is usually a [[float32]], which keeps about 7 significant digits: near 400 the closest representable numbers are 0.00003 apart. So the computed hit point is almost never exactly <i>on</i> the surface: half the time it lands a hair <i>under</i> it. The shadow ray then starts inside the surface, immediately hits it, and the point declares itself in shadow. The result is a speckled mess called [[shadow acne]].</p>` },
+    { type: 'text', html: `<figure class="tfig" data-fig="acne-start"><svg viewBox="0 33 214 112" role="img" aria-label="A floor seen edge-on: the stored hit point sits just below the floor line, and its shadow ray towards the sun crosses the floor at once and is blocked.">
+<rect x="10" y="95" width="194" height="40" fill="var(--ink)" fill-opacity=".06"/>
+<line x1="10" y1="95" x2="204" y2="95" stroke="var(--ink)" stroke-width="1.5"/>
+<line x1="97.1" y1="95" x2="150.1" y2="57.9" stroke="var(--mute)" stroke-width="1.25" stroke-dasharray="4 4"/>
+<line x1="60" y1="121" x2="97.1" y2="95" stroke="var(--bad)" stroke-width="2"/>
+<path d="M91.1 89L103.1 101M91.1 101L103.1 89" stroke="var(--bad)" stroke-width="2"/>
+<circle cx="158.3" cy="52.2" r="9" fill="var(--ray)" fill-opacity=".25" stroke="var(--ray)" stroke-width="1.5"/>
+<circle cx="60" cy="95" r="4.5" fill="var(--bg)" stroke="var(--ink)" stroke-width="1.5"/>
+<circle cx="60" cy="121" r="4.5" fill="var(--ink)"/>
+<text class="halo" x="51" y="88" text-anchor="end">p</text>
+<text class="halo strong" x="51" y="125" text-anchor="end">p′</text>
+</svg><figcaption>The floor seen edge-on. p is the exact hit; p′ is the point the computer stores, a hair below the floor (the gap is hugely exaggerated). The shadow ray from p′ towards the sun hits the floor at once (red cross), so the point counts as shadowed.</figcaption></figure>
+<p>One detail is still missing: where exactly the shadow ray starts. At <code>p</code>, you would think. But computers store numbers with limited precision. On a GPU a position is usually a [[float32]], which keeps about 7 significant digits: near 400 the closest representable numbers are 0.00003 apart. So the computed hit point is almost never exactly <i>on</i> the surface: half the time it lands a hair <i>under</i> it. The shadow ray then starts inside the surface, immediately hits it, and the point declares itself in <span class="nw">shadow (see <button type="button" class="figref" data-fig="acne-start">the figure</button>).</span> The result is a speckled mess called [[shadow acne]].</p>` },
     { type: 'widget', title: 'Shadow acne, live', caption: 'A sphere on a floor in a big world (coordinates in the hundreds, like a game level). The widget imitates 32-bit rounding by nudging every hit point by a tiny pseudo-random amount, up to half the float spacing (±0.000015). Slide ε from 0 upwards. Too small: acne. Too large: the shadow detaches near the contact point.', setup(el, api) {
       const V = api.v;
       const RW = 192, RH = 108, ULP = 3.05e-5;

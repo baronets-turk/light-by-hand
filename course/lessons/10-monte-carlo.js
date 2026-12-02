@@ -579,7 +579,22 @@ P(x) = ∫₋∞ˣ p(t) dt`, legend: [
         }
         upd();
       } },
-    { type: 'text', html: `<p>What you did by dragging has a name: <b>[[inverse transform sampling]]</b>. Going from u back to x means solving <code>P(x) = u</code> for x. For <code>p(x) = 2x</code>, the area to the left of x is a triangle with base x and height 2x, so <code>P(x) = x²</code>, and solving <code>x² = u</code> gives <code>x = √u</code>.</p>` },
+    { type: 'text', html: `<figure class="tfig" data-fig="cdf-triangle"><svg viewBox="17 22 200 164" role="img" aria-label="The line p(x) = 2x rising from 0 to 2 over [0, 1]; the area under it to the left of x is a shaded triangle with base x and height 2x.">
+<path d="M40 160L136 160L136 88Z" fill="var(--ok)" fill-opacity=".18"/>
+<path class="grid" d="M40 100H200M40 40H200M200 160V40"/>
+<path d="M40 32V160H208" fill="none" stroke="var(--ink)" stroke-width="1.25"/>
+<path d="M136 160V88" stroke="var(--ok)" stroke-width="2"/>
+<path d="M40 160L200 40" stroke="var(--ray)" stroke-width="2"/>
+<text x="40" y="176" text-anchor="middle">0</text>
+<text class="strong" x="136" y="176" text-anchor="middle">x</text>
+<text x="200" y="176" text-anchor="middle">1</text>
+<text x="33" y="100" text-anchor="end" dominant-baseline="central">1</text>
+<text x="33" y="40" text-anchor="end" dominant-baseline="central">2</text>
+<text class="halo" x="142" y="124" dominant-baseline="central">2x</text>
+<text class="halo strong" x="110" y="140" text-anchor="middle" dominant-baseline="central">x²</text>
+<text x="156.8" y="66.4" text-anchor="end">p(x) = 2x</text>
+</svg><figcaption>The density p(x) = 2x is the orange line. The share of samples below x is the green area under it: a triangle with base x and height 2x, so its area is ½ · x · 2x = x².</figcaption></figure>
+<p>What you did by dragging has a name: <b>[[inverse transform sampling]]</b>. Going from u back to x means solving <code>P(x) = u</code> for x. For <code>p(x) = 2x</code>, the area to the left of x is a triangle with base x and height 2x <span class="nw">(see <button type="button" class="figref" data-fig="cdf-triangle">the figure</button>),</span> so <code>P(x) = x²</code>, and solving <code>x² = u</code> gives <code>x = √u</code>.</p>` },
     { type: 'math', formula: `x = P⁻¹(u)          example  p(x) = 2x:   P(x) = x²   ⇒   <span class="hl">x = √u</span>`, legend: [
       ['u', 'a uniform random number in [0, 1), from random() (the knob on the right axis)'],
       ['P⁻¹', 'the inverse of the CDF: given a level u, the x where the CDF reaches it'],
@@ -636,8 +651,26 @@ expect(near(top, 1 - 0.81, 0.01), 'P(X > 0.9) = 1 − 0.9² = 0.19 (got ' + top.
     ], answer: 2, explain: 'The CDF is ∫₀ˣ 3t² dt = x³. Setting x³ = u gives x = u^(1/3). Roots pull small u up toward 1, matching a density that grows with x.' },
 
     { type: 'h', text: 'Random directions on a hemisphere' },
-    { type: 'text', html: `<p>A path tracer needs random <b>directions</b>, not numbers. Picture the unit hemisphere above a surface, with the normal pointing up along z. A direction is a point on that dome. "Uniform" means every patch of the dome with the same area gets the same share of directions.</p>
-<p>A direction is described by two angles: θ (theta), the angle from the normal, and φ (phi), the angle around it. The tempting recipe is "pick θ uniformly in [0, 90°] and φ uniformly in [0, 360°]". Try it, and compare it with a second recipe: pick the <i>height</i> z uniformly in [0, 1].</p>` },
+    { type: 'text', html: `<figure class="tfig" data-fig="hemi-angles"><svg viewBox="16 22 202 160" role="img" aria-label="A dome over a flat disc, the normal n pointing straight up, and one direction ω from the centre to the dome: θ is its angle from n, φ the angle of its shadow on the disc, measured around n.">
+<path d="M26 140A86 29.4 0 0 1 198 140" fill="none" stroke="var(--mute)" stroke-width="1" stroke-dasharray="3 3"/>
+<path d="M26 140A86 29.4 0 0 0 198 140" fill="none" stroke="var(--ink)" stroke-width="1.5"/>
+<path d="M26 140A86 86 0 0 1 198 140" fill="none" stroke="var(--ink)" stroke-width="1.25"/>
+<path class="grid" d="M112 140L198 140"/>
+<path d="M112 140L163.9 153.9L163.9 101.9" fill="none" stroke="var(--mute)" stroke-width="1" stroke-dasharray="3 3"/>
+<path d="M112 140L112 47.4" stroke="var(--nrm)" stroke-width="2"/>
+<path d="M112 41.4L115.2 48.4L108.8 48.4Z" fill="var(--nrm)"/>
+<path d="M112 140L159.1 105.5" stroke="var(--ray)" stroke-width="2"/>
+<path d="M163.9 101.9L160.2 108.6L156.4 103.5Z" fill="var(--ray)"/>
+<path d="M112 115.8L113.5 116.2L114.9 116.8L116.4 117.5L117.8 118.3L119.2 119.3L120.6 120.3L121.9 121.5L123.2 122.7L124.4 124.1L125.5 125.5L126.6 127L127.6 128.6" fill="none" stroke="var(--ink)" stroke-width="1"/>
+<path d="M143 140L142.9 140.6L142.8 141.2L142.5 141.7L142.2 142.3L141.8 142.9L141.3 143.4L140.7 144L140 144.5L139.2 145.1L138.4 145.6L137.4 146L136.4 146.5" fill="none" stroke="var(--ink)" stroke-width="1"/>
+<circle cx="112" cy="140" r="2.5" fill="var(--ink)"/>
+<text x="120" y="47.4">n</text>
+<text class="strong" x="170.9" y="97.9">ω</text>
+<text class="halo" x="124.6" y="111.1" text-anchor="middle" dominant-baseline="central">θ</text>
+<text class="halo" x="154.7" y="145.8" text-anchor="middle" dominant-baseline="central">φ</text>
+</svg><figcaption>The direction ω (orange) runs from the centre to a point on the dome. θ is its tilt away from the normal n; φ is where its shadow on the disc points, measured around n from a fixed line (grey).</figcaption></figure>
+<p>A path tracer needs random <b>directions</b>, not numbers. Picture the unit hemisphere above a surface, with the normal pointing up along z. A direction is a point on that dome. "Uniform" means every patch of the dome with the same area gets the same share of directions.</p>
+<p>A direction is described by two angles: θ (theta), the angle from the normal, and φ (phi), the angle around it <span class="nw">(see <button type="button" class="figref" data-fig="hemi-angles">the figure</button>).</span> The tempting recipe is "pick θ uniformly in [0, 90°] and φ uniformly in [0, 360°]". Try it, and compare it with a second recipe: pick the <i>height</i> z uniformly in [0, 1].</p>` },
     { type: 'widget', title: 'Two ways to pick a random direction', caption: 'Left: 1500 random directions seen from the side, with the dome cut into five bands of equal height. Right: the share of directions in each band. Five bands of equal area should each get 20%. The highlighted band shows why equal heights mean equal areas.',
       setup(el, api) {
         const BANDS = 5;

@@ -245,7 +245,23 @@ Course.lesson({
       upd();
     } },
     { type: 'text', html: `<p>With the box unticked, the readout replaced “q.y − o.y” by a dot product with n and “d.y” by d·n. That is all the general formula does: the dot product with a unit vector measures how far something reaches <i>along</i> that vector (lesson 3). For the flat floor n = (0, 1, 0), and the dot product just picks out y.</p>
-<p>Now the formula. Describe the plane by any point q on it and its normal n. A point p lies on the plane when the arrow from q to p runs <i>along</i> the plane, which means it is perpendicular to n:</p>` },
+<figure class="tfig" data-fig="plane-perp"><svg viewBox="6 20 210 120" role="img" aria-label="A tilted plane seen edge-on with point q and normal n: the arrow from q to a point p on the plane is perpendicular to n; the arrow to a point p-prime off the plane reaches along n.">
+<line x1="16.87" y1="124.24" x2="205.23" y2="73.77" stroke="var(--ink)" stroke-width="1.5"/>
+<path d="M77.73 107.93L75.66 100.2L67.93 102.27" fill="none" stroke="var(--ink)" stroke-width="1"/>
+<line x1="145.29" y1="43.24" x2="156.93" y2="86.71" stroke="var(--mute)" stroke-width="1.25" stroke-dasharray="4 3"/>
+<line x1="70" y1="110" x2="56.54" y2="59.77" stroke="var(--nrm)" stroke-width="2"/>
+<path d="M54.47 52.04L60.41 58.74L52.68 60.81Z" fill="var(--nrm)"/>
+<line x1="70" y1="110" x2="168.52" y2="83.6" stroke="var(--ok)" stroke-width="2"/>
+<path d="M176.25 81.53L169.56 87.46L167.49 79.74Z" fill="var(--ok)"/>
+<line x1="70" y1="110" x2="139.3" y2="48.55" stroke="var(--bad)" stroke-width="2"/>
+<path d="M145.29 43.24L141.95 51.54L136.65 45.55Z" fill="var(--bad)"/>
+<circle cx="70" cy="110" r="3.5" fill="var(--ink)"/>
+<text class="strong" x="70" y="128" text-anchor="middle">q</text>
+<text x="46" y="52" text-anchor="end">n</text>
+<text x="182" y="99">p</text>
+<text x="151" y="38">p′</text>
+</svg><figcaption>The plane seen edge-on. The green arrow from q to p lies in the plane, at a right angle to the normal n: (p − q) · n = 0. The red arrow to p′, off the plane, also reaches along n (dashed), so its dot product with n is not 0.</figcaption></figure>
+<p>Now the formula. Describe the plane by any point q on it and its normal n. A point p lies on the plane when the arrow from q to p runs <i>along</i> the plane, which means it is perpendicular to n <span class="nw">(see <button type="button" class="figref" data-fig="plane-perp">the figure</button>):</span></p>` },
     { type: 'math', formula: `(p − <span class="hb">q</span>) · <span class="hv">n</span> = 0`, legend: [
       ['q', 'any one point on the plane (for a floor: (0, 0, 0))'],
       ['n', 'the plane’s normal (for a floor: (0, 1, 0), straight up)'],
@@ -1031,7 +1047,21 @@ expect(Array.isArray(c) && c[2] > c[0], 'the top-left pixel is sky (blue dominat
       }
       paint(); upd();
     } },
-    { type: 'text', html: `<p>Cost grows linearly with the number of objects, and real scenes have millions. The fix is the same idea as a database index or a binary search tree: group nearby objects inside a box, group those boxes inside bigger boxes, and so on. A ray that misses a box (one slab test!) skips everything inside it. This is a [[bvh|bounding volume hierarchy]], and it turns N tests into roughly log₂(N). For a million triangles, that is about 20 levels instead of a million tests. Lesson 19 covers how production renderers build them.</p>` },
+    { type: 'text', html: `<figure class="tfig" data-fig="bvh-boxes"><svg viewBox="0 10 216 136" role="img" aria-label="Six balls in two groups, each group in its own box, both boxes inside one big box. The ray passes through the big box and the left box but misses the right box.">
+<rect x="30" y="20" width="176" height="110" fill="none" stroke="var(--ink)" stroke-width="1.25"/>
+<rect x="42" y="58" width="68" height="62" fill="none" stroke="var(--ink)" stroke-width="1.5"/>
+<rect x="124" y="30" width="72" height="56" fill="none" stroke="var(--mute)" stroke-width="1.25" stroke-dasharray="4 3"/>
+<g fill="var(--ink)" fill-opacity=".12" stroke="var(--ink)" stroke-width="1.25">
+<circle cx="60" cy="78" r="9"/><circle cx="88" cy="104" r="10"/><circle cx="92" cy="74" r="7"/>
+</g>
+<g fill="none" stroke="var(--mute)" stroke-width="1.25">
+<circle cx="146" cy="50" r="9"/><circle cx="174" cy="66" r="10"/><circle cx="180" cy="44" r="7"/>
+</g>
+<line x1="10" y1="50" x2="119.6" y2="132.2" stroke="var(--ray)" stroke-width="2"/>
+<path d="M126 137L117.2 135.4L122 129Z" fill="var(--ray)"/>
+<text class="strong" x="160" y="104" text-anchor="middle">skipped</text>
+</svg><figcaption>Six objects, grouped into two boxes inside one big box. The ray passes through the big box and the left box, so only the three objects on the left are tested. It misses the right box: one slab test, and its three objects are skipped.</figcaption></figure>
+<p>Cost grows linearly with the number of objects, and real scenes have millions. The fix is the same idea as a database index or a binary search tree: group nearby objects inside a box, group those boxes inside bigger boxes, and so on. A ray that misses a box (one slab test!) skips everything inside it <span class="nw">(see <button type="button" class="figref" data-fig="bvh-boxes">the figure</button>).</span> This is a [[bvh|bounding volume hierarchy]], and it turns N tests into roughly log₂(N). For a million triangles, that is about 20 levels instead of a million tests. Lesson 19 covers how production renderers build them.</p>` },
     { type: 'callout', kind: 'nerd', title: 'Where the time really goes', html: `<p>Profiles of production renderers routinely show most of the time spent in ray traversal and intersection, not in the physics of light. That is why GPU vendors added dedicated hardware for exactly two operations: ray–box (the slab test you just wrote) and ray–triangle. Everything else in a path tracer is ordinary arithmetic.</p>` },
     { type: 'quiz', q: 'Why does <code>intersect</code> return the hit with the smallest t, rather than, say, the first object in the list that is hit?', options: [
       { text: 'Because it is faster', why: 'It is not faster: you must test every object either way to know which is nearest.' },

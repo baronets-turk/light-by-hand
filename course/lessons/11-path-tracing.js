@@ -243,7 +243,28 @@ Course.lesson({
         c.slider({ label: 'Floor albedo', min: 0, max: 1, step: 0.05, value: st.alb, format: v => v.toFixed(2), onInput: v => { st.alb = v; f.redraw(); } });
       } },
     { type: 'callout', kind: 'try', html: '<p>Drag the arrow from straight up toward the horizon: the contribution shrinks with cos θ even though the sky stays the same. Drag it onto the wall: the light comes from x′, and its value depends on how the wall itself is lit. Then set Patches to 1, 4, 16, 64 and watch the sum settle.</p>' },
-    { type: 'text', html: `<p>You just did everything the rendering equation says. Now name the pieces, one at a time.</p>` },
+    { type: 'text', html: `<figure class="tfig" data-fig="re-geometry"><svg viewBox="8 30 216 148" role="img" aria-label="A cross-section: point x on the floor with normal n; direction ωo goes up-right toward the camera, direction ωi goes up-left at angle θi from n and reaches the wall at x′; light leaves x′ along −ωi back toward x.">
+<path d="M18 150H214M40 150V40.4" fill="none" stroke="var(--ink)" stroke-width="1.5"/>
+<path d="M85.4 115.2L40 74.4M170.4 118.7L192.8 103.6" class="grid" stroke-dasharray="3 3"/>
+<path d="M124 150L124 90" stroke="var(--nrm)" stroke-width="2"/>
+<path d="M124 84L127.2 91L120.8 91Z" fill="var(--nrm)"/>
+<path d="M124 150L89.8 119.2M124 150L165.5 122" stroke="var(--ink)" stroke-width="1.5"/>
+<path d="M85.4 115.2L92.7 117.5L88.4 122.3ZM170.4 118.7L166.4 125.3L162.8 119.9Z" fill="var(--ink)"/>
+<path d="M40 74.4L68.2 99.8" stroke="var(--ray)" stroke-width="2"/>
+<path d="M72.7 103.8L65.4 101.5L69.6 96.7Z" fill="var(--ray)"/>
+<path d="M124 126A24 24 0 0 0 106.2 133.9" fill="none" stroke="var(--ink)" stroke-width="1"/>
+<rect x="193.8" y="94.1" width="13" height="9" rx="1.5" fill="none" stroke="var(--ink)" stroke-width="1.25" transform="rotate(-34 200.3 98.6)"/>
+<circle cx="124" cy="150" r="2.5" fill="var(--ink)"/>
+<circle cx="40" cy="74.4" r="2.5" fill="var(--ink)"/>
+<text class="strong" x="124" y="165" text-anchor="middle">x</text>
+<text class="strong" x="34" y="74.4" text-anchor="end" dominant-baseline="central">x′</text>
+<text x="131" y="90">n</text>
+<text class="halo" x="109.8" y="118" text-anchor="middle" dominant-baseline="central">θi</text>
+<text class="halo" x="89.4" y="129.2" text-anchor="middle">ωi</text>
+<text class="halo" x="172.4" y="134.7" text-anchor="middle">ωo</text>
+<text class="halo" x="60.7" y="117.8" text-anchor="middle">−ωi</text>
+</svg><figcaption>The symbols at one point x on the floor: ωo points to the camera (small box), ωi points to where light comes from, at angle θi from the normal n. Following ωi reaches x′ on the wall; the light leaves x′ in the opposite direction, −ωi (orange).</figcaption></figure>
+<p>You just did everything the rendering equation says. Now name the pieces, one at a time; every symbol sits in one picture <span class="nw">(see <button type="button" class="figref" data-fig="re-geometry">the figure</button>).</span></p>` },
     { type: 'steps', title: 'Building the equation', items: [
       { title: 'The question', html: `<p>A pixel wants to know the [[radiance]] arriving at the camera. Radiance is constant along a ray in empty space (lesson 9), so that is the same as the radiance <b>leaving</b> the first surface point <code>x</code> the camera ray hits, in the direction <code>ωo</code> pointing back at the camera. Call it <code>Lo(x, ωo)</code>. That is the unknown.</p>` },
       { title: 'Light the surface makes itself', html: `<p>Some surfaces glow: a lamp, a TV, lava. Add the radiance the point <b>emits</b> on its own: <code>Le(x, ωo)</code>. For everything in today's scenes it is 0, and only the sky emits.</p><pre>Lo(x, ωo) = Le(x, ωo) + …</pre>` },
@@ -375,7 +396,22 @@ uniform hemisphere:  <span class="hl">p</span> = 1 / (2π)       Lambert:  <span
 
     { type: 'h', text: 'Recursion = bounces, and why we follow a path, not a tree' },
     { type: 'text', html: `<p>To evaluate <code>Li</code> for our random direction we shoot a ray, find the next point <code>x′</code>, and estimate <code>Lo(x′)</code>, which picks another random direction, and so on. Each level of the recursion is one [[bounce]]. It stops when a ray escapes to the sky (whose radiance we know) or when we hit a bounce limit.</p>
-<p>Why only <b>one</b> direction per bounce? You could shoot 16 directions at each hit to get a better local estimate. But then the second bounce needs 16 × 16 = 256 rays, the fifth bounce a million. Kajiya's insight: the first bounce matters most, and averaging many <i>pixel samples</i> already averages the deeper bounces too. So each sample traces a single chain of rays: a <b>path</b>. Many cheap noisy paths beat one expensive exact tree.</p>` },
+<figure class="tfig wide" data-fig="tree-path"><svg viewBox="8 6 494 182" role="img" aria-label="Left: a tree of rays where every hit point sends 3 new rays, giving 3 and then 9 rays. Right: a path where every hit point sends just 1 ray, until the last one escapes.">
+<path d="M18 92H37M268 92H287" stroke="var(--mute)" stroke-width="1.25" stroke-dasharray="3 3"/>
+<path d="M40 92L120 42M40 92L120 92M40 92L120 142M120 42L205 25M120 42L205 42M120 42L205 59M120 92L205 75M120 92L205 92M120 92L205 109M120 142L205 125M120 142L205 142M120 142L205 159" fill="none" stroke="var(--ray)" stroke-width="1.5"/>
+<path d="M290 92L355 50L415 128L470 70L488.5 44.8" fill="none" stroke="var(--ray)" stroke-width="1.5"/>
+<path d="M492 40L490.4 47.5L485.3 43.8Z" fill="var(--ray)"/>
+<path d="M37.5 92a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0M117.5 42a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0M117.5 92a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0M117.5 142a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0M202.5 25a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0M202.5 42a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0M202.5 59a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0M202.5 75a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0M202.5 92a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0M202.5 109a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0M202.5 125a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0M202.5 142a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0M202.5 159a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0" fill="var(--ink)"/>
+<path d="M287.5 92a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0M352.5 50a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0M412.5 128a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0M467.5 70a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0" fill="var(--ink)"/>
+<text class="strong" x="40" y="18" text-anchor="middle">tree</text>
+<text class="strong" x="290" y="18" text-anchor="middle">path</text>
+<text x="120" y="182" text-anchor="middle">3</text>
+<text x="205" y="182" text-anchor="middle">9</text>
+<text x="355" y="182" text-anchor="middle">1</text>
+<text x="415" y="182" text-anchor="middle">1</text>
+<text x="470" y="182" text-anchor="middle">1</text>
+</svg><figcaption>Both start at the first hit point (left dot) of one camera ray (dashed). The tree sends several rays from every hit, drawn here with 3 instead of 16: 3, then 9, then 27. The path sends one ray per hit, so every bounce costs just 1 ray, until one escapes to the sky (arrow). Numbers under the dots count the rays at that bounce.</figcaption></figure>
+<p>Why only <b>one</b> direction per bounce? You could shoot 16 directions at each hit to get a better local estimate. But then the second bounce needs 16 × 16 = 256 rays, the fifth bounce a million. Kajiya's insight: the first bounce matters most, and averaging many <i>pixel samples</i> already averages the deeper bounces too. So each sample traces a single chain of rays: a <b>path</b>. Many cheap noisy paths beat one expensive exact tree <span class="nw">(see <button type="button" class="figref" data-fig="tree-path">the figure</button>).</span></p>` },
     { type: 'steps', title: 'Unrolling the recursion into a throughput', items: [
       { title: 'One bounce', html: `<p>With emission 0, a one-bounce estimate is <code>L ≈ w₁ · Li</code> where <code>w₁ = f · cos θ / p</code> is the <b>bounce weight</b> (for our matte surfaces: <code>2 · albedo · cos θ</code>).</p>` },
       { title: 'Two bounces', html: `<p><code>Li</code> itself is estimated at the next point: <code>Li ≈ w₂ · Li′</code>. So <code>L ≈ w₁ · w₂ · Li′</code>.</p>` },

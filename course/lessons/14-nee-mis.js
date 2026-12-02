@@ -411,7 +411,22 @@ Course.lesson({
       else api.loop(dt => { addRays(3); flashes.forEach(fl => { fl.life -= dt; }); flashes = flashes.filter(fl => fl.life > 0); showCount(); f.redraw(); });
     } },
     { type: 'callout', kind: 'try', html: '<p>Start at a sun 10° across: a hit every hundred or so bounces, a grainy but usable strip. Shrink it to 0.5°: the second readout line counts thousands of bounces without a single hit, and the strip turns black with a few white sparks. Raise the samples per pixel: the sparks get denser, but the strip stays noisy for a long time. Leave next event estimation off for now.</p>' },
-    { type: 'text', html: `<p>The chance in the first readout line is easy to compute. Cosine sampling (lesson 12) favours directions near the normal, so a sun overhead is found more often than a sun near the horizon, and a disc of angular radius δ covers a share of about sin²δ of the hemisphere:</p>` },
+    { type: 'text', html: `<figure class="tfig" data-fig="sun-shadow"><svg viewBox="5 30 210 130" role="img" aria-label="Side view of the hemisphere of directions over a floor point: the sun is an orange cap of angular radius delta, at angle theta-s from the normal, and its shadow straight down on the flat base is an orange segment.">
+<line x1="110" y1="150" x2="110" y2="55" stroke="var(--mute)" stroke-width="1" stroke-dasharray="4 3"/>
+<path class="grid" d="M110 150L147.12 62.55M110 150L179.48 85.21"/>
+<line x1="110" y1="150" x2="164.49" y2="72.18" stroke="var(--mute)" stroke-width="1" stroke-dasharray="4 3"/>
+<path d="M15 150A95 95 0 0 1 205 150" fill="none" stroke="var(--ink)" stroke-width="1.25"/>
+<line x1="15" y1="150" x2="205" y2="150" stroke="var(--ink)" stroke-width="1.5"/>
+<path d="M147.12 62.55V150M179.48 85.21V150" fill="none" stroke="var(--ray)" stroke-width="1" stroke-dasharray="3 3"/>
+<path d="M147.12 62.55A95 95 0 0 1 179.48 85.21" fill="none" stroke="var(--ray)" stroke-width="4"/>
+<line x1="147.12" y1="150" x2="179.48" y2="150" stroke="var(--ray)" stroke-width="4"/>
+<path d="M110 120A30 30 0 0 1 127.21 125.43M145.56 99.21A62 62 0 0 1 155.34 107.72" fill="none" stroke="var(--mute)" stroke-width="1"/>
+<text class="halo" x="122.6" y="110" text-anchor="middle" dominant-baseline="central">θ<tspan font-size="8" dy="2">s</tspan></text>
+<text class="halo strong" x="158.5" y="94.2" text-anchor="middle" dominant-baseline="central">δ</text>
+<text x="110" y="47" text-anchor="middle">n</text>
+<circle cx="110" cy="150" r="3" fill="var(--ink)"/>
+</svg><figcaption>The sun (orange cap) drawn far bigger than it is. A cosine-sampled bounce is a point thrown uniformly on the flat base, then lifted to the dome, so it finds the sun only if the point lands in the sun's shadow below.</figcaption></figure>
+<p>The chance in the first readout line is easy to compute. Remember how cosine sampling works (lesson 12): throw a point uniformly onto the flat disc under the hemisphere, then lift it straight up to the dome. So a bounce finds the sun exactly when its point lands in the sun's shadow on that disc <span class="nw">(see <button type="button" class="figref" data-fig="sun-shadow">the figure</button>).</span> A sun disc of angular radius δ standing right overhead casts a round shadow of area about π sin²δ. Tilted θ<sub>s</sub> away from the normal, the shadow gets squashed by cos θ<sub>s</sub>, so a sun overhead is found more often than a sun near the horizon. Divide by the area π of the whole disc:</p>` },
     { type: 'math', formula: `P(cosine-sampled bounce hits the sun) = <span class="hl">sin²δ</span> · cos θ<sub>s</sub>
 
 real sun: δ = 0.27°  →  sin²δ ≈ 0.000022  →  1 bounce in ~46,000`, legend: [
@@ -426,7 +441,20 @@ real sun: δ = 0.27°  →  sin²δ ≈ 0.000022  →  1 bounce in ~46,000`, leg
     ], caption: 'The real sun overhead: P = 1/46,000 gives a relative noise of about 215 per sample. With N samples it drops to 215/√N, so a 10% error needs (215 / 0.1)² ≈ 4.6 million samples.' },
 
     { type: 'h', text: 'Next event estimation: aim at the light' },
-    { type: 'text', html: `<p>We know where the sun is. So why wait for luck? At every bounce, before choosing the next random direction, send one extra ray straight at a random point of the sun. If nothing blocks it (a [[shadow ray]]), add the sun's contribution right away. This is [[next event estimation]] (NEE): we estimate the "next event" of the path, reaching the light, directly.</p>
+    { type: 'text', html: `<figure class="tfig" data-fig="nee-path"><svg viewBox="2 0 216 176" role="img" aria-label="A path from the camera hits the floor at point 1, bounces to a ball at point 2 and leaves for the sky; from each of the two points a dashed green shadow ray goes straight to the sun.">
+<line x1="12" y1="150" x2="208" y2="150" stroke="var(--ink)" stroke-width="1.5"/>
+<circle cx="130" cy="124" r="26" fill="none" stroke="var(--ink)" stroke-width="1.5"/>
+<circle cx="40" cy="18" r="9" fill="var(--ray)" fill-opacity=".35" stroke="var(--ray)" stroke-width="1.5"/>
+<path d="M58 150L41.22 26.92M109.2 108.4L45.47 25.15" fill="none" stroke="var(--ok)" stroke-width="1.75" stroke-dasharray="5 3"/>
+<path d="M14 96L53.58 144.57M58 150L103.77 112.81M109.2 108.4L136.5 35.36" fill="none" stroke="var(--mute)" stroke-width="1.5"/>
+<path d="M58 150L56.29 142.36L50.87 146.78ZM109.2 108.4L105.98 115.53L101.56 110.09ZM138.95 28.8L139.78 36.58L133.22 34.13Z" fill="var(--mute)"/>
+<circle cx="14" cy="96" r="4" fill="var(--bg)" stroke="var(--ink)" stroke-width="1.25"/>
+<circle cx="58" cy="150" r="3" fill="var(--ink)"/>
+<circle cx="109.2" cy="108.4" r="3" fill="var(--ink)"/>
+<text class="strong" x="58" y="165" text-anchor="middle">1</text>
+<text class="halo strong" x="93" y="103" text-anchor="middle" dominant-baseline="central">2</text>
+</svg><figcaption>A path from the camera (hollow dot) bounces off the floor at 1 and the ball at 2, then flies off to the sky. At each bounce, NEE also sends a shadow ray (dashed green) straight at the sun; if nothing blocks it, the sun's light is added there and then.</figcaption></figure>
+<p>We know where the sun is. So why wait for luck? At every bounce, before choosing the next random direction, send one extra ray straight at a random point of the sun <span class="nw">(see <button type="button" class="figref" data-fig="nee-path">the figure</button>).</span> If nothing blocks it (a [[shadow ray]]), add the sun's contribution right away. This is [[next event estimation]] (NEE): we estimate the "next event" of the path, reaching the light, directly.</p>
 <p>It is still Monte Carlo: we pick a random direction inside the sun's disc, so we divide by the [[pdf]] of that choice. The simplest choice is "every direction inside the sun equally likely". That sounds trivial, but the obvious code for it is wrong. Compare two ways below.</p>` },
     { type: 'widget', title: 'Pick a point on the sun', caption: 'The sun seen face-on, with 600 random directions inside it. The dashed circle is at half the sun\'s radius and holds a quarter of its area. Switch between picking the angle from the centre uniformly and picking its cosine uniformly, and watch where the dots crowd. The orange dot follows the u₁, u₂ sliders.', setup(el, api) {
       const st = { rad: 10, mode: 'cos', u1: 0.6, u2: 0.2 };

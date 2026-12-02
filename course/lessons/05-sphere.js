@@ -325,7 +325,31 @@ t₁ = −b − √h     t₂ = −b + √h    (t₁ ≤ t₂)`, legend: [
     ], answer: 0, explain: 'h = r² − (closest distance)². Negative h means the closest the line ever gets to the centre is more than r. You can reject the ray right there, before computing any square root: most rays in a scene miss most objects, so this early exit is the common case.' },
 
     { type: 'h', text: 'Which root? Inside and behind' },
-    { type: 'text', html: `<p>Two roots, t₁ ≤ t₂. Only positive t is in front of the ray. That leaves three cases, and every one of them happens in a real renderer:</p>` },
+    { type: 'text', html: `<figure class="tfig wide" data-fig="root-cases"><svg viewBox="2 14 506 116" role="img" aria-label="Three rays and balls: the ball in front with both hits ahead, the ray starting inside the ball with one hit behind and one ahead, and the ball behind the ray with both hits behind.">
+<circle cx="100" cy="60" r="30" fill="none" stroke="var(--ink)" stroke-width="1.5"/>
+<circle cx="255" cy="60" r="35" fill="none" stroke="var(--ink)" stroke-width="1.5"/>
+<circle cx="385" cy="60" r="30" fill="none" stroke="var(--ink)" stroke-width="1.5"/>
+<line x1="185" y1="60" x2="245" y2="60" stroke="var(--mute)" stroke-width="1.25" stroke-dasharray="4 3"/>
+<line x1="345" y1="60" x2="440" y2="60" stroke="var(--mute)" stroke-width="1.25" stroke-dasharray="4 3"/>
+<path d="M15 60H147M245 60H322M440 60H487" stroke="var(--ray)" stroke-width="2"/>
+<path d="M155 60l-8 -4v8zM330 60l-8 -4v8zM495 60l-8 -4v8z" fill="var(--ray)"/>
+<circle cx="70" cy="60" r="3.5" fill="var(--ink)"/>
+<circle cx="130" cy="60" r="3" fill="var(--bg)" stroke="var(--mute)" stroke-width="1.25"/>
+<circle cx="220" cy="60" r="3" fill="var(--bg)" stroke="var(--mute)" stroke-width="1.25"/>
+<circle cx="290" cy="60" r="3.5" fill="var(--ink)"/>
+<circle cx="355" cy="60" r="3" fill="var(--bg)" stroke="var(--mute)" stroke-width="1.25"/>
+<circle cx="415" cy="60" r="3" fill="var(--bg)" stroke="var(--mute)" stroke-width="1.25"/>
+<circle cx="15" cy="60" r="4.5" fill="#fff" stroke="var(--ink)" stroke-width="1.25"/>
+<circle cx="245" cy="60" r="4.5" fill="#fff" stroke="var(--ink)" stroke-width="1.25"/>
+<circle cx="440" cy="60" r="4.5" fill="#fff" stroke="var(--ink)" stroke-width="1.25"/>
+<text x="66" y="77" text-anchor="end">t₁</text><text x="134" y="77">t₂</text>
+<text x="216" y="77" text-anchor="end">t₁</text><text x="294" y="77">t₂</text>
+<text x="351" y="77" text-anchor="end">t₁</text><text x="419" y="77">t₂</text>
+<text class="strong" x="85" y="118" text-anchor="middle">0 &lt; t₁ ≤ t₂</text>
+<text class="strong" x="255" y="118" text-anchor="middle">t₁ &lt; 0 &lt; t₂</text>
+<text class="strong" x="420" y="118" text-anchor="middle">t₁ ≤ t₂ &lt; 0</text>
+</svg><figcaption>The ray starts at the white dot and goes right; dashed is the line behind its start (negative t). Left: the ball is ahead, the answer is t₁. Middle: the start is inside the ball, t₁ is behind, the answer is t₂. Right: the ball is behind, both roots are negative, a miss. Filled dots are the answers.</figcaption></figure>
+<p>Two roots, t₁ ≤ t₂. Only positive t is in front of the ray. That leaves three cases <span class="nw">(see <button type="button" class="figref" data-fig="root-cases">the figure</button>),</span> and every one of them happens in a real renderer:</p>` },
     { type: 'table', head: ['roots', 'situation', 'answer'], rows: [
       ['0 &lt; t₁ ≤ t₂', 'the sphere is in front: the ray enters at t₁, exits at t₂', 't₁'],
       ['t₁ &lt; 0 &lt; t₂', 'the origin is <b>inside</b> the sphere (a ray travelling through glass, lesson 8)', 't₂'],
@@ -399,7 +423,21 @@ expect(near(f(Math.floor(width / 2), Math.floor(height / 2)), [1, 0.5, 0.15]), '
     { type: 'callout', kind: 'history', title: 'The first ray-traced spheres', html: `<p><b>Arthur Appel</b> at IBM cast rays from the eye to decide visibility and shadows in 1968. In 1980 <b>Turner Whitted</b> at Bell Labs published “An Improved Illumination Model for Shaded Display” with an image of reflective and glass spheres over a checkerboard. The 512 × 512 image took about 74 minutes on a VAX-11/780. Your browser just did a 320 × 180 silhouette in a few milliseconds.</p>` },
 
     { type: 'h', text: 'Why 1e-4 and not 0' },
-    { type: 'text', html: `<p>Later, rays will start <i>on</i> surfaces: a ray bouncing off the ball starts exactly at the hit point. In exact maths, that ray hits the ball again at t = 0, and we would reject it with <code>t &gt; 0</code>. But computers do not do exact maths. A [[floating-point number]] keeps only so many digits, so the stored hit point is slightly off: sometimes a hair outside the surface, sometimes a hair inside. From a hair inside, the new ray “hits” the same surface at t = 0.0000002 and believes something is in its way.</p>
+    { type: 'text', html: `<figure class="tfig" data-fig="self-hit"><svg viewBox="2 7 216 121" role="img" aria-label="A close-up of the ball's surface: the stored hit point lies a hair inside, so the bounce ray from it crosses the same surface again right away.">
+<rect x="12" y="80" width="196" height="38" fill="var(--ink)" fill-opacity=".06"/>
+<line x1="12" y1="80" x2="208" y2="80" stroke="var(--ink)" stroke-width="1.5"/>
+<line x1="30" y1="20" x2="90.13" y2="71.54" stroke="var(--ray)" stroke-width="2"/>
+<path d="M96.2 76.75L87.53 74.58L92.73 68.5Z" fill="var(--ray)"/>
+<line x1="106" y1="90" x2="183.93" y2="23.21" stroke="var(--ray)" stroke-width="2"/>
+<path d="M190 18L186.53 26.24L181.32 20.17Z" fill="var(--ray)"/>
+<circle cx="100" cy="80" r="3" fill="var(--bg)" stroke="var(--ink)" stroke-width="1.25"/>
+<circle cx="106" cy="90" r="3.5" fill="var(--ink)"/>
+<circle cx="117.67" cy="80" r="3.5" fill="var(--bad)"/>
+<text x="16" y="70">outside</text>
+<text x="16" y="102">inside</text>
+<text class="strong" x="126" y="102">t = 0.0000002</text>
+</svg><figcaption>A close-up of the ball’s surface, with the rounding error hugely exaggerated. The exact hit (hollow dot) is stored a hair inside (filled dot). The bounce ray from there meets the same surface again at once (red): a hit at a tiny t.</figcaption></figure>
+<p>Later, rays will start <i>on</i> surfaces: a ray bouncing off the ball starts exactly at the hit point. In exact maths, that ray hits the ball again at t = 0, and we would reject it with <code>t &gt; 0</code>. But computers do not do exact maths. A [[floating-point number]] keeps only so many digits, so the stored hit point is slightly off: sometimes a hair outside the surface, sometimes a hair inside. From a hair inside, the new ray “hits” the same surface at t = 0.0000002 and believes something is in its way <span class="nw">(see <button type="button" class="figref" data-fig="self-hit">the figure</button>).</span></p>
 <p>The fix is to ignore hits closer than a small [[epsilon]]: <b>t &gt; 1e-4</b> instead of t &gt; 0. 1e-4 is a tenth of a millimetre if our units are metres: invisible, but far larger than rounding errors.</p>` },
     { type: 'widget', title: 'Shadow acne', caption: 'A preview of lesson 7: a pixel is lit if a ray from its surface point toward the sun escapes. The point is stored in 32-bit floats, as on a GPU. With epsilon = 0, about half the points hit their own surface: speckled [[shadow acne]]. Raise epsilon and it disappears. Raise it too far and real shadows start to disappear too: look where the ball touches the floor.', setup(el, api) {
       const V = api.v, fr = Math.fround;
