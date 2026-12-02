@@ -16,6 +16,7 @@
 --panel:light-dark(#f2f1ec,#16171c);--card:light-dark(#ffffff,#131418);--ray:light-dark(#e2531c,#ff7a45);--nrm:light-dark(#2350f0,#7d97ff);
 --ok:light-dark(#0e8a4a,#3fd089);--bad:light-dark(#c62f2f,#ff6b6b);--vio:light-dark(#7a3fd1,#b994ff);--code:light-dark(#efeee9,#1a1b20);
 --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Roboto,system-ui,sans-serif;
+--serif:"Iowan Old Style","Palatino Linotype",Palatino,"Book Antiqua",Georgia,serif;
 --mono:ui-monospace,"SF Mono",SFMono-Regular,Menlo,Consolas,"JetBrains Mono",monospace;
 --ed-bg:#0d0e12;--ed-ink:#e6e4de;--ed-gut:#5a5d66}
 :root[data-theme=light]{color-scheme:light}
@@ -122,19 +123,20 @@ kbd{font-size:11px;opacity:.7;margin-left:6px}
 .prose ul,.prose ol{margin:0 0 12px;padding-left:22px}
 .prose li{margin-bottom:5px}
 .b-text{margin:10px 0}
-.tfig{float:right;width:240px;margin:4px 0 12px 22px;padding:6px 6px 8px;border:1px solid var(--line);border-radius:10px;background:var(--panel)}
+.tfig{float:right;width:250px;margin:6px 0 14px 32px;padding:0}
 .tfig svg{display:block;width:100%;height:auto}
-.tfig text{font-family:var(--sans);font-size:12px;fill:var(--mute);font-variant-numeric:tabular-nums}
-.tfig text.strong{fill:var(--ink);font-weight:650}
-.tfig text.halo{paint-order:stroke;stroke:var(--card);stroke-width:4px;stroke-linejoin:round}
-.tfig figcaption{font-size:13.5px;line-height:1.45;color:var(--mute);margin-top:6px;padding:0 4px}
-.tfig figcaption b{color:var(--ink)}
+.tfig svg .grid{fill:none;stroke:var(--line);stroke-width:1}
+.tfig text{font-family:var(--serif);font-size:13px;font-style:italic;fill:var(--mute);font-variant-numeric:lining-nums tabular-nums}
+.tfig text.strong{fill:var(--ink);font-style:normal;font-weight:600}
+.tfig text.halo{paint-order:stroke;stroke:var(--bg);stroke-width:5px;stroke-linejoin:round}
+.tfig figcaption{font-family:var(--serif);font-size:14.5px;line-height:1.5;color:var(--mute);margin-top:8px;padding-top:8px;border-top:1px solid var(--line)}
+.tfig figcaption b{font-family:var(--sans);font-size:11.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--ink);margin-right:4px}
 .tfig.flash{animation:tfig-flash 1.2s ease-out}
 @keyframes tfig-flash{0%{box-shadow:0 0 0 4px var(--ray)}100%{box-shadow:0 0 0 0 transparent}}
 .b-text::after{content:"";display:table;clear:both}
 .nw{white-space:nowrap}
 .figref{font:inherit;color:var(--nrm);background:none;border:0;padding:0;cursor:pointer;text-decoration:underline dotted;text-underline-offset:3px}
-@media(max-width:640px){.tfig{float:none;width:auto;max-width:300px;margin:10px auto 14px}}
+@media(max-width:640px){.tfig{float:none;width:auto;max-width:300px;margin:14px auto 18px}}
 .term{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:help;border-bottom:1.5px dotted color-mix(in srgb,var(--vio) 70%,transparent);text-decoration:none}
 .term:hover{color:var(--vio)}
 .pop{position:absolute;z-index:60;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:12px 14px;font-size:14.5px;line-height:1.55;box-shadow:0 12px 40px rgba(0,0,0,.18)}
@@ -2597,22 +2599,19 @@ Course.lesson({
       f.redraw();
     } },
     { type: 'text', html: `<p>Look at the coloured lines. The red leg goes straight across (dx), the green leg goes straight down (dy), and the blue line is the distance. They form a <b>right triangle</b>, and for right triangles Pythagoras says: the squares of the two short sides add up to the square of the long side, <code>d² = dx² + dy²</code>. Take the square root and you have d. The next lesson shows why it works.</p>
-<figure class="tfig" data-fig="pixel-middle"><svg viewBox="0 0 240 204" role="img" aria-label="A piece of the pixel grid: pixel (3, 2) is outlined, a dot marks its middle (3.5, 2.5), and a blue line runs from that dot to the disc's centre.">
-<g fill="var(--card)" stroke="var(--line)" stroke-width="1">
-<rect x="30" y="30" width="180" height="144"/>
-<path d="M66 30V174M102 30V174M138 30V174M174 30V174M30 66H210M30 102H210M30 138H210"/>
-</g>
+<figure class="tfig" data-fig="pixel-middle"><svg viewBox="8 6 214 180" role="img" aria-label="A piece of the pixel grid: pixel (3, 2) is outlined, a dot marks its middle (3.5, 2.5), and a blue line runs from that dot to the disc's centre.">
+<path class="grid" d="M30 30V174M66 30V174M102 30V174M138 30V174M174 30V174M210 30V174M30 30H210M30 66H210M30 102H210M30 138H210M30 174H210"/>
 <g class="ax">
 <text x="66" y="20" text-anchor="middle">3</text><text x="102" y="20" text-anchor="middle">4</text><text x="138" y="20" text-anchor="middle">5</text><text x="174" y="20" text-anchor="middle">6</text>
 <text x="20" y="66" text-anchor="middle" dominant-baseline="central">2</text><text x="20" y="102" text-anchor="middle" dominant-baseline="central">3</text><text x="20" y="138" text-anchor="middle" dominant-baseline="central">4</text>
 </g>
-<rect x="66" y="66" width="36" height="36" fill="none" stroke="var(--ink)" stroke-width="2.5"/>
-<line x1="84" y1="84" x2="174" y2="138" stroke="var(--nrm)" stroke-width="3"/>
-<circle cx="66" cy="66" r="3.5" fill="var(--card)" stroke="var(--mute)" stroke-width="1.5"/>
+<rect x="66" y="66" width="36" height="36" fill="var(--ink)" fill-opacity=".06" stroke="var(--ink)" stroke-width="1.75"/>
+<line x1="84" y1="84" x2="174" y2="138" stroke="var(--nrm)" stroke-width="2"/>
+<circle cx="66" cy="66" r="3" fill="var(--bg)" stroke="var(--ink)" stroke-width="1.25"/>
 <text class="halo" x="61" y="60" text-anchor="end">(3, 2)</text>
-<circle cx="84" cy="84" r="4" fill="var(--ink)"/>
+<circle cx="84" cy="84" r="3.5" fill="var(--ink)"/>
 <text class="halo strong" x="84" y="120" text-anchor="middle">(3.5, 2.5)</text>
-<circle cx="174" cy="138" r="7" fill="#fff" stroke="var(--mute)" stroke-width="1.5"/>
+<circle cx="174" cy="138" r="6" fill="#fff" stroke="var(--ink)" stroke-width="1.25"/>
 </svg><figcaption>Pixel (3, 2) is the outlined square between grid lines 3 and 4 across and 2 and 3 down. The distance to the disc's centre (white knob) is measured from its middle (3.5, 2.5), not from its corner (3, 2).</figcaption></figure>
 <p>One more thing in the picture: the blue line does not start at a corner of the square you point at, but at the small dot in its <b>middle</b> <span class="nw">(see <button type="button" class="figref" data-fig="pixel-middle">the figure</button>).</span> A pixel is a little square, and a distance is measured between two points, so each square needs one point to stand for it. We take its middle: pixel (3, 2) covers x from 3 to 4 and y from 2 to 3, so its middle is (3.5, 2.5). The first line of the readout shows this point for the square you pick.</p>
 <p>Why the middle and not a corner? At the start the white knob sits on a grid line in the middle, with 8 columns on each side (if you moved it, drag it back). Look at the fifth row from the top: 4 orange squares left of the knob, 4 right of it. Now tick the checkbox to measure every square from its top-left corner instead. The same row has 3 on the left and 4 on the right: the disc has moved half a square right and down, away from where you put it.</p>` },
