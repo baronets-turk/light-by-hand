@@ -122,6 +122,7 @@ kbd{font-size:11px;opacity:.7;margin-left:6px}
 .prose ul,.prose ol{margin:0 0 12px;padding-left:22px}
 .prose li{margin-bottom:5px}
 .b-text{margin:10px 0}
+.inl-fig{display:inline-block;vertical-align:middle;margin:-6px 2px 0}
 .term{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:help;border-bottom:1.5px dotted color-mix(in srgb,var(--vio) 70%,transparent);text-decoration:none}
 .term:hover{color:var(--vio)}
 .pop{position:absolute;z-index:60;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:12px 14px;font-size:14.5px;line-height:1.55;box-shadow:0 12px 40px rgba(0,0,0,.18)}
@@ -2571,7 +2572,7 @@ Course.lesson({
       f.redraw();
     } },
     { type: 'text', html: `<p>Look at the coloured lines. The red leg goes straight across (dx), the green leg goes straight down (dy), and the blue line is the distance. They form a <b>right triangle</b>, and for right triangles Pythagoras says: the squares of the two short sides add up to the square of the long side, <code>d² = dx² + dy²</code>. Take the square root and you have d. The next lesson shows why it works.</p>
-<p>One more thing in the picture: the blue line does not start at a corner of the square you point at, but at the small dot in its <b>middle</b>. A pixel is a little square, and a distance is measured between two points, so each square needs one point to stand for it. We take its middle: pixel (3, 2) covers x from 3 to 4 and y from 2 to 3, so its middle is (3.5, 2.5). The first line of the readout shows this point for the square you pick.</p>
+<p>One more thing in the picture: the blue line does not start at a corner of the square you point at, but at the small dot in its <b>middle</b> <svg class="inl-fig" width="78" height="34" viewBox="0 0 78 34" aria-hidden="true"><rect x="3" y="3" width="28" height="28" rx="2" fill="var(--card)" stroke="var(--ink)" stroke-width="2"/><line x1="17" y1="17" x2="66" y2="10" stroke="var(--nrm)" stroke-width="3"/><circle cx="17" cy="17" r="3.5" fill="var(--ink)"/><circle cx="68" cy="10" r="6" fill="#fff" stroke="var(--mute)" stroke-width="1.5"/></svg>. A pixel is a little square, and a distance is measured between two points, so each square needs one point to stand for it. We take its middle: pixel (3, 2) covers x from 3 to 4 and y from 2 to 3, so its middle is (3.5, 2.5). The first line of the readout shows this point for the square you pick.</p>
 <p>Why the middle and not a corner? At the start the white knob sits on a grid line in the middle, with 8 columns on each side (if you moved it, drag it back). Look at the fifth row from the top: 4 orange squares left of the knob, 4 right of it. Now tick the checkbox to measure every square from its top-left corner instead. The same row has 3 on the left and 4 on the right: the disc has moved half a square right and down, away from where you put it.</p>` },
     { type: 'math', formula: `d = √( (<span class="hl">p<sub>x</sub></span> − c<sub>x</sub>)² + (<span class="hl">p<sub>y</sub></span> − c<sub>y</sub>)² )        inside if  d &lt; R`, legend: [
       ['p<sub>x</sub>, p<sub>y</sub>', 'the pixel centre: x + 0.5, y + 0.5'],

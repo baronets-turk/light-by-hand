@@ -115,6 +115,7 @@ kbd{font-size:11px;opacity:.7;margin-left:6px}
 .prose ul,.prose ol{margin:0 0 12px;padding-left:22px}
 .prose li{margin-bottom:5px}
 .b-text{margin:10px 0}
+.inl-fig{display:inline-block;vertical-align:middle;margin:-6px 2px 0}
 .term{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:help;border-bottom:1.5px dotted color-mix(in srgb,var(--vio) 70%,transparent);text-decoration:none}
 .term:hover{color:var(--vio)}
 .pop{position:absolute;z-index:60;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:12px 14px;font-size:14.5px;line-height:1.55;box-shadow:0 12px 40px rgba(0,0,0,.18)}
