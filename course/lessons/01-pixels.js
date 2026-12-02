@@ -457,7 +457,8 @@ expect(near(g(checker(25, 45)), 0.15, 0.01) && near(g(checker(45, 45)), 0.85, 0.
         const s = enc1(st.L);
         const pa = [x0 + s * rw, yA + rh + 7], pb = [x0 + st.L * rw, yB - 7];
         g.strokeStyle = ray; g.lineWidth = 1.5; g.lineJoin = 'round';
-        g.beginPath(); g.moveTo(pa[0], pa[1]); g.lineTo(pa[0], pa[1] + 3); g.lineTo(pb[0], pb[1] - 3); g.lineTo(pb[0], pb[1]); g.stroke();
+        const my = (pa[1] + pb[1]) / 2;
+        g.beginPath(); g.moveTo(pa[0], pa[1]); g.bezierCurveTo(pa[0], my, pb[0], my, pb[0], pb[1]); g.stroke();
         g.fillStyle = ray;
         g.beginPath(); g.moveTo(pa[0], yA + rh); g.lineTo(pa[0] - 5, pa[1]); g.lineTo(pa[0] + 5, pa[1]); g.fill();
         g.beginPath(); g.moveTo(pb[0], yB); g.lineTo(pb[0] - 5, pb[1]); g.lineTo(pb[0] + 5, pb[1]); g.fill();
