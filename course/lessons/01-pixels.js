@@ -501,16 +501,25 @@ expect(near(g(checker(25, 45)), 0.15, 0.01) && near(g(checker(45, 45)), 0.85, 0.
       ro = api.readout(el);
       f.redraw();
     } },
-    { type: 'text', html: `<p>Tick the zoom box above and look near black. A pure power curve stands vertical at 0: tiny changes of light would jump to big changes of the stored number. So the exact sRGB curve starts with a short straight line and switches to a power curve after it. The readout already showed you both branches. Going from light to stored number is called <b>encoding</b>:</p>` },
-    { type: 'math', formula: `s = 12.92 · <span class="hl">L</span>                          if L ≤ 0.0031308
-s = 1.055 · <span class="hl">L</span><sup>1/2.4</sup> − 0.055       otherwise`, legend: [
+    { type: 'text', html: `<p>So far we used the rough rule light ≈ number<sup>2.2</sup>. The real sRGB standard is not one formula but <b>two parts</b>, and which one you use depends on how dark the light is.</p>
+<p>Why two: tick the zoom box above and look near black. The pure power curve (dashed) stands vertical at 0, so a tiny change of a very dark light would jump to a big change of the stored number. To avoid that, sRGB starts with a short <b>straight part</b> from black up to light 0.0031308 (0.3% of white) and only then switches to the <b>curved part</b>, the power curve. The readout above says which part the slider is on.</p>
+<p>Going from light to stored number is called <b>encoding</b>. Read it as an <i>if</i>: first look at how dark L is, then use the matching line.</p>` },
+    { type: 'math', formula: `if L ≤ 0.0031308:
+  s = 12.92 · <span class="hl">L</span>
+otherwise:
+  s = 1.055 · <span class="hl">L</span><sup>1/2.4</sup> − 0.055`, legend: [
       ['L', 'linear light, 0 (none) to 1 (the screen\'s white)'],
       ['s', 'the stored sRGB number, 0 to 1 (multiply by 255 for a byte)'],
-      ['1/2.4', 'the power; together with the offsets the whole curve behaves like s ≈ L<sup>1/2.2</sup>'],
-    ], caption: 'Example: L = 0.18 (a "middle grey" card reflects 18% of light) gives s = 0.461, byte 118. It looks halfway between black and white.' },
-    { type: 'text', html: `<p>Going back, from stored number to light, is <b>decoding</b>, the exact inverse:</p>` },
-    { type: 'math', formula: `L = <span class="hb">s</span> / 12.92                         if s ≤ 0.04045
-L = ( (<span class="hb">s</span> + 0.055) / 1.055 )<sup>2.4</sup>        otherwise`, legend: [
+      ['0.0031308', 'where the straight part ends and the curved part begins'],
+      ['12.92', 'the slope of the straight part, picked so the two parts meet without a jump: at L = 0.0031308 both give s = 0.04045'],
+      ['1.055, 0.055', 'stretch and shift the curve so white stays white: <span class="nw">1.055 · 1 − 0.055 = 1</span>'],
+      ['1/2.4', 'the power; with the stretch and shift the whole curve ends up close to the rough s ≈ L<sup>1/2.2</sup>'],
+    ], caption: 'Example: L = 0.18 (a "middle grey" card reflects 18% of light) gives s = 0.461, byte 118. It looks halfway between black and white. You do not need to remember these numbers: the standard fixes them, and code just copies them.' },
+    { type: 'text', html: `<p>Going back, from stored number to light, is <b>decoding</b>: the same two parts, each solved for L. The switch point is now a stored number, 0.04045, the value where the two parts meet.</p>` },
+    { type: 'math', formula: `if s ≤ 0.04045:
+  L = <span class="hb">s</span> / 12.92
+otherwise:
+  L = ( (<span class="hb">s</span> + 0.055) / 1.055 )<sup>2.4</sup>`, legend: [
       ['s', 'stored sRGB number, 0 to 1 (a byte divided by 255)'],
       ['L', 'linear light, 0 to 1'],
       ['0.04045', 'where the straight part ends: 12.92 · 0.0031308 ≈ 0.04045'],
