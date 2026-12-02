@@ -255,7 +255,8 @@ Course.lesson({
       f.redraw();
     } },
     { type: 'text', html: `<p>Look at the coloured lines. The red leg goes straight across (dx), the green leg goes straight down (dy), and the blue line is the distance. They form a <b>right triangle</b>, and for right triangles Pythagoras says: the squares of the two short sides add up to the square of the long side, <code>d² = dx² + dy²</code>. Take the square root and you have d. The next lesson shows why it works.</p>
-<p>One more detail: which point of a pixel do we measure from? A pixel is a small square, not a point. Pixel (0, 0) covers the square from 0 to 1 in both directions, so its <b>centre</b> is at (0.5, 0.5). Tick the checkbox to measure from corners instead: the whole disc slides half a pixel up and left. Measuring from the centre keeps the shape where you put it.</p>` },
+<p><b>Why <code>x + 0.5</code> in the formula below?</b> The distance needs one point, but a pixel is a little square. Pixel (3, 2) covers x from 3 to 4 and y from 2 to 3, so we measure from its middle, (3.5, 2.5). That is all <code>+ 0.5</code> means.</p>
+<p>What goes wrong without it: tick the checkbox, and each square is measured from its top-left corner instead. At the start the disc's centre is (8, 5), on the line between columns 7 and 8. Look at row 4. Measured from the middles, it has 4 orange squares left of that line and 4 right of it. Measured from corners, it has 3 on the left and 4 on the right: the whole disc has moved half a square right and down.</p>` },
     { type: 'math', formula: `d = √( (<span class="hl">p<sub>x</sub></span> − c<sub>x</sub>)² + (<span class="hl">p<sub>y</sub></span> − c<sub>y</sub>)² )        inside if  d &lt; R`, legend: [
       ['p<sub>x</sub>, p<sub>y</sub>', 'the pixel centre: x + 0.5, y + 0.5'],
       ['c<sub>x</sub>, c<sub>y</sub>', 'centre of the disc, in pixels'],
