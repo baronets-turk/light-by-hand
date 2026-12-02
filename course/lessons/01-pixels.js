@@ -443,7 +443,7 @@ expect(near(g(checker(25, 45)), 0.15, 0.01) && near(g(checker(45, 45)), 0.85, 0.
         g.clearRect(0, 0, W, H);
         const ink = api.css('--ink'), mute = api.css('--mute'), ray = api.css('--ray'), nrm = api.css('--nrm'), line = api.css('--line');
         const x0 = 14, x1 = W - 14, rw = x1 - x0, rh = Math.min(42, H * 0.12);
-        const yA = 26, yB = yA + rh + 34;
+        const yA = 30, yB = yA + rh + 30;
         const q = u => st.steps ? Math.round(u * 10) / 10 : u;
         for (let i = 0; i < rw; i += 1) {
           const u = q(i / (rw - 1));
@@ -452,15 +452,16 @@ expect(near(g(checker(25, 45)), 0.15, 0.01) && near(g(checker(45, 45)), 0.85, 0.
           g.fillStyle = `rgb(${b},${b},${b})`; g.fillRect(x0 + i, yB, 1.5, rh);
         }
         g.strokeStyle = line; g.lineWidth = 1; g.strokeRect(x0, yA, rw, rh); g.strokeRect(x0, yB, rw, rh);
-        api.text(g, 'equal steps in the STORED NUMBER (what bytes do)', x0, yA - 12, ink, 'left', 12, 600);
-        api.text(g, 'equal steps in LIGHT (what physics does)', x0, yB - 12, ink, 'left', 12, 600);
+        api.text(g, 'equal steps in the STORED NUMBER (what bytes do)', x0, yA - 16, ink, 'left', 12, 600);
+        api.text(g, 'equal steps in LIGHT (what physics does)', x0, yB + rh + 16, ink, 'left', 12, 600);
         const s = enc1(st.L);
-        const pa = [x0 + s * rw, yA + rh], pb = [x0 + st.L * rw, yB];
-        api.line(g, pa, pb, ray, 2, [4, 4]);
+        const pa = [x0 + s * rw, yA + rh + 7], pb = [x0 + st.L * rw, yB - 7];
+        g.strokeStyle = ray; g.lineWidth = 1.5; g.lineJoin = 'round';
+        g.beginPath(); g.moveTo(pa[0], pa[1]); g.lineTo(pa[0], pa[1] + 3); g.lineTo(pb[0], pb[1] - 3); g.lineTo(pb[0], pb[1]); g.stroke();
         g.fillStyle = ray;
-        g.beginPath(); g.moveTo(pa[0], pa[1] + 1); g.lineTo(pa[0] - 6, pa[1] + 9); g.lineTo(pa[0] + 6, pa[1] + 9); g.fill();
-        g.beginPath(); g.moveTo(pb[0], pb[1] - 1); g.lineTo(pb[0] - 6, pb[1] - 9); g.lineTo(pb[0] + 6, pb[1] - 9); g.fill();
-        const gy0 = yB + rh + 22, gy1 = H - 26, gx0 = x0 + 34, gx1 = Math.min(x1, gx0 + (gy1 - gy0) * 1.9);
+        g.beginPath(); g.moveTo(pa[0], yA + rh); g.lineTo(pa[0] - 5, pa[1]); g.lineTo(pa[0] + 5, pa[1]); g.fill();
+        g.beginPath(); g.moveTo(pb[0], yB); g.lineTo(pb[0] - 5, pb[1]); g.lineTo(pb[0] + 5, pb[1]); g.fill();
+        const gy0 = yB + rh + 40, gy1 = H - 26, gx0 = x0 + 34, gx1 = Math.min(x1, gx0 + (gy1 - gy0) * 1.9);
         const xmax = st.zoom ? 0.01 : 1, ymax = st.zoom ? Math.pow(xmax, 1 / 2.2) * 1.05 : 1;
         const X = u => gx0 + Math.min(u, xmax) / xmax * (gx1 - gx0), Y = v => gy1 - Math.min(v, ymax) / ymax * (gy1 - gy0);
         api.line(g, [X(0), Y(0)], [X(xmax), Y(0)], mute, 1); api.line(g, [X(0), Y(0)], [X(0), Y(ymax)], mute, 1);
@@ -491,7 +492,7 @@ expect(near(g(checker(25, 45)), 0.15, 0.01) && near(g(checker(45, 45)), 0.85, 0.
           ? `L = ${Ls} ≤ ${KNEE}: <b>straight part</b>, s = 12.92 · ${Ls} = ${s.toFixed(4)}`
           : `L = ${Ls} &gt; ${KNEE}: <b>curved part</b>, s = 1.055 · ${Ls}<sup>1/2.4</sup> − 0.055 = ${s.toFixed(4)}`;
         if (ro) ro.innerHTML = `light <b>${Ls}</b> (${(st.L * 100).toFixed(2)}% of white) → stored number <b>${s.toFixed(3)}</b> = byte <b>${byte1(s)}</b> ${swatch1([s, s, s])}<br>${branch}` + (st.zoom && st.L > xmax ? ' <span style="color:var(--mute)">(move the light slider below 0.01 to see it on the zoomed chart)</span>' : '') + `<br><span style="color:var(--mute)">This grey sits ${(st.L * 100).toFixed(0)}% along the bottom ramp and ${(s * 100).toFixed(0)}% along the top one. The stored-number ramp looks evenly spaced; the light ramp rushes to bright.</span>`;
-      }, { height: 360 });
+      }, { height: 374 });
       const c = api.controls(el);
       c.slider({ label: 'light (linear)', min: 0, max: 1, step: 0.0005, value: st.L, format: v => v.toFixed(4), onInput: v => { st.L = v; f.redraw(); } });
       c.check({ label: 'show 11 steps instead of a smooth ramp', value: false, onChange: v => { st.steps = v; f.redraw(); } });

@@ -1051,7 +1051,7 @@ function widgetAPI(el, own = onDispose) {
   api.text = (g, s, x, y, color, align = 'left', size = 13, weight = 500) => {
     g.font = `${weight} ${size}px -apple-system, "Segoe UI", system-ui, sans-serif`;
     g.textAlign = align; g.textBaseline = 'middle';
-    g.lineWidth = 4; g.strokeStyle = css('--panel'); g.strokeText(s, x, y);
+    g.lineWidth = 4; g.lineJoin = 'round'; g.strokeStyle = css('--panel'); g.strokeText(s, x, y);
     g.fillStyle = color; g.fillText(s, x, y);
   };
   api.loop = fn => {
