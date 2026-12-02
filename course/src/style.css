@@ -115,9 +115,9 @@ kbd{font-size:11px;opacity:.7;margin-left:6px}
 .prose ul,.prose ol{margin:0 0 12px;padding-left:22px}
 .prose li{margin-bottom:5px}
 .b-text{margin:10px 0}
-.tfig{float:right;width:240px;margin:4px 0 12px 22px;padding:10px 10px 8px;border:1px solid var(--line);border-radius:10px;background:var(--panel)}
+.tfig{float:right;width:240px;margin:4px 0 12px 22px;padding:6px 6px 8px;border:1px solid var(--line);border-radius:10px;background:var(--panel)}
 .tfig svg{display:block;width:100%;height:auto}
-.tfig figcaption{font-size:13.5px;line-height:1.45;color:var(--mute);margin-top:6px}
+.tfig figcaption{font-size:13.5px;line-height:1.45;color:var(--mute);margin-top:6px;padding:0 4px}
 .tfig figcaption b{color:var(--ink)}
 .tfig.flash{animation:tfig-flash 1.2s ease-out}
 @keyframes tfig-flash{0%{box-shadow:0 0 0 4px var(--ray)}100%{box-shadow:0 0 0 0 transparent}}

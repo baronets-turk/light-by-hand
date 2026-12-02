@@ -255,7 +255,7 @@ Course.lesson({
       f.redraw();
     } },
     { type: 'text', html: `<p>Look at the coloured lines. The red leg goes straight across (dx), the green leg goes straight down (dy), and the blue line is the distance. They form a <b>right triangle</b>, and for right triangles Pythagoras says: the squares of the two short sides add up to the square of the long side, <code>d² = dx² + dy²</code>. Take the square root and you have d. The next lesson shows why it works.</p>
-<figure class="tfig" data-fig="pixel-middle"><svg viewBox="0 0 216 176" role="img" aria-label="A piece of the pixel grid: pixel (3, 2) is outlined, a dot marks its middle (3.5, 2.5), and a blue line runs from that dot to the disc's centre.">
+<figure class="tfig" data-fig="pixel-middle"><svg viewBox="8 2 208 174" role="img" aria-label="A piece of the pixel grid: pixel (3, 2) is outlined, a dot marks its middle (3.5, 2.5), and a blue line runs from that dot to the disc's centre.">
 <g fill="var(--card)" stroke="var(--line)" stroke-width="1">
 <rect x="28" y="24" width="180" height="144"/>
 <path d="M64 24V168M100 24V168M136 24V168M172 24V168M28 60H208M28 96H208M28 132H208"/>

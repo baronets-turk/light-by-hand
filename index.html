@@ -122,9 +122,9 @@ kbd{font-size:11px;opacity:.7;margin-left:6px}
 .prose ul,.prose ol{margin:0 0 12px;padding-left:22px}
 .prose li{margin-bottom:5px}
 .b-text{margin:10px 0}
-.tfig{float:right;width:240px;margin:4px 0 12px 22px;padding:10px 10px 8px;border:1px solid var(--line);border-radius:10px;background:var(--panel)}
+.tfig{float:right;width:240px;margin:4px 0 12px 22px;padding:6px 6px 8px;border:1px solid var(--line);border-radius:10px;background:var(--panel)}
 .tfig svg{display:block;width:100%;height:auto}
-.tfig figcaption{font-size:13.5px;line-height:1.45;color:var(--mute);margin-top:6px}
+.tfig figcaption{font-size:13.5px;line-height:1.45;color:var(--mute);margin-top:6px;padding:0 4px}
 .tfig figcaption b{color:var(--ink)}
 .tfig.flash{animation:tfig-flash 1.2s ease-out}
 @keyframes tfig-flash{0%{box-shadow:0 0 0 4px var(--ray)}100%{box-shadow:0 0 0 0 transparent}}
@@ -2594,7 +2594,7 @@ Course.lesson({
       f.redraw();
     } },
     { type: 'text', html: `<p>Look at the coloured lines. The red leg goes straight across (dx), the green leg goes straight down (dy), and the blue line is the distance. They form a <b>right triangle</b>, and for right triangles Pythagoras says: the squares of the two short sides add up to the square of the long side, <code>d² = dx² + dy²</code>. Take the square root and you have d. The next lesson shows why it works.</p>
-<figure class="tfig" data-fig="pixel-middle"><svg viewBox="0 0 216 176" role="img" aria-label="A piece of the pixel grid: pixel (3, 2) is outlined, a dot marks its middle (3.5, 2.5), and a blue line runs from that dot to the disc's centre.">
+<figure class="tfig" data-fig="pixel-middle"><svg viewBox="8 2 208 174" role="img" aria-label="A piece of the pixel grid: pixel (3, 2) is outlined, a dot marks its middle (3.5, 2.5), and a blue line runs from that dot to the disc's centre.">
 <g fill="var(--card)" stroke="var(--line)" stroke-width="1">
 <rect x="28" y="24" width="180" height="144"/>
 <path d="M64 24V168M100 24V168M136 24V168M172 24V168M28 60H208M28 96H208M28 132H208"/>
