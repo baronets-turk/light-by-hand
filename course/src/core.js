@@ -948,7 +948,8 @@ function renderCode(b, lesson, i) {
 }
 
 /* ---------------- widget API ---------------- */
-function widgetAPI(el) {
+function widgetAPI(el, own = onDispose) {
+  const onDispose = own;
   const api = {};
   api.css = css;
   api.h = h;
@@ -1069,20 +1070,39 @@ function widgetAPI(el) {
     return ctl;
   };
   api.onDispose = onDispose;
-  api.lightRoom = (parent, opt) => lightRoom(parent, opt);
+  api.lightRoom = (parent, opt) => lightRoom(parent, Object.assign({}, opt, { onDispose }));
   return api;
 }
 let themeFigs = [];
 function renderWidget(b) {
   const d = h('figure', 'b-widget');
-  if (b.title) d.append(h('div', 'w-title', rich(b.title)));
+  const head = h('div', 'w-head');
+  head.append(h('div', 'w-title', b.title ? rich(b.title) : ''));
+  const bReset = h('button', 'w-reset', '↺ Reset');
+  bReset.type = 'button';
+  bReset.title = 'Put everything back as it was at the start';
+  head.append(bReset);
+  d.append(head);
   const el = h('div', 'w-body');
   d.append(el);
   if (b.caption) d.append(h('figcaption', '', rich(b.caption)));
-  setTimeout(() => {
-    try { b.setup(el, widgetAPI(el)); }
+  let mine = [];
+  const stopMine = () => { mine.forEach(fn => { try { fn(); } catch (e) {} }); mine = []; };
+  onDispose(stopMine);
+  const start = () => {
+    try { b.setup(el, widgetAPI(el, fn => mine.push(fn))); }
     catch (e) { console.error(e); el.append(h('div', 'cl bad', 'This experiment failed to start: ' + esc(e.message))); }
-  }, 0);
+  };
+  bReset.onclick = () => {
+    const hgt = el.offsetHeight;
+    el.style.minHeight = hgt + 'px';
+    stopMine();
+    el.innerHTML = '';
+    themeFigs = themeFigs.filter(f => f.canvas.isConnected);
+    start();
+    requestAnimationFrame(() => { el.style.minHeight = ''; });
+  };
+  setTimeout(start, 0);
   return d;
 }
 
@@ -1192,7 +1212,7 @@ function lightRoom(parent, opt = {}) {
   geo.addEventListener('pointerup', () => { dragging = false; });
   const ro = new ResizeObserver(size);
   ro.observe(rays);
-  onDispose(() => { alive = false; ro.disconnect(); if (raf) cancelAnimationFrame(raf); });
+  (opt.onDispose || onDispose)(() => { alive = false; ro.disconnect(); if (raf) cancelAnimationFrame(raf); });
   return box;
 }
 

@@ -201,7 +201,10 @@ kbd{font-size:11px;opacity:.7;margin-left:6px}
 
 /* widgets */
 .b-widget{margin:24px 0;border:1px solid var(--line);border-radius:14px;background:var(--card);padding:14px;overflow:hidden}
-.w-title{font-weight:600;margin:2px 4px 10px}
+.w-head{display:flex;align-items:flex-start;gap:10px;margin:2px 4px 10px}
+.w-title{font-weight:600;flex:1}
+.w-reset{flex:none;font:inherit;font-size:13px;color:var(--mute);background:transparent;border:1px solid var(--line);border-radius:999px;padding:2px 11px;cursor:pointer}
+.w-reset:hover{color:var(--ink);border-color:var(--mute)}
 .b-widget figcaption{color:var(--mute);font-size:14px;margin:10px 4px 0;line-height:1.5}
 .fig{position:relative;border-radius:10px;background:var(--panel);overflow:hidden}
 .fig canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
@@ -1483,7 +1486,8 @@ function renderCode(b, lesson, i) {
 }
 
 /* ---------------- widget API ---------------- */
-function widgetAPI(el) {
+function widgetAPI(el, own = onDispose) {
+  const onDispose = own;
   const api = {};
   api.css = css;
   api.h = h;
@@ -1604,20 +1608,39 @@ function widgetAPI(el) {
     return ctl;
   };
   api.onDispose = onDispose;
-  api.lightRoom = (parent, opt) => lightRoom(parent, opt);
+  api.lightRoom = (parent, opt) => lightRoom(parent, Object.assign({}, opt, { onDispose }));
   return api;
 }
 let themeFigs = [];
 function renderWidget(b) {
   const d = h('figure', 'b-widget');
-  if (b.title) d.append(h('div', 'w-title', rich(b.title)));
+  const head = h('div', 'w-head');
+  head.append(h('div', 'w-title', b.title ? rich(b.title) : ''));
+  const bReset = h('button', 'w-reset', '↺ Reset');
+  bReset.type = 'button';
+  bReset.title = 'Put everything back as it was at the start';
+  head.append(bReset);
+  d.append(head);
   const el = h('div', 'w-body');
   d.append(el);
   if (b.caption) d.append(h('figcaption', '', rich(b.caption)));
-  setTimeout(() => {
-    try { b.setup(el, widgetAPI(el)); }
+  let mine = [];
+  const stopMine = () => { mine.forEach(fn => { try { fn(); } catch (e) {} }); mine = []; };
+  onDispose(stopMine);
+  const start = () => {
+    try { b.setup(el, widgetAPI(el, fn => mine.push(fn))); }
     catch (e) { console.error(e); el.append(h('div', 'cl bad', 'This experiment failed to start: ' + esc(e.message))); }
-  }, 0);
+  };
+  bReset.onclick = () => {
+    const hgt = el.offsetHeight;
+    el.style.minHeight = hgt + 'px';
+    stopMine();
+    el.innerHTML = '';
+    themeFigs = themeFigs.filter(f => f.canvas.isConnected);
+    start();
+    requestAnimationFrame(() => { el.style.minHeight = ''; });
+  };
+  setTimeout(start, 0);
   return d;
 }
 
@@ -1727,7 +1750,7 @@ function lightRoom(parent, opt = {}) {
   geo.addEventListener('pointerup', () => { dragging = false; });
   const ro = new ResizeObserver(size);
   ro.observe(rays);
-  onDispose(() => { alive = false; ro.disconnect(); if (raf) cancelAnimationFrame(raf); });
+  (opt.onDispose || onDispose)(() => { alive = false; ro.disconnect(); if (raf) cancelAnimationFrame(raf); });
   return box;
 }
 
