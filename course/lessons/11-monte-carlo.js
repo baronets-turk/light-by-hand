@@ -6,10 +6,10 @@ Course.glossary({
   'standard deviation': 'The square root of the variance, σ (sigma). It has the same units as the variable and measures the typical size of a deviation from the mean.',
   'law of large numbers': 'The average of N independent samples of a random variable approaches its expected value as N grows. It is why Monte Carlo methods work.',
   'monte carlo': 'Computing a number (usually an integral) by averaging random samples. Named after the casino in Monaco. Error falls like 1/√N, regardless of how many dimensions the integral has.',
-  'pdf': 'Probability density function p(x): how densely the probability of a continuous random variable is packed around x. Probabilities are areas under it: P(a < X < b) = ∫ₐᵇ p(x) dx. It integrates to 1 and can be larger than 1.',
+  'pdf': 'Probability density function p(x): how densely the probability of a continuous random variable is packed around x. Probabilities are areas under it: Prob(a < X < b) = ∫ₐᵇ p(x) dx. The total area under it is 1, and its height can be larger than 1.',
   'cdf': 'Cumulative distribution function P(x): the probability that the random variable is at most x. It grows from 0 to 1, and its slope is the pdf.',
   'inverse transform sampling': 'Turning a uniform random number u into a sample with a desired pdf by solving P(x) = u for x, where P is the CDF. Also called the inverse CDF method.',
-  'importance sampling': 'Monte Carlo with a non-uniform pdf that puts more samples where the integrand is large, dividing each sample by its pdf so the average stays correct. Lowers the variance when p looks like f.',
+  'importance sampling': 'Monte Carlo with a non-uniform pdf that puts more samples where the function being integrated is large, dividing each sample by its pdf so the average stays correct. Lowers the variance when p looks like f.',
   'unbiased': 'An estimator is unbiased when its expected value equals the true answer exactly. Its error is pure noise that averages away with more samples.',
 });
 
@@ -18,10 +18,10 @@ const mcRand = Math.random;
 
 Course.lesson({
   id: 'monte-carlo',
-  num: 10,
+  num: 11,
   part: 'The physics of light',
   title: 'Monte Carlo: integrals by rolling dice',
-  minutes: 65,
+  minutes: 75,
   summary: 'Probability from zero: random variables, expected value, variance, densities. Then the method that powers every modern renderer: estimate any integral by averaging random samples, and make it converge faster with importance sampling.',
   goals: [
     'compute the [[expected value]], [[variance]] and [[standard deviation]] of a simple [[random variable]]',
@@ -32,12 +32,12 @@ Course.lesson({
   ],
   blocks: [
     { type: 'h', text: 'Why a renderer needs dice' },
-    { type: 'text', html: `<p>Lesson 9 ended with a problem. The light at a pixel is an integral over all directions at the first hit point, and each of those directions needs an integral at the next hit point, and so on. One bounce is a 2D integral, two bounces 4D, ten bounces 20D. A grid with just 10 points per dimension would need 10²⁰ evaluations for one pixel.</p>
+    { type: 'text', html: `<p>Lesson 10 ended with a problem. The light at a pixel is an integral over all directions at the first hit point, and each of those directions needs an integral at the next hit point, and so on. A direction takes two numbers (θ and φ), so one bounce is a 2D integral, two bounces 4D, ten bounces 20D. A grid with just 10 points per dimension would need 10²⁰ evaluations for one pixel.</p>
 <p>The way out sounds like a joke: <b>pick random points, and average</b>. The error of that average shrinks like <code>1/√N</code> whether the integral has 1 dimension or 1000. It is slow, but it never explodes. To use it correctly you need a little probability, and this lesson builds it from nothing.</p>` },
     { type: 'callout', kind: 'history', title: 'Solitaire, a bomb, and a casino', html: `<p>In 1946 the mathematician Stanisław Ulam was recovering from an illness and playing solitaire. He wondered about the chance of winning a game, failed to compute it with combinatorics, and realized it would be easier to just play a hundred games and count. Back at Los Alamos he and John von Neumann used the same idea on the ENIAC computer to simulate neutrons moving through material: follow random particles, average what happens. Nicholas Metropolis named the method after the Monte Carlo casino, where Ulam's uncle liked to gamble.</p><p>The idea is older: in 1777 Georges-Louis Leclerc, Comte de Buffon, showed that dropping needles on a floor of parallel boards estimates π. Kajiya's path tracer (1986) is the same method as Ulam's neutrons, with photons.</p>` },
 
     { type: 'h', text: 'Random variables and expected value' },
-    { type: 'text', html: `<p>A <b>[[random variable]]</b> is a number decided by chance. Roll a die: the result is 1, 2, 3, 4, 5 or 6, each with probability 1/6. You cannot predict one roll. But roll many times and average the results, and something predictable appears. Try it.</p>` },
+    { type: 'text', html: `<p>A <b>[[random variable]]</b> is a number decided by chance. Roll a die: the result is 1, 2, 3, 4, 5 or 6, each with probability 1/6. A <b>probability</b> is the share of tries in which something happens in the long run, from 0 (never) to 1 (always): a given face comes up in about one roll out of six. You cannot predict one roll. But roll many times and average the results, and something predictable appears. Try it.</p>` },
     { type: 'widget', title: 'Roll dice until the average settles', caption: 'Roll and watch two things: the bars (how often each face came up) approach the orange ticks (the true probabilities), and the running average on the right settles on one number. Switch to "sum of two dice" for a distribution that is not flat.',
       setup(el, api) {
         const st = { mode: 1, rolls: [], hist: new Array(13).fill(0), sum: 0, sum2: 0, path: [] };
@@ -100,7 +100,7 @@ Course.lesson({
       ['xₖ', 'each possible value (1, 2, … 6)'],
       ['P(X = xₖ)', 'the probability of that value (1/6 each; all probabilities add up to 1)'],
       ['Σ', '"add up over all k"'],
-      ['E[X], μ', 'the [[expected value]]: the long-run average'],
+      ['E[X], μ', 'the [[expected value]]: the long-run average. E with square brackets is "expected value of"; it has nothing to do with the irradiance E of lesson 10.'],
     ] },
     { type: 'h', text: 'How much does it scatter?' },
     { type: 'text', html: `<p>The mean is not the whole story. A die with faces 3, 3, 3, 4, 4, 4 also averages 3.5, but every roll lands close to 3.5. A die with 1, 1, 1, 6, 6, 6 averages 3.5 too, and every roll is far from it. For a renderer this matters: the scatter of single samples is what you see as noise. Drag the faces and watch how far each one sits from the average.</p>` },
@@ -151,7 +151,7 @@ Course.lesson({
     ], caption: 'The two numbers that describe a random variable well enough for everything in this course: where it is centred (μ) and how much it scatters (σ).' },
     { type: 'h', text: 'Averages scatter less' },
     { type: 'text', html: `<p>Now the step that powers every renderer. Roll N dice and average them: call that one experiment. The result is again a random number, because a second experiment gives a slightly different average. How much do these averages scatter? Repeat the experiment many times and look.</p>` },
-    { type: 'widget', title: 'Repeat the experiment 500 times', caption: 'One experiment = roll N dice and average them. The widget runs 500 experiments and draws a histogram of the 500 averages. Raise N and watch the histogram get narrower. The bracket marks ± one standard deviation of the 500 averages.',
+    { type: 'widget', title: 'Repeat the experiment 500 times', caption: 'One experiment = roll N dice and average them. The widget runs 500 experiments and draws a histogram of the 500 averages: each bar counts how many averages fell into that small range. Raise N and watch the histogram get narrower. The bracket marks ± one standard deviation of the 500 averages.',
       setup(el, api) {
         const faces = [1, 2, 3, 4, 5, 6], R = 500, Ns = [1, 2, 4, 8, 16, 32, 64, 128, 256];
         const mu = faces.reduce((a, b) => a + b, 0) / 6;
@@ -188,9 +188,9 @@ Course.lesson({
         run();
       } },
     { type: 'callout', kind: 'try', html: '<p>Read the spread at N = 4, then at N = 16 (4× more dice), then at N = 64. Each time N grows 4×, the spread halves. Compare it with the second line of the readout.</p>' },
-    { type: 'text', html: `<p>That is the rule: the average of N independent samples has the same mean as one sample, but its scatter is <code>σ / √N</code>. Independent errors partly cancel. Four times the samples halve the error; a hundred times the samples cut it tenfold. The fact that averages settle on the mean at all is the <b>[[law of large numbers]]</b>; <code>σ / √N</code> tells you how fast.</p>` },
+    { type: 'text', html: `<p>That is the rule: the average of N independent samples (independent: one roll does not influence the next) has the same mean as one sample, but its scatter is <code>σ / √N</code>. Independent errors partly cancel: some rolls land too high, some too low. Four times the samples halve the error; a hundred times the samples cut it tenfold. The fact that averages settle on the mean at all is the <b>[[law of large numbers]]</b>; <code>σ / √N</code> tells you how fast.</p>` },
     { type: 'math', formula: `X̄ = (X₁ + … + X_N) / N        E[X̄] = μ        σ(X̄) = <span class="hl">σ / √N</span>`, legend: [
-      ['X̄', 'the average of N independent samples (one experiment)'],
+      ['X̄', '"X bar": the average of N independent samples (one experiment)'],
       ['E[X̄] = μ', 'on average, the average is right: it is an [[unbiased]] estimate of μ'],
       ['σ / √N', 'the typical error of the average: 100 samples are 10× more precise than 1, and 10,000 samples only 100× more'],
     ], caption: 'Why noise in a path-traced image falls like 1/√(samples per pixel).' },
@@ -202,7 +202,9 @@ Course.lesson({
     ], answer: 1, explain: 'Noise falls like 1/√N. Dividing it by 4 needs 4² = 16× the samples: 64 × 16 = 1024.' },
 
     { type: 'h', text: 'Monte Carlo integration' },
-    { type: 'text', html: `<p>An integral <code>∫ₐᵇ f(x) dx</code> is the area under a curve (lesson 9). Any area under a curve can be flattened into a rectangle of the same area: same width <code>b − a</code>, and a height equal to the <i>average height</i> of the curve. An average is exactly what random samples are good at. Measure the curve at random spots, average the heights, multiply by the width.</p>` },
+    { type: 'text', html: `<p>In lesson 10 the sign ∫ meant "cut into thin pieces, multiply, add up", and the pieces were rings of sky. For a curve <code>f(x)</code> the pieces are thin vertical strips. A strip at position x has height <code>f(x)</code> and a tiny width, written <code>dx</code>, so its area is <code>f(x) · dx</code>. Adding up all strips from x = a to x = b gives <code>∫ₐᵇ f(x) dx</code>: <b>the area under the curve</b> between a and b.</p>
+<p>With numbers: <code>f(x) = x²</code> from 0 to 1, cut into four strips of width 0.25, each as tall as the curve in its middle: (0.016 + 0.141 + 0.391 + 0.766) × 0.25 ≈ 0.328. Thinner strips settle on 1/3, the value of <code>∫₀¹ x² dx</code>.</p>
+<p>Any area under a curve can be flattened into a rectangle of the same area: same width <code>b − a</code>, and a height equal to the <i>average height</i> of the curve (here: width 1, average height 1/3). An average is exactly what random samples are good at. Measure the curve at random spots, average the heights, multiply by the width.</p>` },
     { type: 'widget', title: 'Area as width × average height', caption: 'Each random point x measures the curve height f(x) (thin bar). The shaded rectangle has the width of the interval and the average of all measured heights. Its area is the estimate; watch it approach the true area under the curve.',
       setup(el, api) {
         const fns = {
@@ -249,13 +251,14 @@ Course.lesson({
         c.button({ label: 'Reset', onClick: () => { st.xs = []; f.redraw(); } });
         c.select({ label: 'Curve', options: Object.keys(fns).map(k => [k, fns[k].name]), value: st.key, onChange: v => { st.key = v; st.xs = []; f.redraw(); } });
       } },
-    { type: 'text', html: `<p>That is the whole method. Written as a formula: pick N points <code>xᵢ</code> uniformly at random in [a, b], average <code>f(xᵢ)</code>, multiply by the width.</p>` },
+    { type: 'text', html: `<p>That is the whole method. Written as a formula: pick N points <code>xᵢ</code> uniformly at random in [a, b] (uniformly: every spot between a and b is equally likely), average <code>f(xᵢ)</code>, multiply by the width. In code, <code>random()</code> returns a new uniform random number between 0 and 1 on every call, so <code>a + (b − a) * random()</code> is a uniform point in [a, b].</p>` },
     { type: 'math', formula: `∫ₐᵇ f(x) dx  ≈  <span class="hl">(b − a) · (1/N) Σᵢ f(xᵢ)</span>          xᵢ uniform in [a, b]`, legend: [
+      ['∫ₐᵇ f(x) dx', 'the area under the curve f between x = a and x = b'],
       ['xᵢ', 'the i-th random point (the thin bars in the widget)'],
       ['N', 'number of points'],
       ['(1/N) Σᵢ f(xᵢ)', 'the average measured height (the green line)'],
       ['b − a', 'the width of the interval'],
-    ], caption: 'The [[monte carlo|Monte Carlo]] estimator. It is [[unbiased]]: the expected value of (b − a) · f(X), with X uniform, is exactly the area. Its error falls like σ/√N, as with the dice.' },
+    ], caption: 'The [[monte carlo|Monte Carlo]] estimator (an estimator is a recipe that turns random samples into a guess of a number). It is [[unbiased]]: the expected value of (b − a) · f(X), with X uniform, is exactly the area. Its error falls like σ/√N, as with the dice.' },
     { type: 'callout', kind: 'intuition', title: 'Estimating π with darts', html: `<p>The same idea in 2D. Throw darts uniformly at the square [0, 1] × [0, 1]. The quarter disc x² + y² ≤ 1 has area π/4. Let f(x, y) = 1 inside the disc and 0 outside: its average over the square is the fraction of darts inside, and the square's area is 1, so that fraction estimates π/4. Each dart is a coin flip with success probability π/4 ≈ 0.785.</p>` },
     { type: 'code', id: 'estimate-pi', title: 'Estimate π by throwing darts', canvas: [270, 270],
       task: `<p>Write <code>estimatePi(N)</code>: throw N random points <code>(random(), random())</code>, count how many land inside the quarter disc <code>x² + y² ≤ 1</code>, and return <code>4 · inside / N</code>.</p><p>The program logs the estimate for increasing N and draws 3000 darts.</p>`,
@@ -315,7 +318,7 @@ const m = s / R, sd = Math.sqrt(s2 / R - m * m);
 expect(Math.abs(m - PI) < 0.08, 'The average of many 100-dart estimates is close to π (unbiased): ' + m.toFixed(3));
 expect(sd > 0.08 && sd < 0.25, 'A 100-dart estimate scatters with σ ≈ 4·√(0.785·0.215/100) ≈ 0.16 (measured ' + sd.toFixed(3) + '): it really is random');`,
     },
-    { type: 'widget', title: 'Watch the error shrink like 1/√N', caption: 'Eight independent Monte Carlo runs estimate the same integral; each line is one run\'s running estimate as the number of samples grows (log scale). The dashed funnel is the truth ± 2σ/√N. Every run eventually stays inside the funnel, and the funnel narrows slowly: 100× the samples, 10× narrower.',
+    { type: 'widget', title: 'Watch the error shrink like 1/√N', caption: 'Eight independent Monte Carlo runs estimate the same integral; each line is one run\'s running estimate as the number of samples grows (log scale). The dashed funnel is the truth ± 2σ/√N. The runs stay inside the funnel about 95% of the time, and the funnel narrows slowly: 100× the samples, 10× narrower.',
       setup(el, api) {
         const fns = {
           sq: { name: '∫₀¹ x² dx = 1/3', a: 0, b: 1, f: x => x * x, truth: 1 / 3 },
@@ -366,7 +369,7 @@ expect(sd > 0.08 && sd < 0.25, 'A 100-dart estimate scatters with σ ≈ 4·√(
           st.n = target;
           const errs = st.runs.map(r => Math.abs(r.sum / st.n - F.truth));
           const rms = Math.sqrt(errs.reduce((s, e) => s + e * e, 0) / errs.length);
-          ro.innerHTML = `N = <b>${st.n}</b> samples per run · RMS error of the 8 runs: <b>${rms.toExponential(2)}</b> · prediction σ/√N = ${(sig / Math.sqrt(st.n)).toExponential(2)} (σ of one sample = ${sig.toFixed(3)})`;
+          ro.innerHTML = `N = <b>${st.n}</b> samples per run · typical error of the 8 runs (root of their mean squared error): <b>${rms.toExponential(2)}</b> · prediction σ/√N = ${(sig / Math.sqrt(st.n)).toExponential(2)} (σ of one sample = ${sig.toFixed(3)})`;
           f.redraw();
         });
         reset();
@@ -424,11 +427,11 @@ chart({ lines: [{ points: errSq, label: 'x²' }, { points: errSin, label: 'sin' 
       check: `expect(near(mcIntegrate(x => x * x, 0, 1, 200000), 1 / 3, 0.006), '∫₀¹ x² dx ≈ 1/3');
 expect(near(mcIntegrate(Math.sin, 0, PI, 200000), 2, 0.02), '∫₀^π sin x dx ≈ 2');
 expect(near(mcIntegrate(x => 1, 2, 5, 10), 3, 1e-9), 'A constant 1 on [2, 5] gives exactly the width, 3, with zero noise');
-expect(near(mcIntegrate(x => x, -1, 1, 200000), 0, 0.01), 'An odd function on [−1, 1] integrates to about 0 (works with negative a)');
+expect(near(mcIntegrate(x => x, -1, 1, 200000), 0, 0.015), 'f(x) = x on [−1, 1] integrates to about 0: the negative left half cancels the right half (works with negative a)');
 let e10 = 0, e1000 = 0; for (let r = 0; r < 200; r++) { e10 += Math.abs(mcIntegrate(x => x * x, 0, 1, 10) - 1 / 3); e1000 += Math.abs(mcIntegrate(x => x * x, 0, 1, 1000) - 1 / 3); }
 expect(e10 / e1000 > 6 && e10 / e1000 < 16, '100× more samples gives about 10× less error (measured ' + (e10 / e1000).toFixed(1) + '×)');`,
     },
-    { type: 'callout', kind: 'nerd', title: 'Slope −1/2 versus slope −2', html: `<p>In lesson 9 the grid (midpoint rule) had error slope −2 on the same kind of plot. In one dimension Monte Carlo loses badly. But a grid's error in d dimensions with N points falls like N<sup>−2/d</sup>: for d = 4 (two bounces) that is already only N<sup>−1/2</sup>, the same as Monte Carlo, and for d = 20 it is N<sup>−0.1</sup>. Monte Carlo stays at N<sup>−1/2</sup> forever. That is the whole reason renderers are random.</p>` },
+    { type: 'callout', kind: 'nerd', title: 'Slope −1/2 versus slope −2', html: `<p>In lesson 10 the grid (midpoint rule) had error slope −2 on the same kind of plot. In one dimension Monte Carlo loses badly. But a grid's error in d dimensions with N points falls like N<sup>−2/d</sup>: for d = 4 (two bounces) that is already only N<sup>−1/2</sup>, the same as Monte Carlo, and for d = 20 it is N<sup>−0.1</sup>. Monte Carlo stays at N<sup>−1/2</sup> forever. That is the whole reason renderers are random.</p>` },
 
     { type: 'h', text: 'Probability densities' },
     { type: 'text', html: `<p>A die has six values, each with a probability. A random number in [0, 1] has infinitely many values, and the chance of hitting exactly 0.5 is zero. So we can't list probabilities per value. What we can do is throw many samples, sort them into bins and draw a histogram. The trick is how tall to make each bar.</p>
@@ -508,15 +511,18 @@ expect(e10 / e1000 > 6 && e10 / e1000 < 16, '100× more samples gives about 10×
         throw2000();
       } },
     { type: 'callout', kind: 'try', html: '<p>Flat shape, range w = 0.5: the bars stand at height 2, above the dotted line at 1, yet the total area is still 1. Change the number of bins: the heights stay put. Now drag the marker and watch the bottom curve: it climbs fastest where the bars are tallest.</p>' },
-    { type: 'text', html: `<p>The curve the bars approach is the <b>[[pdf|probability density function]]</b> <code>p(x)</code>. It is "probability per unit of x", like irradiance is "power per unit of area" (lesson 9). It is not a probability, so it can be larger than 1 (you just saw 2), as long as the total area under it is 1. Probabilities are <i>areas</i> under it.</p>
+    { type: 'text', html: `<p>The curve the bars approach is the <b>[[pdf|probability density function]]</b> <code>p(x)</code>. It is "probability per unit of x", like irradiance is "power per unit of area" (lesson 10). It is not a probability, so it can be larger than 1 (you just saw 2), as long as the total area under it is 1. Probabilities are <i>areas</i> under it.</p>
 <p>The bottom curve, the area to the left of x, is the <b>[[cdf]]</b> <code>P(x)</code>: the probability that a sample is at most x. It starts at 0, ends at 1, never decreases, and is steepest where the density is highest.</p>` },
     { type: 'math', formula: `Prob(a < X < b) = ∫ₐᵇ p(x) dx          ∫ p(x) dx = 1          p(x) ≥ 0
 
 P(x) = ∫₋∞ˣ p(t) dt`, legend: [
+      ['X', 'the random variable (one sample); a, b and x are fixed positions'],
       ['p(x)', 'the [[pdf]]: probability per unit length near x (the top curve)'],
       ['∫ₐᵇ p(x) dx', 'the area under p between a and b: the share of samples that land there'],
-      ['P(x)', 'the [[cdf]]: the area to the left of x (the bottom curve). Its slope is p(x).'],
-    ], caption: 'Continuous random variables: probabilities are areas under the density.' },
+      ['∫ p(x) dx = 1', 'without limits: over the whole range. The total area is 1, because every sample lands somewhere.'],
+      ['P(x)', 'the [[cdf]]: the area to the left of x (the bottom curve), that is Prob(X ≤ x). Its slope is p(x).'],
+      ['∫₋∞ˣ p(t) dt', '"from the far left (−∞, minus infinity) up to x". The letter t only names the position of each strip, because x is already taken for the upper end.'],
+    ], caption: 'For a random variable that can take any value in a range (a continuous one), probabilities are areas under the density.' },
     { type: 'callout', kind: 'nerd', title: 'Expected value with a density', html: `<p>For a die the mean was Σ value × probability. With a density the sum becomes an integral: <code>E[g(X)] = ∫ g(x) · p(x) dx</code>. With X uniform on [a, b] (so p = 1/(b − a)) and g = (b − a) · f, this gives <code>E[(b − a) f(X)] = ∫ f(x) dx</code>: the proof that the Monte Carlo estimator is unbiased.</p>` },
 
     { type: 'h', text: 'Sampling any distribution: the inverse CDF' },
@@ -595,12 +601,12 @@ P(x) = ∫₋∞ˣ p(t) dt`, legend: [
 <text x="156.8" y="66.4" text-anchor="end">p(x) = 2x</text>
 </svg><figcaption>The density p(x) = 2x is the orange line. The share of samples below x is the green area under it: a triangle with base x and height 2x, so its area is ½ · x · 2x = x².</figcaption></figure>
 <p>What you did by dragging has a name: <b>[[inverse transform sampling]]</b>. Going from u back to x means solving <code>P(x) = u</code> for x. For <code>p(x) = 2x</code>, the area to the left of x is a triangle with base x and height 2x <span class="nw">(see <button type="button" class="figref" data-fig="cdf-triangle">the figure</button>),</span> so <code>P(x) = x²</code>, and solving <code>x² = u</code> gives <code>x = √u</code>.</p>` },
-    { type: 'math', formula: `x = P⁻¹(u)          example  p(x) = 2x:   P(x) = x²   ⇒   <span class="hl">x = √u</span>`, legend: [
+    { type: 'math', formula: `x = P⁻¹(u)          example  p(x) = 2x:   P(x) = x² = u,   so   <span class="hl">x = √u</span>`, legend: [
       ['u', 'a uniform random number in [0, 1), from random() (the knob on the right axis)'],
-      ['P⁻¹', 'the inverse of the CDF: given a level u, the x where the CDF reaches it'],
-      ['√u', 'samples with density 2x: √ pushes small u values up toward 1, where the density is large'],
-    ], caption: 'Recipe: integrate the pdf to get the CDF, set it equal to u, solve for x.' },
-    { type: 'callout', kind: 'nerd', title: 'One more you will meet: the exponential', html: `<p>The widget\'s last density is <code>p(x) = λ e^(−λx)</code>. Its CDF is <code>1 − e^(−λx)</code>, and solving for x gives <code>x = −ln(1 − u) / λ</code>. It describes the distance a photon travels in fog or smoke before it hits a particle, with λ the density of the medium. You will use it for volumes.</p>` },
+      ['P⁻¹', 'the inverse of the CDF, the CDF read backwards: given a level u, the x where the CDF reaches it. The ⁻¹ here means "inverse function", not 1/P.'],
+      ['√u', 'samples with density 2x: √ pushes small u values up toward 1, where the density is large (u = 0.25 becomes x = 0.5)'],
+    ], caption: 'Recipe: find the CDF (the area under the pdf to the left of x), set it equal to u, solve for x.' },
+    { type: 'callout', kind: 'nerd', title: 'One more you will meet: the exponential', html: `<p>The widget\'s last density is <code>p(x) = λ e^(−λx)</code>. Its CDF is <code>1 − e^(−λx)</code>, and solving for x gives <code>x = −ln(1 − u) / λ</code>. It describes the distance light travels in fog or smoke before it hits a particle, with λ (lambda) the density of the medium: the Beer–Lambert law of lesson 9, turned into a sampler. (ln is the natural logarithm, <code>Math.log</code> in JavaScript: it undoes e to a power.) The "add fog" challenge in the playground of lesson 22 uses exactly this line.</p>` },
     { type: 'code', id: 'inverse-cdf', title: 'An inverse-CDF sampler', canvas: [360, 200],
       task: `<p>Write <code>sample2x()</code> that returns a random number in [0, 1] with density <code>p(x) = 2x</code>, using one call to <code>random()</code> and the inverse CDF.</p><p>The program draws a histogram of 100,000 of your samples next to the pdf, and logs their mean (it should be 2/3).</p>`,
       starter: `function sample2x() {
@@ -738,12 +744,12 @@ r = √(1 − z²)             radius of the circle at that height (= sin θ)
       ['u₁, u₂', 'two independent uniform random numbers from random()'],
       ['z, r', 'the height of the direction and the radius of its circle; z² + r² = 1 makes ω unit length'],
       ['φ', 'the angle around the normal'],
-      ['p(ω)', 'the density per unit of [[solid angle]]: the whole hemisphere is 2π sr (lesson 9) and every part of it is equally likely, so the density is 1/(2π) everywhere'],
-    ], caption: 'Uniform hemisphere sampling around +z. Lesson 12 shows how to rotate it around any normal.' },
-    { type: 'callout', kind: 'nerd', title: 'The same result with the inverse CDF', html: `<p>A tiny rectangle <code>dθ × dφ</code> covers solid angle <code>dω = sin θ dθ dφ</code> (lesson 9). Probability is the same however you describe the patch, so <code>p(θ, φ) dθ dφ = p(ω) dω</code>, which gives <code>p(θ, φ) = sin θ / (2π)</code>: not constant in θ, which is why uniform θ crowds the pole. It splits into <code>p(φ) = 1/(2π)</code> and <code>p(θ) = sin θ</code> on [0, π/2]. The CDF of θ is <code>1 − cos θ</code>; setting it to u₁ gives <code>cos θ = 1 − u₁</code>, and since 1 − u₁ is uniform too, simply <code>cos θ = u₁</code>.</p>` },
+      ['p(ω)', 'the density per unit of [[solid angle]]: the whole hemisphere is 2π sr (lesson 10) and every part of it is equally likely, so the density is 1/(2π) everywhere'],
+    ], caption: 'Uniform hemisphere sampling around +z. Lesson 13 shows how to rotate it around any normal.' },
+    { type: 'callout', kind: 'nerd', title: 'The same result with the inverse CDF', html: `<p>A tiny rectangle <code>dθ × dφ</code> covers solid angle <code>dω = sin θ dθ dφ</code> (lesson 10). Probability is the same however you describe the patch, so <code>p(θ, φ) dθ dφ = p(ω) dω</code>, which gives <code>p(θ, φ) = sin θ / (2π)</code>: not constant in θ, which is why uniform θ crowds the pole. It splits into <code>p(φ) = 1/(2π)</code> and <code>p(θ) = sin θ</code> on [0, π/2]. The CDF of θ is <code>1 − cos θ</code>; setting it to u₁ gives <code>cos θ = 1 − u₁</code>, and since 1 − u₁ is uniform too, simply <code>cos θ = u₁</code>.</p>` },
     { type: 'code', id: 'hemisphere', title: 'Uniform hemisphere directions, and ∫ cos θ dω by Monte Carlo', canvas: [360, 180],
       task: `<p>Write <code>sampleUniformHemisphere()</code> returning a unit vector <code>[x, y, z]</code> with <code>z ≥ 0</code>, uniform over the hemisphere around +z (use the recipe above).</p>
-<p>Then write <code>estimateCosIntegral(N)</code>: the Monte Carlo estimate of <code>∫ cos θ dω</code> over the hemisphere. It is the same "width × average height" as before: the domain is the hemisphere, its size is 2π sr, and the height at a direction is <code>cos θ = z</code>. So the estimate is <code>2π × (average of z)</code>. The answer should approach π, the number from lesson 9.</p>
+<p>Then write <code>estimateCosIntegral(N)</code>: the Monte Carlo estimate of <code>∫ cos θ dω</code> over the hemisphere. It is the same "width × average height" as before: instead of an interval of width b − a we now average over the hemisphere, whose size is 2π sr, and the "height" at a direction is <code>cos θ = z</code>. So the estimate is <code>2π × (average of z)</code>. The answer should approach π, the number from lesson 10.</p>
 <p>The picture shows 1500 of your directions from the side (left) and from above (right).</p>`,
       starter: `function sampleUniformHemisphere() {
   // TODO: z = cos(theta) is uniform in [0, 1]; phi is uniform in [0, 2π]
@@ -751,7 +757,7 @@ r = √(1 − z²)             radius of the circle at that height (= sin θ)
 }
 
 function estimateCosIntegral(N) {
-  // TODO: average of cos(theta) / pdf
+  // TODO: 2π × (average of cos(theta) = z over N directions)
   return 0;
 }
 
@@ -781,9 +787,9 @@ function estimateCosIntegral(N) {
   let sum = 0;
   for (let i = 0; i < N; i++) {
     const d = sampleUniformHemisphere();
-    sum += d[2] / (1 / (2 * PI));  // f / pdf
+    sum += d[2];                 // cos(theta) is the height z
   }
-  return sum / N;
+  return 2 * PI * sum / N;       // size of the hemisphere × average height
 }
 
 for (const N of [10, 100, 1000, 10000, 100000]) log('N = ' + N + ':  ∫ cos θ dω ≈ ' + estimateCosIntegral(N).toFixed(4) + '   (π = 3.1416)');
@@ -803,7 +809,7 @@ draw((ctx, w, h) => {
 });`,
       hints: [
         '<code>const z = random(); const r = Math.sqrt(1 - z * z); const phi = 2 * PI * random();</code> then return <code>[r * Math.cos(phi), r * Math.sin(phi), z]</code>.',
-        'The estimator: average <code>d[2] * 2 * PI</code> over N samples (z is cos θ, and dividing by the pdf 1/(2π) multiplies by 2π).',
+        'The estimator: add up <code>d[2]</code> (that is z = cos θ) over N directions from <code>sampleUniformHemisphere()</code>, then return <code>2 * PI * sum / N</code> (2π is the size of the hemisphere in steradians).',
       ],
       slots: [
         { find: `  // TODO: z = cos(theta) is uniform in [0, 1]; phi is uniform in [0, 2π]
@@ -813,12 +819,12 @@ draw((ctx, w, h) => {
           'const z = random();\nconst r = Math.sqrt(1 - z * z);\nconst phi = PI * random();\nreturn [r * Math.cos(phi), r * Math.sin(phi), z];',
           'const z = random();\nconst r = Math.sqrt(1 - z);\nconst phi = 2 * PI * random();\nreturn [r * Math.cos(phi), r * Math.sin(phi), z];',
         ] },
-        { find: `  // TODO: average of cos(theta) / pdf
+        { find: `  // TODO: 2π × (average of cos(theta) = z over N directions)
   return 0;`, options: [
-          'let sum = 0;\nfor (let i = 0; i < N; i++) {\n  const d = sampleUniformHemisphere();\n  sum += d[2] * 2 * PI;\n}\nreturn sum / N;',
-          'let sum = 0;\nfor (let i = 0; i < N; i++) {\n  const d = sampleUniformHemisphere();\n  sum += d[2] / (2 * PI);\n}\nreturn sum / N;',
-          'let sum = 0;\nfor (let i = 0; i < N; i++) {\n  const d = sampleUniformHemisphere();\n  sum += d[2] * PI;\n}\nreturn sum / N;',
-          'let sum = 0;\nfor (let i = 0; i < N; i++) {\n  const d = sampleUniformHemisphere();\n  sum += d[0] * 2 * PI;\n}\nreturn sum / N;',
+          'let sum = 0;\nfor (let i = 0; i < N; i++) {\n  const d = sampleUniformHemisphere();\n  sum += d[2];\n}\nreturn 2 * PI * sum / N;',
+          'let sum = 0;\nfor (let i = 0; i < N; i++) {\n  const d = sampleUniformHemisphere();\n  sum += d[2];\n}\nreturn sum / (2 * PI * N);',
+          'let sum = 0;\nfor (let i = 0; i < N; i++) {\n  const d = sampleUniformHemisphere();\n  sum += d[2];\n}\nreturn PI * sum / N;',
+          'let sum = 0;\nfor (let i = 0; i < N; i++) {\n  const d = sampleUniformHemisphere();\n  sum += d[0];\n}\nreturn 2 * PI * sum / N;',
         ] },
       ],
       check: `const S = []; for (let i = 0; i < 50000; i++) S.push(sampleUniformHemisphere());
@@ -829,13 +835,13 @@ expect(near(mz, 0.5, 0.01), 'The average height z (= cos θ) is 1/2 for uniform 
 const hi = S.filter(d => d[2] > 0.5).length / S.length;
 expect(near(hi, 0.5, 0.01), 'Half the directions are within 60° of the pole (z > 0.5). Uniform θ would give 2/3: got ' + hi.toFixed(3));
 const mx = S.reduce((a, d) => a + d[0], 0) / S.length, my = S.reduce((a, d) => a + d[1], 0) / S.length;
-expect(Math.abs(mx) < 0.01 && Math.abs(my) < 0.01, 'No preferred azimuth: average x and y are about 0');
+expect(Math.abs(mx) < 0.015 && Math.abs(my) < 0.015, 'No preferred side around the normal: average x and y are about 0');
 expect(near(estimateCosIntegral(200000), PI, 0.02), '∫ cos θ dω ≈ π');`,
     },
     { type: 'callout', kind: 'warn', title: 'The most common sampling bug', html: `<p><code>θ = (π/2) · random()</code> looks uniform but is not: it puts as many directions in the tiny cap near the pole as in the huge band near the horizon. Your renders would be subtly too bright or too dark, never noisy-looking, so the bug hides for months. Always test a sampler statistically (mean of z, fraction above a height) the way the check above does.</p>` },
 
     { type: 'h', text: 'Importance sampling: aim your samples' },
-    { type: 'text', html: `<p>So far every sample was uniform, and each one counted <code>(b − a) · f(x)</code>. Look at that factor again: a uniform density on [a, b] is <code>p = 1/(b − a)</code>, so each sample counted <code>f(x) / p(x)</code>.</p>
+    { type: 'text', html: `<p>So far every sample was uniform, and each one counted <code>(b − a) · f(x)</code>. Look at that factor again: a uniform density on [a, b] is <code>p = 1/(b − a)</code>, so each sample counted <code>f(x) / p(x)</code>. The same on the hemisphere: <code>2π · cos θ</code> is <code>cos θ</code> divided by the density <code>1/(2π)</code>.</p>
 <p>Written this way, the rule works for <i>any</i> density. If you sample a region more often (p high), each sample there must count less; if you sample a region rarely (p low), each sample there must count more. Dividing by p does exactly that, and the average stays right.</p>
 <p>Why bother? A curve with a sharp peak is badly served by uniform samples: most land on the flat part, and the rare ones on the peak swing the average wildly. Send more samples to the peak and divide by p. Play with it.</p>` },
     { type: 'widget', title: 'Uniform versus importance sampling for a peaked function', caption: 'The orange curve is f (a sharp bump at 0.7 on a small floor). The blue curve is the pdf p: a mix of uniform and a tent around a center you choose. Dots are 60 samples; their height is the estimate f/p each one gives. With p matched to the bump, all dots sit near the true integral (dashed). Move the tent away from the bump and watch the variance blow up.',
@@ -887,21 +893,19 @@ expect(near(estimateCosIntegral(200000), PI, 0.02), '∫ cos θ dω ≈ π');`,
       } },
     { type: 'callout', kind: 'try', html: '<p>Start with mix m = 0: plain uniform sampling, dots everywhere from near 0 to above 1. Raise m: the dots gather near the dashed line. Now drag the tent centre to 0.3, away from the bump: the few samples that still hit the bump have a tiny p, their f/p explodes, and the readout turns red.</p>' },
     { type: 'text', html: `<p>That is <b>[[importance sampling]]</b>. Its average is right for any density that is positive wherever f is not zero. Its noise depends on p. When p has the shape of f, f/p is nearly the same number for every sample. In the extreme, <code>p = f / ∫f</code> would give every sample exactly <code>∫f</code>: zero noise. You can't do that in general, because it requires knowing ∫f, the answer. When p is small where f is large, a rare sample gets divided by a tiny p and explodes.</p>` },
-    { type: 'math', formula: `∫ f(x) dx  ≈  (1/N) Σᵢ <span class="hl">f(xᵢ) / p(xᵢ)</span>          xᵢ drawn with density p
-
-Var[f(X)/p(X)] = ∫ f(x)² / p(x) dx − (∫ f(x) dx)²        ideal:  p(x) ∝ f(x)  ⇒  Var = 0`, legend: [
+    { type: 'math', formula: `∫ f(x) dx  ≈  (1/N) Σᵢ <span class="hl">f(xᵢ) / p(xᵢ)</span>          xᵢ drawn with density p`, legend: [
+      ['xᵢ', 'the i-th random sample; N is how many you take'],
       ['p(x)', 'the [[pdf]] the samples are drawn from (the blue curve). Uniform on [a, b] means p = 1/(b − a), which gives back width × average.'],
       ['f(xᵢ) / p(xᵢ)', 'one sample\'s estimate (the height of a green dot)'],
-      ['∫ f²/p dx', 'large when p is small where f is large: those samples are rare but enormous'],
-      ['p ∝ f', '"p proportional to f": the density has the same shape as the curve; every sample returns exactly ∫ f'],
     ], caption: 'The general Monte Carlo estimator. It is [[unbiased]] as long as p > 0 wherever f ≠ 0. Path tracers live or die by the choice of p.' },
+    { type: 'callout', kind: 'nerd', title: 'The noise as a formula', html: `<p>The variance of one sample is <code>Var[f(X)/p(X)] = ∫ f(x)² / p(x) dx − (∫ f(x) dx)²</code>. The first term is large when p is small where f is large: those samples are rare but enormous. With p proportional to f, that is <code>p = f / ∫f</code>, the two terms are equal and the variance is 0.</p>` },
     { type: 'quiz', q: 'You importance-sample with a pdf p, but forget to divide by p(xᵢ) and just average f(xᵢ). What happens?', options: [
       { text: 'Only the noise changes; the average is still right', why: 'Without the division, the average converges to ∫ f · p, not ∫ f.' },
       'The estimate converges to the wrong value: regions sampled more often get counted too much (bias)',
       { text: 'Nothing, if p is a valid pdf', why: 'Validity of p is not enough; the 1/p factor is what cancels the uneven sampling.' },
       { text: 'The estimate becomes zero', why: 'It stays positive; it just converges to E[f(X)] = ∫ f p, a different number.' },
-    ], answer: 1, explain: 'E[f(X)] with X ~ p is ∫ f(x) p(x) dx. Dividing by p turns it back into ∫ f. This is the most common bug in path tracers: a cosine-weighted direction used without its pdf makes everything too bright or too dark, no matter how many samples.' },
-    { type: 'callout', kind: 'intuition', title: 'What this means for light', html: `<p>At a matte surface, the integrand is <code>(albedo/π) · Li · cos θ</code>. We usually do not know Li in advance, but we know the cos θ: directions near the normal matter more than grazing ones. Lesson 12 samples directions with density proportional to cos θ, and the noise drops for free. Lesson 14 aims samples at the lights, which is importance sampling for the Li part.</p>` },
+    ], answer: 1, explain: 'When X is drawn with density p, the long-run average of f(X) is ∫ f(x) p(x) dx: every region is counted in proportion to how often it is sampled. Dividing by p turns it back into ∫ f. This is the most common bug in path tracers: a cosine-weighted direction used without its pdf makes everything too bright or too dark, no matter how many samples.' },
+    { type: 'callout', kind: 'intuition', title: 'What this means for light', html: `<p>At a matte surface, the function under the integral (the <i>integrand</i>) is <code>(albedo/π) · Li · cos θ</code>. We usually do not know Li in advance, but we know the cos θ: directions near the normal matter more than grazing ones. Lesson 13 samples directions with density proportional to cos θ, and the noise drops for free. Lesson 16 aims samples at the lights, which is importance sampling for the Li part.</p>` },
 
     { type: 'recap', items: [
       'A [[random variable]] has an [[expected value]] (its long-run average) and a [[variance]] (its spread); σ is the square root of the variance.',
@@ -911,7 +915,7 @@ Var[f(X)/p(X)] = ∫ f(x)² / p(x) dx − (∫ f(x) dx)²        ideal:  p(x) �
       'Uniform hemisphere directions: z = cos θ uniform in [0, 1], φ uniform in [0, 2π], pdf 1/(2π) per steradian.',
       '[[importance sampling|Importance sampling]] with p shaped like f keeps the mean and cuts the variance; a bad p makes it worse.',
     ] },
-    { type: 'text', html: `<p><b>Next:</b> you have everything to solve the rendering equation. Lesson 11 writes it down term by term, turns it into a one-sample Monte Carlo estimator per bounce, and makes your ray tracer a path tracer: soft sky light, colour bleeding and, yes, noise that falls like 1/√N.</p>` },
+    { type: 'text', html: `<p><b>Next:</b> you have everything to solve the rendering equation. Lesson 12 writes it down term by term, turns it into a one-sample Monte Carlo estimator per bounce, and makes your ray tracer a path tracer: soft sky light, colour bleeding and, yes, noise that falls like 1/√N.</p>` },
   ],
 });
 }

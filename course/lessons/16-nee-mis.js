@@ -6,6 +6,7 @@ Course.glossary({
   'power heuristic': 'The MIS weight wᵢ = pᵢ² / Σⱼ pⱼ²: like the balance heuristic but more decisive; the strategy with the higher pdf gets almost all the weight. Veach recommended it as the default.',
   'delta distribution': 'A "function" that is zero everywhere except at a single point, where it is infinitely tall, with total area 1. Perfect mirrors, perfect glass and point lights are delta distributions in direction.',
   'penumbra': 'The soft edge of a shadow, where only part of the light source is visible. Its width grows with the angular size of the light.',
+  'bsdf': 'Bidirectional scattering distribution function: the general name for the rule that says how a surface scatters light. For an opaque surface it is the BRDF of lessons 10 and 14; glass adds a transmitted part. "BSDF sampling" means picking the bounce direction from the material, as <code>sampleCosine</code> and <code>sampleGGX</code> do.',
 });
 
 const L14 = {
@@ -80,8 +81,9 @@ const L14 = {
       f.redraw();
       if (V.I < 1e-12) { ro.innerHTML = 'The light is outside the BSDF lobe: the integral is practically zero.'; return; }
       const r = k => Math.sqrt(V[k]) / V.I, single = Math.min(r('bsdf'), r('light'));
-      let s = `true value ∫f = ${V.I.toPrecision(3)} · BSDF sampling: <b>${r('bsdf').toPrecision(2)}</b> · light sampling: <b>${r('light').toPrecision(2)}</b> · the better one here: <b>${r('bsdf') < r('light') ? 'BSDF' : 'light'}</b>, ${(Math.max(r('bsdf'), r('light')) / single).toPrecision(2)}× less noisy`;
-      if (showMis) s += `<br>MIS power: <b>${r('power').toPrecision(2)}</b> = ${(r('power') / single).toFixed(2)}× the best single one`;
+      const show = v => v < 0.001 ? '&lt; 0.001' : v.toPrecision(2);
+      let s = `true value ∫f = ${V.I.toPrecision(3)} · BSDF sampling: <b>${show(r('bsdf'))}</b> · light sampling: <b>${show(r('light'))}</b> · the better one here: <b>${r('bsdf') < r('light') ? 'BSDF' : 'light'}</b>, ${single < 0.001 ? 'practically free of noise' : (Math.max(r('bsdf'), r('light')) / single).toPrecision(2) + '× less noisy'}`;
+      if (showMis) s += `<br>MIS power: <b>${show(r('power'))}</b>` + (single < 0.001 ? '' : ` = ${(r('power') / single).toFixed(2)}× the best single one`);
       ro.innerHTML = s;
     }
     const c = api.controls(el);
@@ -132,7 +134,7 @@ function intersect(scene, o, d) {
   if (dot(n, d) > 0) n = mul(n, -1);
   return { t: best, p: p, n: n, obj: obj };
 }
-// ---- sampling helpers (lessons 12-13) ----
+// ---- sampling helpers (lessons 13-15) ----
 function onb(n) {
   var a = Math.abs(n[0]) > 0.9 ? [0, 1, 0] : [1, 0, 0];
   var t = normalize(cross(a, n));
@@ -298,7 +300,7 @@ var PIXELS = [[30, 118], [200, 110], [18, 62], [72, 62], [114, 64], [156, 62]];`
 
 Course.lesson({
   id: 'nee-mis',
-  num: 14,
+  num: 16,
   part: 'The physics of light',
   title: 'Less noise: aim at the light, then mix strategies',
   minutes: 65,
@@ -306,7 +308,7 @@ Course.lesson({
   goals: [
     'compute how likely a random bounce is to find a small light, and why that makes [[firefly|fireflies]]',
     'add [[next event estimation]] for a sun, with the correct pdf 1/(2π(1 − cos θmax)), without counting the sun twice',
-    'combine light sampling and BSDF sampling with the [[power heuristic]] and explain why the result stays [[unbiased]]',
+    'combine light sampling and [[bsdf|BSDF]] sampling with the [[power heuristic]] and explain why the result stays [[unbiased]]',
     'handle mirrors and other [[delta distribution|delta]] bounces, and measure noise to compare strategies',
   ],
   blocks: [
@@ -410,7 +412,7 @@ Course.lesson({
       if (reduce) { addRays(70); showCount(); f.redraw(); }
       else api.loop(dt => { addRays(3); flashes.forEach(fl => { fl.life -= dt; }); flashes = flashes.filter(fl => fl.life > 0); showCount(); f.redraw(); });
     } },
-    { type: 'callout', kind: 'try', html: '<p>Start at a sun 10° across: a hit every hundred or so bounces, a grainy but usable strip. Shrink it to 0.5°: the second readout line counts thousands of bounces without a single hit, and the strip turns black with a few white sparks. Raise the samples per pixel: the sparks get denser, but the strip stays noisy for a long time. Leave next event estimation off for now.</p>' },
+    { type: 'callout', kind: 'try', html: '<p>Start at a sun 10° across: about one bounce in 160 finds it, and the strip is grainy but usable. Shrink it to 0.5°: the second readout line counts thousands of bounces without a single hit, and the strip turns black with a few white sparks. Raise the samples per pixel: the sparks get denser, but the strip stays noisy for a long time. Leave next event estimation off for now.</p>' },
     { type: 'text', html: `<figure class="tfig" data-fig="sun-shadow"><svg viewBox="5 30 210 130" role="img" aria-label="Side view of the hemisphere of directions over a floor point: the sun is an orange cap of angular radius delta, at angle theta-s from the normal, and its shadow straight down on the flat base is an orange segment.">
 <line x1="110" y1="150" x2="110" y2="55" stroke="var(--mute)" stroke-width="1" stroke-dasharray="4 3"/>
 <path class="grid" d="M110 150L147.12 62.55M110 150L179.48 85.21"/>
@@ -426,19 +428,20 @@ Course.lesson({
 <text x="110" y="47" text-anchor="middle">n</text>
 <circle cx="110" cy="150" r="3" fill="var(--ink)"/>
 </svg><figcaption>The sun (orange cap) drawn far bigger than it is. A cosine-sampled bounce is a point thrown uniformly on the flat base, then lifted to the dome, so it finds the sun only if the point lands in the sun's shadow below.</figcaption></figure>
-<p>The chance in the first readout line is easy to compute. Remember how cosine sampling works (lesson 12): throw a point uniformly onto the flat disc under the hemisphere, then lift it straight up to the dome. So a bounce finds the sun exactly when its point lands in the sun's shadow on that disc <span class="nw">(see <button type="button" class="figref" data-fig="sun-shadow">the figure</button>).</span> A sun disc of angular radius δ standing right overhead casts a round shadow of area about π sin²δ. Tilted θ<sub>s</sub> away from the normal, the shadow gets squashed by cos θ<sub>s</sub>, so a sun overhead is found more often than a sun near the horizon. Divide by the area π of the whole disc:</p>` },
+<p>The chance in the first readout line is easy to compute. Remember how cosine sampling works (lesson 13): throw a point uniformly onto the flat disc under the hemisphere, then lift it straight up to the dome. So a bounce finds the sun exactly when its point lands in the sun's shadow on that disc <span class="nw">(see <button type="button" class="figref" data-fig="sun-shadow">the figure</button>).</span> Call the sun's angular radius δ: the angle between its centre and its edge as seen from the floor, half of its 0.53°. The dome has radius 1, so a sun standing right overhead casts a round shadow of radius sin δ and area π sin²δ. Tilted θ<sub>s</sub> away from the normal, the shadow gets squashed by cos θ<sub>s</sub>, so a sun overhead is found more often than a sun near the horizon. Divide by the area π of the whole disc:</p>` },
     { type: 'math', formula: `P(cosine-sampled bounce hits the sun) = <span class="hl">sin²δ</span> · cos θ<sub>s</sub>
 
-real sun: δ = 0.27°  →  sin²δ ≈ 0.000022  →  1 bounce in ~46,000`, legend: [
+real sun overhead: δ = 0.265°  →  sin²δ ≈ 0.0000214  →  1 bounce in ~47,000`, legend: [
       ['δ', 'delta, the angular radius of the sun: half its apparent diameter'],
       ['θ<sub>s</sub>', 'angle between the surface normal and the direction to the sun'],
       ['sin²δ · cos θ<sub>s</sub>', 'the cosine-weighted share of the hemisphere that the sun disc covers (exact as long as the whole disc is above the horizon)'],
-    ], caption: 'Cosine sampling (lesson 12) picks a direction with pdf cos θ / π. Integrating that over the sun disc gives π sin²δ cos θs / π.' },
-    { type: 'callout', kind: 'intuition', title: 'The lottery', html: `<p>A firefly pixel is a lottery winner. The [[estimator]] is fair (it is right on average), but its payout is concentrated in rare, huge wins. With a sun 10° across standing overhead, about 1 bounce in 130 wins; with the real 0.53° sun, 1 in 46,000. More samples help only as 1/√N: to cut the noise of the real sun to 10% you would need around five million samples per pixel.</p>` },
+    ], caption: 'Cosine sampling (lesson 13) picks a direction with pdf cos θ / π. Integrating that over the sun disc gives π sin²δ cos θs / π.' },
+    { type: 'callout', kind: 'intuition', title: 'The lottery', html: `<p>A firefly pixel is a lottery winner. The [[estimator]] is fair (it is right on average), but its payout is concentrated in rare, huge wins. With a sun 10° across standing overhead, about 1 bounce in 130 wins; with the real 0.53° sun, 1 in 47,000. More samples help only as 1/√N: to cut the noise of the real sun to 10% you would need around five million samples per pixel.</p>` },
     { type: 'math', formula: `relative noise of one sample = √( (1 − P) / P )  ≈  1/√P`, legend: [
       ['P', 'the chance that one sample hits the light'],
       ['relative noise', 'standard deviation divided by the true value, for a "hit or miss" estimate'],
-    ], caption: 'The real sun overhead: P = 1/46,000 gives a relative noise of about 215 per sample. With N samples it drops to 215/√N, so a 10% error needs (215 / 0.1)² ≈ 4.6 million samples.' },
+      ['where it comes from', 'a sample is worth some value v with chance P and 0 otherwise. Its mean is P·v. Its [[variance]] (lesson 11: the average squared distance from the mean) is P·(v − P·v)² + (1 − P)·(P·v)² = P·(1 − P)·v². The square root of that, divided by the mean, is √((1 − P) / P). You met this rule in lesson 12.'],
+    ], caption: 'The real sun overhead: P = 1/47,000 gives a relative noise of about 216 per sample. With N samples it drops to 216/√N, so a 10% error needs (216 / 0.1)² ≈ 4.7 million samples.' },
 
     { type: 'h', text: 'Next event estimation: aim at the light' },
     { type: 'text', html: `<figure class="tfig" data-fig="nee-path"><svg viewBox="2 0 216 176" role="img" aria-label="A path from the camera hits the floor at point 1, bounces to a ball at point 2 and leaves for the sky; from each of the two points a dashed green shadow ray goes straight to the sun.">
@@ -506,11 +509,11 @@ pdf<sub>sun</sub> = 1 / Ω = 1 / ( <span class="hl">2π (1 − cos θ<sub>max</s
 L<sub>direct</sub> ≈ f(v, l) · L<sub>sun</sub> · (n·l) · V(l) / pdf<sub>sun</sub>`, legend: [
       ['θ<sub>max</sub>', 'the angular radius of the sun (δ above); every direction within θmax of SUN.dir points at the sun'],
       ['u₁, u₂', 'uniform random numbers in [0, 1)'],
-      ['Ω', 'the solid angle of the sun: 2π(1 − cos θmax) steradians (≈ π θmax² for a small sun)'],
+      ['Ω', 'the solid angle of the sun: 2π(1 − cos θmax) steradians (≈ π θmax² for a small sun), the cone formula of lesson 10'],
       ['f(v, l)', 'the BRDF for the view direction v and the sampled sun direction l'],
       ['L<sub>sun</sub>', 'the radiance of the sun (the same in every direction inside its disc)'],
       ['V(l)', 'visibility: 1 if the shadow ray escapes to the sky, 0 if something blocks it'],
-    ], caption: 'Picking cos θ uniformly between cos θmax and 1 gives directions that are uniform in solid angle (Archimedes\' hat-box theorem: equal height slices of a sphere have equal area).' },
+    ], caption: 'Picking cos θ uniformly between cos θmax and 1 gives directions that are uniform in solid angle, because equal height slices of a sphere have equal area (Archimedes\' hat-box theorem). It is the uniform hemisphere of lesson 11, cos θ = u₁, squeezed into the cap between cos θmax and 1.' },
     { type: 'widget', title: 'Shadow rays and soft shadows', caption: 'Drag the point on the floor and the ball. Each line is one shadow ray toward a random point of the sun: green reaches it, red is blocked. The floor strip shows the fraction of the sun visible at every point: the dark core is the umbra, the gradient around it the penumbra. Make the sun bigger and the shadow softens.', setup(el, api) {
       const st = { px: null, ox: 0.45, oy: 0.42, elev: 55, rad: 6 };
       const K = 18;
@@ -570,6 +573,7 @@ L<sub>direct</sub> ≈ f(v, l) · L<sub>sun</sub> · (n·l) · V(l) / pdf<sub>su
 
     { type: 'h', text: 'The double-counting trap' },
     { type: 'text', html: `<p>Here is the bug almost everyone writes first. The path tracer now finds the sun in two ways: the shadow ray at each bounce, <i>and</i> the old way, when the random bounce direction happens to fly into the sun. Both are estimates of the same light. Add both and the sunlight is counted twice: the lit areas come out up to twice as bright.</p>
+<p>The two ways need names. Aiming at the sun is <b>light sampling</b>. The old way, picking the bounce direction from the material as <code>sampleCosine</code> and <code>sampleGGX</code> do, is <b>[[bsdf|BSDF]] sampling</b>. BSDF is the general word for a surface's scattering rule; for the opaque materials of this lesson it is simply the BRDF you know.</p>
 <p>The simplest fix: when a path that left a surface by BSDF sampling hits the sun, ignore the sun's radiance (but still add the sky's). The sun is now found only by NEE. One exception: after a perfect mirror bounce there was no NEE (more on this below), so then the sun must count in full.</p>` },
     { type: 'quiz', q: 'You add next event estimation but forget to stop counting the sun when random bounces hit it. What happens?', options: [
       { text: 'Nothing: the two estimates average out', why: 'They are not averaged, they are added. Each one alone already estimates all of the direct sunlight.' },
@@ -578,7 +582,7 @@ L<sub>direct</sub> ≈ f(v, l) · L<sub>sun</sub> · (n·l) · V(l) / pdf<sub>su
       { text: 'Shadows disappear', why: 'NEE shadow rays still respect visibility; shadows remain, just with brighter lit areas around them.' },
     ], answer: 1, explain: 'Each strategy alone is an unbiased estimate of the sun\'s contribution. Adding them doubles it (minus a tiny amount for the rare BSDF hits that would only show up as specks). Every light must be counted exactly once in expectation.' },
     { type: 'code', id: 'nee', title: 'Shoot at the sun', canvas: [240, 135],
-      task: `<p>The prelude contains a complete path tracer with five spheres (matte white, gold with roughness 0.05, copper 0.35, silver 0.03, and a perfect mirror), a matte floor, a dim sky and a sun 6° across (12 times wider than the real one, so the shadows are visibly soft). At every non-mirror bounce it calls your <code>directSun(scene, p, n, wo, m)</code> and adds the result. Write it:</p>
+      task: `<p>The prelude contains a complete path tracer with five spheres (matte white, gold with roughness 0.05, copper 0.35, silver 0.03, and a perfect mirror), a matte floor, a dim sky and a sun 6° across (11 times wider than the real one, so the shadows are visibly soft). At every non-mirror bounce it calls your <code>directSun(scene, p, n, wo, m)</code> and adds the result (<code>p</code> is the hit point, <code>n</code> its normal, <code>wo</code> the direction back along the path, toward the viewer, <code>m</code> the material). Write it:</p>
 <ol><li><code>const wi = sampleSunDir()</code>: a random direction inside the sun.</li>
 <li>If <code>dot(n, wi) ≤ 0</code> or a shadow ray <code>intersect(scene, p, wi)</code> hits anything, return <code>[0, 0, 0]</code>. (<code>p</code> is already lifted off the surface.)</li>
 <li>Otherwise <code>const e = evalBsdf(m, n, wo, wi)</code> and return f · L<sub>sun</sub> · (n·wi) / pdf<sub>sun</sub>, using <code>e.f</code>, <code>SUN.radiance</code> and <code>SUN.pdf</code>.</li></ol>
@@ -755,7 +759,7 @@ balance:  w<sub>i</sub>(x) = <span class="hl">p<sub>i</sub>(x) / (p<sub>light</s
       ['p<sub>light</sub>(x)² + p<sub>bsdf</sub>(x)²', 'the same for both strategies; the weights still add up to 1'],
     ], caption: 'p_light = 3, p_bsdf = 1: balance gives 3/4 = 0.75, power gives 9/10 = 0.9.' },
     { type: 'widget', title: 'Which estimator is least noisy?', caption: 'The same 1D integral as before, now with MIS. Each bar is the noise (standard deviation / true value) of an estimator that spends two samples: two BSDF samples, two light samples, or one of each combined with MIS. Computed exactly by numerical integration, not by random trials. Find settings where each single strategy fails, and watch MIS stay close to the best one.', setup(el, api) { L14.noiseWidget(el, api, true); } },
-    { type: 'callout', kind: 'try', title: 'Three settings to try', html: `<p><b>Glossy surface, big light:</b> lobe 2°, light half-size 40°, position 0°. Light sampling is awful (2.3: most samples land where the lobe is zero), BSDF sampling is perfect here, and MIS (0.15) is 15 times better than light sampling. It is not quite as good as BSDF alone, because half of its samples were spent on the light strategy and then mostly down-weighted. <b>Matte surface, small light:</b> lobe 60°, light 0.5°. Now BSDF sampling is awful and MIS with the power heuristic follows light sampling almost perfectly. <b>In between:</b> lobe 8°, light 10°, position 8°. Both strategies are fine, and MIS lands close to the better one. That is Veach's guarantee: MIS is never much worse than the best strategy, and you do not need to know in advance which one that will be. In a real image every pixel and every bounce is a different case.</p>` },
+    { type: 'callout', kind: 'try', title: 'Three settings to try', html: `<p><b>Glossy surface, big light:</b> lobe 2°, light half-size 40°, position 0°. Light sampling is awful (2.3: most samples land where the lobe is zero), BSDF sampling is perfect here, and MIS (0.15) is 15 times better than light sampling. It is not quite as good as BSDF alone, because half of its samples were spent on the light strategy and then mostly down-weighted. <b>Matte surface, small light:</b> lobe 60°, light 0.5°. Now BSDF sampling is awful (8.2), and MIS with the power heuristic (0.20) stays within a factor 1.4 of light sampling (0.14): that factor is the price of having spent one of its two samples on the BSDF strategy. <b>In between:</b> lobe 8°, light 10°, position 8°. Both strategies are fine, and MIS lands close to the better one. That is Veach's guarantee: MIS is never much worse than the best strategy, and you do not need to know in advance which one that will be. In a real image every pixel and every bounce is a different case.</p>` },
     { type: 'callout', kind: 'history', title: 'Eric Veach and an Oscar for a thesis', html: `<p>Multiple importance sampling was introduced by Eric Veach and Leonidas Guibas at SIGGRAPH 1995 ("Optimally combining sampling techniques for Monte Carlo rendering") and became a chapter of Veach's 1997 Stanford PhD thesis, <i>Robust Monte Carlo Methods for Light Transport Simulation</i>. The same thesis contains bidirectional path tracing and Metropolis light transport, and the path-integral way of thinking that underlies modern renderers. Veach proved that the balance heuristic is close to optimal: no other weighting can do much better. In 2014 the Academy of Motion Picture Arts and Sciences gave him a Technical Achievement Award for this work, which is in every major film renderer (Arnold, RenderMan, Cycles, Hyperion, Manuka). By then he had long left graphics for Google, where he became one of the lead engineers of its advertising system.</p>` },
     { type: 'text', html: `<p>In a path tracer with a sun, the two strategies meet exactly at the two places you already have:</p>
 <ul><li>In <code>directSun</code> (light sampling): the direction came from <code>sampleSunDir</code> with pdf p<sub>sun</sub> = <code>SUN.pdf</code>. BSDF sampling could have produced it with p<sub>bsdf</sub> = <code>evalBsdf(...).pdf</code>. Weight: w = p<sub>sun</sub>² / (p<sub>sun</sub>² + p<sub>bsdf</sub>²).</li>
@@ -868,7 +872,7 @@ SUN = keep;`,
 
     { type: 'h', text: 'Mirrors, glass and point lights: delta distributions' },
     { type: 'text', html: `<p>Your path tracer skips NEE on the mirror sphere. Why? A perfect mirror reflects light from exactly <i>one</i> direction. Its BRDF is a [[delta distribution]]: zero everywhere except that single direction, where it is infinite. A random point on the sun hits that exact direction with probability zero, so NEE would always return 0 (f = 0 for every sampled direction). The mirror can see the sun only through its own sampling: follow the reflected ray and see whether it lands in the sun.</p>
-<p>In MIS language: the BSDF pdf of a delta bounce is "infinite", so its weight is 1 and the light strategy's weight is 0. That is exactly the <code>lastDelta</code> flag in the prelude: after a mirror bounce, a sun hit counts in full. The same holds for perfect glass. The mirror image is the [[delta distribution|point light]]: a light with zero size can be found only by NEE, never by a random bounce, so its MIS weight is always 1 on the NEE side.</p>` },
+<p>In MIS language: the BSDF pdf of a delta bounce is "infinite", so its weight is 1 and the light strategy's weight is 0. That is exactly the <code>lastDelta</code> flag in the prelude: after a mirror bounce, a sun hit counts in full. The same holds for perfect glass. The opposite case is the [[delta distribution|point light]]: a light with zero size can be found only by NEE, never by a random bounce, so its MIS weight is always 1 on the NEE side.</p>` },
     { type: 'callout', kind: 'warn', title: 'Near-delta is the dangerous case', html: `<p>A GGX surface with roughness 0.01 is not a delta, but its pdf near the mirror direction is astronomically large. MIS handles it automatically (the BSDF weight goes to 1), which is one reason to always use MIS rather than switching strategies by hand at some roughness threshold. Without MIS, renderers had to guess where to switch, and the guess always produced visible seams somewhere.</p>` },
     { type: 'quiz', q: 'Why does the path tracer not call directSun on the perfect mirror sphere?', options: [
       { text: 'Mirrors are never lit by the sun', why: 'They are: you can see the sun\'s reflection in the mirror sphere. It just arrives through the reflected ray.' },
@@ -877,7 +881,7 @@ SUN = keep;`,
     ], answer: 2, explain: 'Delta bounces can only be handled by sampling the BSDF. The prelude marks them (lastDelta) so the sun hit that follows counts with weight 1.' },
 
     { type: 'h', text: 'Measuring the difference' },
-    { type: 'text', html: `<p>"Looks less noisy" is not engineering. Let us measure. The noise of a pixel is the standard deviation of its estimate: render the same pixel many times with N samples each, and see how much the results scatter. For an [[unbiased]] estimator the [[variance]] falls as 1/N, so the standard deviation falls as 1/√N. On a log–log chart that is a straight line with slope −1/2, and a better strategy is the same line shifted down.</p>` },
+    { type: 'text', html: `<p>"Looks less noisy" is not engineering. Let us measure. The noise of a pixel is the standard deviation of its estimate: render the same pixel many times with N samples each, and see how much the results scatter. For an [[unbiased]] estimator the [[variance]] falls as 1/N, so the standard deviation falls as 1/√N. On a log–log chart (each step along either axis multiplies the value, as in lessons 10 and 13) that is a straight line with slope −1/2: four times the samples, half the noise. A better strategy is the same line shifted down.</p>` },
     { type: 'math', formula: `mean  m = (x₁ + … + x<sub>K</sub>) / K
 
 std  σ = √( ((x₁ − m)² + … + (x<sub>K</sub> − m)²) / K )`, legend: [
@@ -972,8 +976,8 @@ const b = noiseCurve('bsdf'), m = noiseCurve('mis');
 const sb = b.reduce((a, p) => a + p[1], 0), sm = m.reduce((a, p) => a + p[1], 0);
 expect(sm < sb * 0.5, 'Over all sample counts, MIS is far less noisy than BSDF sampling alone (total ' + sm.toFixed(2) + ' vs ' + sb.toFixed(2) + ')');`,
     },
-    { type: 'callout', kind: 'try', title: 'Read your chart', html: `<p>The MIS curve falls along the dashed 1/√N line, about 10 times lower than the others: a curve shifted down by 10× is worth 100× more samples. BSDF-only is high because of the floor and the white sphere (the sun is a lottery there); NEE-only because of the sun's reflection in the near-mirror gold and silver (the uniform cone almost never lands in their needle-thin lobes).</p>
-<p>Now the surprise: the BSDF and NEE curves barely fall, and may even rise. That is not a bug. When a sample hits the jackpot with probability 1/500, a test with 64 estimates of a few samples each usually sees no jackpot at all and <i>underestimates</i> the noise; with more samples it starts catching them and the measured noise climbs toward the truth. Fireflies hide from measurement as well as from averaging, until N is much larger than 1/P. Run it twice: those two curves jump around, MIS does not.</p>` },
+    { type: 'callout', kind: 'try', title: 'Read your chart', html: `<p>The MIS curve falls along the dashed 1/√N line and lies far below the others: several times lower at N = 1, and 10 times or more at N = 32. A curve shifted down by 10× is worth 100× more samples. BSDF-only is high because of the floor and the white sphere (the sun is a lottery there); NEE-only because of the sun's reflection in the near-mirror gold and silver (the uniform cone almost never lands in their needle-thin lobes).</p>
+<p>Now the surprise: the BSDF and NEE curves fall much more slowly than 1/√N, and the BSDF one may even rise. That is not a bug. When a sample hits the jackpot with probability 1/700 (a floor bounce finding this sun), a test with 64 estimates of a few samples each usually sees no jackpot at all and <i>underestimates</i> the noise; with more samples it starts catching them and the measured noise climbs toward the truth. Fireflies hide from measurement as well as from averaging, until N is much larger than 1/P. Run it twice: those two curves jump around. The MIS curve is far steadier; when it does show a bump, a floor pixel caught one of the caustic paths you met after the first exercise, the one firefly source this lesson does not cure.</p>` },
     { type: 'code', id: 'side-by-side', optional: true, title: 'Bonus: the three strategies side by side', canvas: [240, 405],
       task: `<p>The same view rendered three times with the same number of samples: top BSDF sampling only, middle NEE only, bottom MIS. Look at the floor and the white sphere (top fails) and at the sun's tiny reflections in gold and silver (middle flickers). Then try a much bigger, softer sun, which favours BSDF sampling on the glossy spheres: add <code>SUN = makeSun([-0.55, 0.5, 0.65], 15, 3, [1, 0.92, 0.82]);</code> as the first line.</p>`,
       prelude: PRE14_FULL,
@@ -1001,7 +1005,7 @@ draw((ctx, w, h) => {
       '[[delta distribution|Delta]] bounces (mirrors, glass) and point lights have only one usable strategy; give it weight 1.',
       'Noise is measurable: standard deviation over repeated renders falls as 1/√N; better strategies shift the curve down.',
     ] },
-    { type: 'text', html: `<p><b>Next:</b> you now have every ingredient of a real physically based path tracer: microfacet materials, importance sampling, next event estimation and MIS. They are also exactly what the demo renderer runs. The only problem is speed: a few hundred thousand paths per second on the CPU. In lesson 15 you move all of it to the [[gpu|GPU]], where the same code runs hundreds of millions of paths per second, and the image converges while you drag the camera.</p>` },
+    { type: 'text', html: `<p><b>Next:</b> you now have every ingredient of a real physically based path tracer: microfacet materials, importance sampling, next event estimation and MIS. They are also exactly what the demo renderer runs. The only problem is speed: a few hundred thousand paths per second on the CPU. In lesson 17 you move all of it to the [[gpu|GPU]], where the same code runs hundreds of millions of paths per second, and the image converges while you drag the camera.</p>` },
   ],
 });
 }

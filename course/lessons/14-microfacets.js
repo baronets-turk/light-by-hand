@@ -7,7 +7,7 @@ Course.glossary({
   'roughness': 'The artist-friendly slider from 0 (mirror) to 1 (very rough). The math uses α = roughness², which makes the slider feel even.',
   'masking-shadowing': 'G(l, v): the fraction of microfacets that are both lit by the light and visible to the viewer. Bumps hide other bumps, mostly at grazing angles.',
   'fresnel effect': 'Every surface reflects more light at grazing angles than when viewed head-on. A lake looks transparent below you and mirror-like near the horizon.',
-  'dielectric': 'A non-metal (glass, water, plastic, wood, skin). It reflects only a few percent at normal incidence, without tint; the rest of the light enters and may scatter back out as diffuse colour.',
+  'dielectric': 'A non-metal (glass, water, plastic, wood, skin). It reflects only a few percent head-on, without tint; the rest of the light enters and may scatter back out as diffuse colour.',
   'conductor': 'A metal. Free electrons reflect most light right at the surface, often with a colour tint (gold, copper). Light that enters is absorbed within nanometres, so metals have no diffuse colour.',
   'cook-torrance': 'The microfacet BRDF f = D·G·F / (4 (n·l)(n·v)), published by Robert Cook and Kenneth Torrance in 1982. Almost every modern renderer and game engine uses a version of it.',
 });
@@ -154,7 +154,7 @@ function brdfMetal(n, l, v, m) {
   var h = normalize(add(l, v)), alpha = Math.max(m.rough * m.rough, 1e-3);
   return mul(F_schlick(m.color, dot(v, h)), D_ggx(dot(n, h), alpha) * G_smith(nl, nv, alpha) / (4 * nl * nv));
 }
-// ---- lesson 12: tangent frame and cosine sampling ----
+// ---- lesson 13: tangent frame and cosine sampling ----
 function onb(n) {
   var a = Math.abs(n[0]) > 0.9 ? [0, 1, 0] : [1, 0, 0];
   var t = normalize(cross(a, n));
@@ -210,22 +210,21 @@ function radiance(scene, o, d) {
 
 Course.lesson({
   id: 'microfacets',
-  num: 13,
+  num: 14,
   part: 'The physics of light',
   title: 'Microfacets: metals, plastic and everything glossy',
-  minutes: 75,
+  minutes: 65,
   summary: 'Zoom into a surface until it is a field of tiny mirrors. Count them (D), let them hide each other (G), add Fresnel (F), and you have the Cook–Torrance BRDF that every film and game engine uses.',
   goals: [
     'explain why rough surfaces have broad dim highlights and smooth ones sharp bright highlights',
     'write the [[ggx|GGX]] distribution D, the Smith term G and Schlick\'s Fresnel F, and combine them into the [[cook-torrance|Cook–Torrance]] [[brdf]]',
     'tell metals from [[dielectric|dielectrics]] by their [[f0|F0]], and use the base colour / roughness / metallic workflow',
-    'importance-sample GGX and compute the correct path weight, so rough gold renders cleanly',
   ],
   blocks: [
     { type: 'h', text: 'Up close, everything is a mirror' },
     { type: 'text', html: `<p>So far your path tracer knows two kinds of surface. A <b>matte</b> one scatters light evenly in all directions (f = albedo / π). A <b>perfect mirror</b> sends each ray in exactly one direction. Look around you: almost nothing is either. A spoon, a phone, a varnished table, a car, a plastic cup: they all have a <b>highlight</b>, a blurry reflection of the light that is sharp on some objects and soft on others.</p>
 <p>The trick that explains all of them: zoom into any surface far enough and it stops being smooth. It becomes a landscape of tiny flat faces called [[microfacet|microfacets]], each a perfect little mirror, each tilted a bit differently. A polished surface has almost all facets lying flat. A rough one has them tilted every which way. <b>Roughness is just the spread of facet tilts.</b></p>` },
-    { type: 'widget', title: 'A surface under the microscope', caption: 'Parallel light rays (orange) arrive from the left. Each one reflects off whatever facet it hits, exactly like a mirror. Drag the roughness slider and watch the reflected rays fan out. Right: where 2,500 such rays end up (the lobe). Violet rays hit a second facet before escaping.', setup(el, api) {
+    { type: 'widget', title: 'A surface under the microscope', caption: 'Parallel light rays (orange) arrive from the left. Each one reflects off whatever facet it hits, exactly like a mirror. Drag the roughness slider and watch the reflected rays fan out. Right: where 2,500 such rays end up; that shape is called the lobe. Violet rays hit a second facet before escaping.', setup(el, api) {
       const st = { rough: 0.35, inc: 40, seed: 11 };
       const N = 240, X0 = -1, DX = 0.0125, WIN = [0.375, 0.625];
       let base = [], surf = [], stats = null;
@@ -351,9 +350,9 @@ Course.lesson({
       c.button({ label: 'New surface', onClick: () => { st.seed++; newBase(); update(); } });
       newBase(); update();
     } },
-    { type: 'callout', kind: 'try', title: 'Three things to notice', html: `<p>1. At roughness 0 every ray leaves at the mirror angle: a single spike. 2. As roughness grows, the lobe widens and its peak drops: the same energy is spread over more directions. That is why a rough metal has a big, dim highlight and a polished one a small, blinding one. 3. Roughness 1, light from straight above: about one ray in five hits a second facet (violet) before escaping. Bumps hiding other bumps gets a name below (G). 4. Roughness 0.6, light at 75°: the reflected rays lean toward the normal, well short of the mirror direction. The facets that face the light catch most of the rays, and they throw them upward.</p>
-<p>The widget counts <i>rays</i> (energy per direction). A camera measures radiance, which also divides by how foreshortened the surface looks from that direction; the lobe widget further down shows that version, and its peak leans the other way.</p>` },
-    { type: 'text', html: `<p>A real surface has billions of facets inside every [[pixel]], so we never trace them one by one. Instead we describe them <b>statistically</b>, with three functions. Together they make a [[brdf|BRDF]], the function f(l, v) you already use in the rendering equation: "light arrives from l; how much of it leaves toward v?"</p>
+    { type: 'callout', kind: 'try', title: 'Three things to notice', html: `<p>1. At roughness 0 every ray leaves at the mirror angle: a single spike. 2. As roughness grows, the lobe widens and its peak drops: the same energy is spread over more directions. That is why a rough metal has a big, dim highlight and a polished one a small, blinding one. 3. Roughness 1, light from straight above: about one ray in five hits a second facet (violet) before escaping. Bumps hiding other bumps gets a name below (G).</p>` },
+    { type: 'callout', kind: 'nerd', title: 'A fourth thing: the lobe leans', html: `<p>Roughness 0.6, light at 75°: the reflected rays lean toward the normal, well short of the mirror direction. The facets that face the light catch most of the rays, and they throw them upward. This widget counts <i>rays</i> (energy per direction). A camera measures [[radiance]], which also divides by how foreshortened the surface looks from that direction; the lobe widget further down shows that version, and its peak leans the other way.</p>` },
+    { type: 'text', html: `<p>A real surface has billions of facets inside every [[pixel]], so we never trace them one by one. Instead we describe them <b>statistically</b>, with three functions. Together they make a [[brdf|BRDF]], the function f you already use in the rendering equation: "light arrives from one direction; how much of it leaves toward another?" Lessons 10 and 12 called the two directions ω<sub>i</sub> and ω<sub>o</sub>. Material formulas traditionally call them <b>l</b> (the unit vector toward the light) and <b>v</b> (toward the viewer), so here the BRDF is f(l, v).</p>
 <ul><li><b>D</b>: how many facets point the right way to reflect l into v.</li><li><b>G</b>: how many of those are not hidden behind other bumps.</li><li><b>F</b>: how much light each facet reflects (the Fresnel effect).</li></ul>` },
 
     { type: 'h', text: 'Which facet sends the light into your eye?' },
@@ -411,12 +410,12 @@ Course.lesson({
       upd();
     } },
     { type: 'callout', kind: 'try', html: '<p>Move the light and the eye anywhere, then tilt the facet until the reflection turns green. Every time, the right tilt is the average of the two angles: the facet normal points exactly halfway between the light and the eye. The last readout line computes the same halfway direction with vectors.</p>' },
-    { type: 'text', html: `<p>That halfway direction is called the [[half vector]] h. With vectors you get it without any angles: add the unit vector toward the light and the unit vector toward the eye, then normalize (divide by the length). The sum of two equally long arrows points exactly between them.</p>` },
+    { type: 'text', html: `<p>That halfway direction is the [[half vector]] h, the same arrow that drove the Blinn–Phong highlight in <a href="?lesson=shading">lesson 7</a>. With vectors you get it without any angles: add the unit vector toward the light and the unit vector toward the eye, then normalize (divide by the length). The sum of two equally long arrows points exactly between them.</p>` },
     { type: 'math', formula: `h = <span class="hl">normalize(l + v)</span>`, legend: [
       ['l', 'unit vector from the surface point toward the light'],
       ['v', 'unit vector from the surface point toward the viewer (the camera)'],
       ['h', 'the half vector: the facet normal that mirrors l into v'],
-    ], caption: 'Light at −50°, eye at 20°: l + v = (−0.43, 1.58), length 1.64, h = (−0.26, 0.96), an arrow at −15°, the average of the two angles.' },
+    ], caption: 'Light at −50°, eye at 20°: l + v = (−0.42, 1.58), length 1.64, h = (−0.26, 0.97), an arrow at −15°, the average of the two angles.' },
 
     { type: 'h', text: 'Counting facets: D' },
     { type: 'text', html: `<p>For one light and one eye, only facets tilted along h matter. So the next question is: <i>how much</i> of the surface is made of facets with that tilt? Pick thousands of random spots on a rough surface, look straight down at each one, and note which way the facet under it points.</p>` },
@@ -462,7 +461,7 @@ Course.lesson({
       c.select({ label: 'the slider sets', value: 'sq', options: [['sq', 'α = roughness² (the convention)'], ['lin', 'α = roughness']], onChange: v => { st.sq = v === 'sq'; upd(); } });
       upd();
     } },
-    { type: 'callout', kind: 'try', html: '<p>Slide roughness from 0.02 to 1. At the bottom the dots sit in a tight pile in the centre: almost every facet is flat, the surface is a mirror. At the top they fill the whole disc. Then switch the slider to <b>α = roughness</b> and slide again: the low half of the slider now does almost everything, and the top half barely changes. Squaring the slider spreads the visible change evenly. That is why every engine uses α = roughness².</p>' },
+    { type: 'callout', kind: 'try', html: '<p>Slide roughness from 0.02 to 1. At the bottom the dots sit in a tight pile in the centre: almost every facet is flat, the surface is a mirror. At the top they fill the whole disc. Then switch the slider to <b>α = roughness</b> and set it to 0.25: half the facets are already tilted more than 14° (with the square: 3.6°), so the mirror-like end of the slider flashes past. Squaring stretches that end, which is where the eye notices small changes most. That is why nearly every engine uses α = roughness² (a convention from Disney, 2012).</p>' },
     { type: 'text', html: `<p>The dot density in that picture has a name: the [[normal distribution function]] D(h). Where the dots are crowded, D is large; where they are sparse, D is small. For a mirror all dots are in the centre and D is an infinitely thin spike at h = n. For a rough surface it is a wide hill.</p>
 <p>You do not need to sample dots to know D: there is a formula. The one almost everyone uses today is [[ggx|GGX]], also known as Trowbridge–Reitz. Its single parameter is the width α you just played with:</p>` },
     { type: 'math', formula: `D(h) = <span class="hl">α²</span> / ( π · ( (n·h)² · (<span class="hl">α²</span> − 1) + 1 )² )
@@ -473,7 +472,7 @@ Course.lesson({
       ['α', 'alpha, the width of the distribution; 0 = mirror, 1 = very rough'],
       ['roughness', 'the slider artists use; squaring it makes equal slider steps look like equal visual steps'],
       ['D(h)', 'facet density in direction h, per steradian. Can be huge: at h = n it equals 1/(π α²)'],
-    ], caption: 'Plug in n·h = 1 and the bracket becomes α², so D = α² / (π α⁴) = 1/(π α²). Roughness 0.4 gives α = 0.16 and D ≈ 12.4: about the dot density you measured in the centre of the disc. Halve α and the peak gets 4 times taller.' },
+    ], caption: 'Plug in n·h = 1 and the bracket becomes α², so D = α² / (π α⁴) = 1/(π α²). Roughness 0.4 gives α = 0.16 and D ≈ 12.4 at the exact centre. The small disc you counted gives about 10.5: a little less, because the dots already thin out toward its edge. Halve α and the peak gets 4 times taller.' },
     { type: 'widget', title: 'D for your light and eye', caption: 'Left: drag the orange (light) and green (eye) handles. The violet arrow is the half vector h, and the little violet bar is the facet that would reflect the light into your eye. Right: D for that facet tilt, on a logarithmic scale. Grey curves are other roughness values for comparison.', setup(el, api) {
       const st = { tl: -45, tv: 20, rough: 0.4 };
       let geo = null;
@@ -537,7 +536,7 @@ Course.lesson({
       api.controls(el).slider({ label: '[[roughness]]', min: 0.02, max: 1, step: 0.01, value: st.rough, onInput: v => { st.rough = v; upd(); } });
       upd();
     } },
-    { type: 'callout', kind: 'intuition', title: 'Why D can be 50,000', html: `<p>D is a <b>density</b> (facets per steradian), not a probability, so it can be far larger than 1. A near-mirror packs all its facets into a tiny cone of directions around n; a tiny cone has a tiny solid angle, so the density inside it is enormous. What is fixed is the total: the facets' areas, projected onto the surface, must add up to exactly the surface's own area. The widget below shows that rule on a slice of surface.</p>` },
+    { type: 'callout', kind: 'intuition', title: 'Why D can be 50,000', html: `<p>D is a <b>density</b> (facets per steradian), not a probability, so it can be far larger than 1 (about 51,000 at roughness 0.05). A near-mirror packs all its facets into a tiny cone of directions around n; a tiny cone has a tiny solid angle, so the density inside it is enormous. What is fixed is the total: the facets' areas, projected onto the surface, must add up to exactly the surface's own area. The widget below shows that rule on a slice of surface.</p>` },
     { type: 'widget', title: 'Projected facets cover the surface', caption: 'A slice of rough surface made of 48 facets. Under it, each facet\'s shadow straight down onto the flat line, in alternating colours. Make the surface rougher: the facets get steeper and longer, but their shadows still tile the line exactly, with no gaps and no overlaps.', setup(el, api) {
       const N = 48, st = { rough: 0.5, seed: 3 };
       let base = L13.profile(st.seed, N);
@@ -597,7 +596,7 @@ hemisphere`, legend: [
       ['n·h', 'projects that tilted facet area down onto the flat surface'],
       ['= 1', 'the projected facets exactly cover the surface: no gaps, no overlaps'],
     ], caption: 'This is the normalization rule for every microfacet distribution. Your first exercise checks it numerically.' },
-    { type: 'callout', kind: 'history', title: 'Trowbridge, Reitz, and a rediscovery', html: `<p>The idea of a surface as tilted mirror facets comes from optics: Kenneth Torrance and Ephraim Sparrow (1967) used it to explain why rough surfaces reflect strongest <i>past</i> the mirror angle. T. S. Trowbridge and K. P. Reitz published this exact distribution in 1975, modelling facets as tiny ellipsoids. Graphics ignored it for 30 years and used the Beckmann distribution instead, until Bruce Walter, Steve Marschner, Hongsong Li and Ken Torrance (2007) derived it again for rough glass and named it GGX. Measured materials turned out to have its long tails: the soft glow around a highlight on chrome or a car's paint.</p>` },
+    { type: 'callout', kind: 'history', title: 'Trowbridge, Reitz, and a rediscovery', html: `<p>The idea of a surface as tilted mirror facets comes from optics: Kenneth Torrance and Ephraim Sparrow (1967) used it to explain why rough surfaces reflect strongest <i>past</i> the mirror angle. T. S. Trowbridge and K. P. Reitz published this exact distribution in 1975, modelling facets as tiny ellipsoids. Jim Blinn showed it to graphics in 1977, but for 30 years renderers mostly used the Beckmann distribution instead, until Bruce Walter, Steve Marschner, Hongsong Li and Ken Torrance (2007) derived it again for rough glass and named it GGX. Measured materials turned out to have its long tails: the soft glow around a highlight on chrome or a car's paint.</p>` },
     { type: 'code', id: 'ggx-terms', title: 'Write D', canvas: [320, 180],
       task: `<p>Write <code>D_ggx(NoH, alpha)</code>: the GGX formula above, where <code>NoH</code> is n·h and <code>alpha</code> is α = roughness² (not roughness).</p>
 <p>The code underneath plots D for four roughness values, like the widget above. The check integrates D(h)(n·h) over the hemisphere and expects exactly 1: the shadows-tile-the-surface rule.</p>`,
@@ -724,7 +723,7 @@ expect(D_ggx(1, 0.1) > 4 * D_ggx(1, 0.2) * 0.99, 'Halving α makes the peak 4 ti
     } },
     { type: 'callout', kind: 'try', html: '<p>Look straight down (0°): every facet that faces you is visible, nothing is red. Lower the eye toward 80°: red facets appear behind the bumps, and the curve drops. Make the surface smoother: the bumps flatten, fewer facets hide, and the curve stays near 1 until very low angles. The picture is a 2D slice, so its percentage follows the same trend as the formula without matching it digit for digit.</p>' },
     { type: 'text', html: `<p>Hidden from the eye is called <b>masking</b>. The light has the same problem: a facet in the shadow of a neighbouring bump never gets lit at all, which is called <b>shadowing</b>. The [[masking-shadowing]] term G is the share of facets that survive both. In the microscope widget at the top, the violet rays that hit a second facet are exactly this effect.</p>
-<p>Bruce Smith (1967) worked out the masking of a random rough surface for radar engineering. For GGX his result is the curve in the widget:</p>` },
+<p>Bruce Smith (1967) worked out the shadowing of a random rough surface for radio waves. His method, applied to GGX, gives the curve in the widget:</p>` },
     { type: 'math', formula: `G<sub>1</sub>(x) = 2 (n·x) / ( (n·x) + √( α² + (1 − α²)(n·x)² ) )
 
 G(l, v) = <span class="hl">G<sub>1</sub>(l)</span> · <span class="hb">G<sub>1</sub>(v)</span>`, legend: [
@@ -815,7 +814,7 @@ expect(near(G_smith(0.5, 0.8, 0.4), G1(0.5, 0.4) * G1(0.8, 0.4), 1e-9) && G_smit
 <text class="strong" x="88" y="65" text-anchor="middle" dominant-baseline="central">h</text>
 <text x="110" y="66" text-anchor="middle" dominant-baseline="central">n</text>
 </svg><figcaption>Light (l) at −50°, eye (v) at 20°: the facet that connects them has its normal h at −15°. Fresnel measures the angle from h, not from the surface normal n, and it is the same 35° on both sides.</figcaption></figure>
-<p>The third term is an old friend from lesson 8: the [[fresnel effect|Fresnel effect]]. A surface reflects little light head-on and more and more toward grazing angles, up to a perfect mirror at 90°. The reading at 0° is called [[f0|F0]]. For a microfacet, the angle that matters is measured from the <i>facet</i> normal h, not from the surface normal n. Since h lies exactly halfway between the light and the eye, both are at the same angle θ from it <span class="nw">(see <button type="button" class="figref" data-fig="fresnel-angle">the figure</button>),</span> so cos θ = v·h (or l·h, the same number).</p>
+<p>The third term is an old friend from <a href="?lesson=glass">lesson 9</a>: the [[fresnel effect|Fresnel effect]]. A surface reflects little light head-on and more and more toward grazing angles, up to a perfect mirror at 90°. The reading at 0° is [[f0|F0]], which lesson 9 computed from the index of refraction (0.04 for glass). For a microfacet, the angle that matters is measured from the <i>facet</i> normal h, not from the surface normal n. Since h lies exactly halfway between the light and the eye, both are at the same angle θ from it <span class="nw">(see <button type="button" class="figref" data-fig="fresnel-angle">the figure</button>),</span> so cos θ = v·h (or l·h, the same number).</p>
 <p>What is new here is metals. Pick a few materials below, and compare the non-metals with the metals.</p>` },
     { type: 'widget', title: 'Fresnel curves of real materials', caption: 'Pick a material. For non-metals the dashed line is the exact Fresnel equation and the solid line Schlick\'s approximation. For metals each colour channel has its own curve. The strip under the plot is the colour the reflection actually takes at each angle. Drag on the plot to read values.', setup(el, api) {
       const MATS = {
@@ -866,41 +865,41 @@ expect(near(G_smith(0.5, 0.8, 0.4), G1(0.5, 0.4) * G1(0.8, 0.4), 1e-9) && G_smit
         ro.innerHTML = s;
         f.redraw();
       }
-      api.controls(el).select({ label: 'material', value: st.m, options: Object.keys(MATS).map(k => [k, MATS[k].name + (MATS[k].ior ? ' (η = ' + MATS[k].ior + ')' : ' (metal)')]), onChange: v => { st.m = v; upd(); } });
+      api.controls(el).select({ label: 'material', value: st.m, options: Object.keys(MATS).map(k => [k, MATS[k].name + (MATS[k].ior ? ' (index of refraction ' + MATS[k].ior + ')' : ' (metal)')]), onChange: v => { st.m = v; upd(); } });
       upd();
     } },
     { type: 'text', html: `<p>Two things stand out. Non-metals start low (2–17%) and colourless, and all three channels share one curve. Metals start high, and each colour channel starts at its own height: gold reflects red almost fully and blue only by a third. So a metal's colour is its F0. Toward 90° every curve still climbs to 1.</p>
-<p>The solid curves come from Christophe Schlick's 1994 shortcut, which needs only F0 per channel:</p>` },
-    { type: 'math', formula: `F(θ) = <span class="hl">F0</span> + (1 − <span class="hl">F0</span>) · (1 − cos θ)<sup>5</sup>`, legend: [
+<p>The solid curves are [[schlick's approximation]] (Christophe Schlick, 1994), the formula you coded as <code>schlick()</code> in lesson 9. The only change: F0 is now one number per colour channel.</p>` },
+    { type: 'math', formula: `F(θ) ≈ <span class="hl">F0</span> + (1 − <span class="hl">F0</span>) · (1 − cos θ)<sup>5</sup>`, legend: [
       ['θ', 'angle between the light and the facet normal; for a microfacet, cos θ = v·h (= l·h)'],
-      ['F0', 'reflectance at normal incidence (θ = 0), per colour channel; for a non-metal ((η − 1)/(η + 1))² as in lesson 8'],
+      ['F0', 'reflectance head-on (θ = 0), per colour channel. For a non-metal, lesson 9\'s formula from the index of refraction (glass, 1.5: 0.04); for a metal, a measured colour from the table below'],
       ['(1 − cos θ)⁵', 'stays near 0 until about 60°, then shoots up to 1 at 90°'],
       ['F(θ)', 'the fraction of light the facet reflects; the rest is refracted into the material'],
     ], caption: 'Gold, red channel, at 60°: cos θ = 0.5, so F = 1.00 + 0 · 0.5⁵ = 1.00; blue channel: 0.34 + 0.66 · 0.03125 ≈ 0.36.' },
     { type: 'table', head: ['Material', 'F0 (linear RGB)', 'Kind'], rows: [
-      ['Water', '0.02', '[[dielectric|Dielectric]] (η = 1.33)'],
-      ['Glass, most plastics', '0.04', 'Dielectric (η ≈ 1.5)'],
-      ['Diamond', '0.17', 'Dielectric (η = 2.42)'],
+      ['Water', '0.02', '[[dielectric|Dielectric]] (index of refraction 1.33)'],
+      ['Glass, most plastics', '0.04', 'Dielectric (index about 1.5)'],
+      ['Diamond', '0.17', 'Dielectric (index 2.42)'],
       ['Gold', '(1.00, 0.78, 0.34)', '[[conductor|Metal]]'],
       ['Silver', '(0.97, 0.96, 0.91)', 'Metal'],
       ['Copper', '(0.95, 0.64, 0.54)', 'Metal'],
       ['Aluminium', '(0.91, 0.92, 0.92)', 'Metal'],
     ], caption: 'Real F0 values. Non-metals sit in a narrow band (2% to 17%, colourless). Metals reflect 50% to 100%, and the colour of a metal lives in its F0.' },
-    { type: 'callout', kind: 'nerd', title: 'Why metals are coloured and glass is not', html: `<p>In a [[dielectric]], electrons are bound to atoms; light mostly passes through, and the small reflection is nearly the same for all wavelengths. In a [[conductor|metal]], free electrons respond to the light's electric field and re-radiate it almost entirely. How well they keep up depends on wavelength: gold's electrons absorb some blue (an interband transition near 2.4 eV), so gold reflects yellow. Exact metal Fresnel needs a complex index of refraction n + ik per wavelength; Schlick with a coloured F0 is a good stand-in, slightly off near grazing angles.</p>` },
+    { type: 'callout', kind: 'nerd', title: 'Why metals are coloured and glass is not', html: `<p>In a [[dielectric]], electrons are bound to atoms; light mostly passes through, and the small reflection is nearly the same for all wavelengths. In a [[conductor|metal]], free electrons respond to the light's electric field and re-radiate it almost entirely. How well they keep up depends on wavelength: gold's electrons absorb part of the blue and violet light instead of sending it back, so gold reflects yellow. Exact metal Fresnel needs two numbers per wavelength (an index of refraction and an absorption strength); Schlick with a coloured F0 is a good stand-in, slightly off near grazing angles.</p>` },
     { type: 'quiz', q: 'You view a black plastic ball. Its centre looks dark, its rim looks bright and greyish-white. Which term explains the rim?', options: [
       { text: 'D: there are more facets near the rim', why: 'D depends on the angle between n and h, not on where on the ball you look; it does not brighten all rims.' },
       { text: 'G: masking makes the rim brighter', why: 'Masking can only remove light (G ≤ 1); it darkens grazing angles.' },
       'F: Fresnel reflectance rises toward 1 at grazing angles, and the rim is seen at grazing angles',
       { text: 'The plastic is a metal at the rim', why: 'Material does not change across the ball; only the viewing angle does.' },
-    ], answer: 2, explain: 'At the rim the surface turns away from you, so v·h approaches 0 and (1 − cos θ)⁵ approaches 1. A 4% reflector becomes nearly a mirror and shows the bright environment.' },
+    ], answer: 2, explain: 'At the rim the surface turns away from you, so you see its facets at a grazing angle: cos θ approaches 0 and (1 − cos θ)⁵ approaches 1. A 4% reflector becomes nearly a mirror and shows the bright environment.' },
 
     { type: 'h', text: 'Cook–Torrance: putting D, G and F together' },
-    { type: 'text', html: `<p>Now combine the three. The result is the [[cook-torrance|Cook–Torrance]] specular BRDF. The only mysterious part is the 4 in the denominator; the steps below derive it from counting facets.</p>` },
+    { type: 'text', html: `<p>Now combine the three. The result is the [[cook-torrance|Cook–Torrance]] BRDF for the light that bounces off the facets (the [[specular]] part):</p>` },
     { type: 'math', formula: `f(l, v) = <span class="hl">D(h)</span> · <span class="hb">G(l, v)</span> · <span class="hv">F(v·h)</span>  /  ( 4 (n·l)(n·v) )`, legend: [
       ['D(h)', 'how many facets point along the half vector (the shape of the highlight)'],
       ['G(l, v)', 'how many of them are neither shadowed nor masked'],
       ['F(v·h)', 'how much each of those facets reflects (Fresnel, per colour channel)'],
-      ['4 (n·l)(n·v)', 'converts "facet area" into "radiance per steradian of the whole surface" (see the steps)'],
+      ['4 (n·l)(n·v)', 'bookkeeping: the 4 comes from mirrors doubling angles, the two cosines convert from single facets to a patch of the whole surface (both explained below)'],
       ['f(l, v)', 'the BRDF: plug it into the rendering equation like f = albedo / π before'],
     ] },
     { type: 'text', html: `<p>D, G and F are counts and fractions you have already met. The new piece is the 4. It comes from one geometric fact about mirrors, and you can see it before reading any derivation.</p>` },
@@ -925,7 +924,7 @@ expect(near(G_smith(0.5, 0.8, 0.4), G1(0.5, 0.4) * G1(0.8, 0.4), 1e-9) && G_smit
       const ro = api.readout(el);
       function upd() {
         const w = 2 * st.spread, lo = st.tilt - st.spread, hi = st.tilt + st.spread;
-        ro.innerHTML = `facet normals from ${lo}° to ${hi}°: a fan <b>${w}°</b> wide → reflected light from ${2 * lo - st.tl}° to ${2 * hi - st.tl}°: a fan <b>${2 * w}°</b> wide, ${(2 * w / Math.max(w, 1e-9)).toFixed(0)} times wider<br>in 3D the cone is twice as wide in both directions, so its solid angle is 2 × 2 = <b>4</b> times bigger`;
+        ro.innerHTML = `facet normals from ${lo}° to ${hi}°: a fan <b>${w}°</b> wide → reflected light from ${2 * lo - st.tl}° to ${2 * hi - st.tl}°: a fan <b>${2 * w}°</b> wide, ${(2 * w / Math.max(w, 1e-9)).toFixed(0)} times wider<br>in 3D the cone is about twice as wide in both directions, so its solid angle is about 2 × 2 = <b>4</b> times bigger`;
         f.redraw();
       }
       const c = api.controls(el);
@@ -934,11 +933,11 @@ expect(near(G_smith(0.5, 0.8, 0.4), G1(0.5, 0.4) * G1(0.8, 0.4), 1e-9) && G_smit
       c.slider({ label: 'light angle', min: -60, max: -10, step: 1, value: st.tl, format: v => v + '°', onInput: v => { st.tl = v; upd(); } });
       upd();
     } },
-    { type: 'text', html: `<p>So the light caught by a small cone of facets is spread over an outgoing cone 4 times larger, and its radiance is 4 times weaker. That is the 4. The (n·l) and (n·v) convert between "per facet" and "per patch of the whole surface": a surface seen at a slant packs more facets into what you see. The click-through below does the bookkeeping for the curious.</p>` },
-    { type: 'steps', title: 'Where the 4 (n·l)(n·v) comes from', items: [
+    { type: 'text', html: `<p>So the light caught by a small cone of facets is spread over an outgoing cone 4 times larger, and its radiance is 4 times weaker. That is the 4. The (n·l) and (n·v) convert between "per facet" and "per patch of the whole surface": a surface seen at a slant packs more facets into what you see. That is all you need to go on. The click-through below does the exact bookkeeping for the curious; you can skip it.</p>` },
+    { type: 'steps', title: 'Optional: where the 4 (n·l)(n·v) comes from', items: [
       { title: 'Light lands on facets', html: `<p>Take a patch of surface with area A, lit by radiance L<sub>i</sub> arriving within a tiny cone dω<sub>l</sub> around l. Facets whose normal lies within a tiny cone dω<sub>h</sub> around h have total area <b>D(h) dω<sub>h</sub> · A</b>.</p>` },
-      { title: 'Each facet catches light at an angle', html: `<p>A facet tilted to h sees the light at angle l·h, so the power it intercepts is L<sub>i</sub> dω<sub>l</sub> · (l·h) · D(h) dω<sub>h</sub> A. Multiply by G (the visible fraction) and F (the reflected fraction) to get the reflected power.</p>` },
-      { title: 'Reflection spreads directions twice as much', html: `<p>When a facet tilts by an angle, its mirror reflection turns by twice that angle. So the cone of facet normals dω<sub>h</sub> maps to a cone of outgoing directions four times bigger in solid angle, corrected by the tilt: <b>dω<sub>v</sub> = 4 (v·h) dω<sub>h</sub></b>. This is the famous "Jacobian of the reflection".</p>` },
+      { title: 'Each facet catches light at an angle', html: `<p>A facet tilted to h meets the light at a slant (cosine l·h, Lambert's cosine law again), so the power it intercepts is L<sub>i</sub> dω<sub>l</sub> · (l·h) · D(h) dω<sub>h</sub> A. Multiply by G (the visible fraction) and F (the reflected fraction) to get the reflected power.</p>` },
+      { title: 'Reflection spreads directions twice as much', html: `<p>When a facet tilts by an angle, its mirror reflection turns by twice that angle. So the cone of facet normals dω<sub>h</sub> becomes a cone of outgoing directions four times bigger in solid angle. Exactly four only when the light hits the facet head-on; at a slant the sideways widening shrinks by the cosine v·h: <b>dω<sub>v</sub> = 4 (v·h) dω<sub>h</sub></b>. (Mathematicians call such a stretch factor a Jacobian.)</p>` },
       { title: 'Turn power into radiance', html: `<p>Radiance is power per projected area per solid angle: L<sub>o</sub> = power / (A (n·v) dω<sub>v</sub>). Substituting and cancelling A, dω<sub>h</sub> and l·h = v·h (the half vector makes the two equal):<br>L<sub>o</sub> = L<sub>i</sub> dω<sub>l</sub> · D G F / (4 (n·v)).</p>` },
       { title: 'Divide by the incoming irradiance', html: `<p>A BRDF is outgoing radiance divided by incoming irradiance, and the irradiance from that cone is L<sub>i</sub> (n·l) dω<sub>l</sub>. Divide and you get f = D G F / (4 (n·l)(n·v)). Done: every factor is a count, a fraction or a geometric conversion. No fudge.</p>` },
     ] },
@@ -955,7 +954,7 @@ expect(near(G_smith(0.5, 0.8, 0.4), G1(0.5, 0.4) * G1(0.8, 0.4), 1e-9) && G_smit
         return L13.D(h[1], alpha) * G * F / (4 * nl * nv);
       }
       function albedo(l, f0, alpha, useG, useF) {
-        const R = L13.rng(1234), N = 4000;
+        const R = L13.rng(1234), N = 20000;
         let s = 0;
         for (let i = 0; i < N; i++) {
           const u1 = R(), u2 = R();
@@ -1008,7 +1007,7 @@ expect(near(G_smith(0.5, 0.8, 0.4), G1(0.5, 0.4) * G1(0.8, 0.4), 1e-9) && G_smit
         let s = `peak of the lobe at <b>${pk.toFixed(1)}°</b> (mirror: ${st.tl}°) · peak f·(n·l) = ${res ? res.mx.toPrecision(3) : '?'}<br>`;
         s += `energy reflected (luminance): <b>${E.toFixed(3)}</b> of the incoming light`;
         if (E > 1.005) s += ` · <b style="color:var(--bad)">more than 1: without G the model creates energy</b>`;
-        s += `<br>[[white furnace test]] (F0 = 1, G on): <b>${Ew.toFixed(3)}</b> → ${(100 * (1 - Ew)).toFixed(1)}% lost to light that bounces between facets`;
+        s += `<br>[[white furnace test]] (F0 = 1, G on): <b>${Math.min(1, Ew).toFixed(3)}</b> → ${(100 * Math.max(0, 1 - Ew)).toFixed(1)}% lost to light that bounces between facets`;
         ro.innerHTML = api.rich(s);
       }
       const c = api.controls(el);
@@ -1019,15 +1018,15 @@ expect(near(G_smith(0.5, 0.8, 0.4), G1(0.5, 0.4) * G1(0.8, 0.4), 1e-9) && G_smit
       c.check({ label: 'Fresnel', value: true, onChange: v => { st.useF = v; upd(); } });
       upd();
     } },
-    { type: 'callout', kind: 'try', title: 'The off-specular peak', html: `<p>Set roughness to 0.6 and the light to 70°. The lobe's peak is not at the mirror direction: it sits down near the horizon. That is the effect Torrance and Sparrow set out to explain in 1967. The main cause is the 1/(n·v) in the BRDF: seen edge-on, a patch of surface looks very thin, so the light of all its facets is packed into a tiny apparent area and the radiance goes up. Only G keeps this finite. Turn G off: the lobe shoots up at the horizon and with F0 set to "perfect" the readout shows more energy leaving than arriving (1.1 at 70°, 2.6 at 85°), which is physically impossible.</p>` },
-    { type: 'callout', kind: 'nerd', title: 'The energy that goes missing', html: `<p>Set F0 to "perfect" and roughness to 1: the readout shows the surface returning only 30% (light from straight above) to 55% (light from near the horizon) of the light, although perfect mirrors cannot absorb anything. The missing light is the violet rays from the microscope widget: light that hits two or more facets before leaving. The Cook–Torrance model counts only single reflections and simply drops the rest (G removes it). That is why very rough metals render a bit too dark. Fixes exist: Eric Heitz and colleagues (2016) simulate the multiple bounces exactly with a random walk on the microsurface, and Christopher Kulla and Alejandro Conty (Sony Imageworks, 2017) add back the missing energy with a small precomputed table. The loss is a few percent up to roughness 0.3, 10–15% at 0.5, and grows quickly after that.</p>` },
+    { type: 'callout', kind: 'try', title: 'The off-specular peak', html: `<p>Set roughness to 0.6 and the light to 70°. The lobe's peak is not at the mirror direction: it sits down near the horizon. That is the effect Torrance and Sparrow set out to explain in 1967. The main cause is the 1/(n·v) in the BRDF: seen edge-on, a patch of surface looks very thin, so the light of all its facets is packed into a tiny apparent area and the radiance goes up. Only G keeps this finite. Turn G off: the lobe shoots up at the horizon and with F0 set to "perfect" the readout shows more energy leaving than arriving (1.1 at 70°, 2.5 at 85°), which is physically impossible.</p>` },
+    { type: 'callout', kind: 'nerd', title: 'The energy that goes missing', html: `<p>Set F0 to "perfect" and roughness to 1: the white furnace line of the readout shows the surface returning only 31% (light from straight above) to 57% (light at 85°) of the light, although perfect mirrors cannot absorb anything. The missing light is the violet rays from the microscope widget: light that hits two or more facets before leaving. The Cook–Torrance model counts only single reflections and simply drops the rest (G removes it). That is why very rough metals render a bit too dark. Fixes exist: Eric Heitz and colleagues (2016) simulate the multiple bounces exactly with a random walk on the microsurface, and Christopher Kulla and Alejandro Conty (Sony Imageworks, 2017) add back the missing energy with a small precomputed table. The loss is a few percent up to roughness 0.3, 10–15% at 0.5, 30% at 0.7, and it never turns into a gain: the model can lose energy but not create it.</p>` },
 
     { type: 'h', text: 'Metals, dielectrics and the PBR workflow' },
     { type: 'text', html: `<p>Cook–Torrance describes only the light that bounces off the facets. What about the rest, the 1 − F that Fresnel lets through? It depends on the material:</p>
-<ul><li>In a [[dielectric]] (plastic, wood, paint) that light enters, scatters around under the surface, and comes back out in every direction, tinted by the material's colour. That is the matte part you already know, colour / π, but only the (1 − F) share of the light gets to take part: <b>diffuse = colour / π · (1 − F)</b>. F0 is a colourless 0.04.</li>
+<ul><li>In a [[dielectric]] (plastic, wood, paint) that light enters, scatters around under the surface, and comes back out in every direction, tinted by the material's colour. That is the matte part you already know, colour / π, but only the (1 − F) share of the light gets to take part: <b>diffuse = colour / π · (1 − F)</b> (a simple, widely used approximation). F0 is a colourless 0.04.</li>
 <li>In a [[conductor|metal]] the light that enters is absorbed within nanometres. No diffuse part at all; the metal's colour lives in its F0.</li></ul>
-<p>Game engines (Unreal, Unity, Godot, Blender's Principled BSDF) wrap this in three numbers per [[pixel]] of a texture. This is the "metal/roughness PBR workflow", from Brent Burley's Disney principled BRDF (2012) and Brian Karis's Unreal Engine 4 shading talk (2013). Try it before reading the table.</p>` },
-    { type: 'widget', title: 'A PBR sphere', caption: 'One sphere, lit by one sun (from the upper left) plus a weak flat fill. Change the three parameters of the workflow. Notice how the metal sphere turns black away from the highlight: without an environment to reflect, a metal has nothing to show.', setup(el, api) {
+<p>Game engines and 3D tools (Unreal, Unity, Godot, Blender) wrap this in three settings per material. This is the "metal/roughness PBR workflow" (PBR = physically based rendering), from Brent Burley's Disney principled BRDF (2012) and Brian Karis's Unreal Engine 4 shading talk (2013). Try it before reading the table.</p>` },
+    { type: 'widget', title: 'A PBR sphere', caption: 'One sphere, lit by one sun (from the upper left) plus a weak flat fill. Change the three parameters of the workflow. Notice how the metal sphere goes dark away from the highlight: without an environment to reflect, a metal has nothing to show.', setup(el, api) {
       const COLS = { gold: [1.0, 0.78, 0.34], copper: [0.95, 0.64, 0.54], red: [0.7, 0.05, 0.04], white: [0.8, 0.8, 0.8], blue: [0.05, 0.2, 0.6] };
       const st = { col: 'red', rough: 0.35, metal: 0 };
       const RW = 150, RH = 110;
@@ -1041,7 +1040,7 @@ expect(near(G_smith(0.5, 0.8, 0.4), G1(0.5, 0.4) * G1(0.8, 0.4), 1e-9) && G_smit
         const Fv = f0.map(x => L13.schlick(x, nv));
         let c = kd.map((d, i) => 0.12 * (d * (1 - Fv[i]) + Fv[i]));
         if (nl > 0) {
-          const h = V.normalize(V.add(L, v)), vh = V.dot(v, h), D = L13.D(h[2], a), G = L13.G1(nl, a) * L13.G1(nv, a);
+          const h = V.normalize(V.add(L, v)), vh = V.dot(v, h), D = L13.D(V.dot(n, h), a), G = L13.G1(nl, a) * L13.G1(nv, a);
           c = c.map((x, i) => { const F = L13.schlick(f0[i], vh); return x + 3.0 * nl * (F * D * G / (4 * nl * nv) + kd[i] * (1 - F) / Math.PI); });
         }
         return c;
@@ -1082,21 +1081,21 @@ expect(near(G_smith(0.5, 0.8, 0.4), G1(0.5, 0.4) * G1(0.8, 0.4), 1e-9) && G_smit
       ['base colour', 'the colour of the material', 'diffuse colour for non-metals, F0 for metals'],
       ['metallic', '0 = [[dielectric]], 1 = [[conductor|metal]] (in between only for blends like dust on metal)', 'F0 = mix(0.04, base colour, metallic); diffuse = base colour · (1 − metallic)'],
       ['roughness', '0 = mirror, 1 = chalk', 'α = roughness², used by D and G'],
-    ], caption: 'Three intuitive numbers that keep every material physically plausible: there is no way to make an object reflect more light than it receives.' },
+    ], caption: 'Three intuitive numbers, and every combination gives a material that could exist: no setting produces a metal with a matte colour or a plastic with a coloured mirror reflection.' },
     { type: 'quiz', q: 'An artist sets base colour = gold (1.00, 0.78, 0.34), metallic = 1. What colour is the diffuse part of the BRDF?', options: [
       { text: 'Gold, the same as the base colour', why: 'That is what happens with metallic = 0 (a yellow plastic). Metals put the base colour into F0 instead.' },
       'Black: a metal has no diffuse part; all its colour comes from the tinted reflection F0',
       { text: 'White, because the 4% coating is white', why: 'The 0.04 coating belongs to dielectrics. With metallic = 1, F0 is the base colour.' },
     ], answer: 1, explain: 'Light that enters a metal is absorbed within a few nanometres, so nothing scatters back out. diffuse = base · (1 − metallic) = 0. Gold looks yellow only because its reflection is yellow.' },
     { type: 'quiz', q: 'Same sun, same gold. Sphere A has roughness 0.1, sphere B roughness 0.6. Which is true?', options: [
-      { text: 'B reflects much less light in total because it is rough', why: 'Roughness redistributes light rather than absorbing it (apart from the small single-scattering loss at high roughness).' },
+      { text: 'B reflects much less light in total because it is rough', why: 'Roughness redistributes light rather than absorbing it (apart from the light this model drops between facets at high roughness, which you saw in the lobe widget).' },
       'A has a small, very bright highlight; B a large, dim one; the total reflected light is about the same',
       { text: 'A and B have the same highlight; roughness only changes the colour', why: 'Roughness changes D, which is the shape of the highlight. F (the colour) is the same for both.' },
     ], answer: 1, explain: 'D is normalized: the integral of D(h)(n·h) is always 1. A narrow D has a tall peak, a wide D a low one. Same energy, different spread.' },
     { type: 'code', id: 'sphere-row', title: 'Fourteen spheres, one sun', canvas: [320, 180],
       task: `<p>Time to see it. The scene has a back row of gold spheres and a front row of red plastic spheres, roughness 0.05, 0.12, 0.22, 0.35, 0.5, 0.7, 1 from left to right, lit by one sun. Lighting is direct only (one [[ray]] to the sun per pixel), with a flat fill light so shadows are not pitch black. Your D_ggx, G1 and G_smith are in the prelude.</p>
 <p>Write:</p>
-<ul><li><code>F_schlick(F0, c)</code>: <code>F0</code> is an <code>[r, g, b]</code> array, <code>c</code> is cos θ. Return an <code>[r, g, b]</code> array.</li>
+<ul><li><code>F_schlick(F0, c)</code>: <code>F0</code> is an <code>[r, g, b]</code> array, <code>c</code> is cos θ. Return an <code>[r, g, b]</code> array. (Lesson 9's <code>schlick</code> computed F0 from two indices of refraction; this one takes F0 directly, because a metal's F0 is a measured colour.)</li>
 <li><code>brdf(n, l, v, mat)</code> with <code>mat = { color, rough, metal }</code>: return the [[cook-torrance|Cook–Torrance]] specular term, plus for non-metals a diffuse term <code>color / π · (1 − F)</code>. Use α = max(rough², 0.001). F0 is <code>mat.color</code> for metals and 0.04 for non-metals. Return black if n·l ≤ 0 or n·v ≤ 0.</li></ul>`,
       prelude: PRE13_SPHERES,
       starter: `function F_schlick(F0, c) {
@@ -1180,12 +1179,38 @@ const l2 = normalize([0.6, 0.8, 0]), v2 = normalize([-0.3, 0.9, 0.2]);
 const ref = (function () { const h = normalize(add(l2, v2)), a = 0.09, F = F_schlick([0.95, 0.64, 0.54], dot(v2, h)); return mul(F, D_ggx(dot(up, h), a) * G_smith(dot(up, l2), dot(up, v2), a) / (4 * dot(up, l2) * dot(up, v2))); })();
 expect(near(brdf(up, l2, v2, { color: [0.95, 0.64, 0.54], rough: 0.3, metal: true }), ref, 1e-4), 'Copper at an oblique angle matches D·G·F / (4 (n·l)(n·v)) with α = roughness²');`,
     },
-    { type: 'callout', kind: 'try', title: 'Read your image', html: `<p>Left to right the highlights grow and dim; at roughness 0.05 the sun's reflection is a pin-point, because the sun here is an ideal point. The gold spheres are dark except the highlight: a metal has no diffuse colour, it only reflects, and there is nothing around to reflect but a dark sky. The red spheres keep their colour everywhere (diffuse) with a white highlight on top (the 4% coating). That is the visual difference between metal and plastic. In the last exercise you give the metals a whole sky to reflect.</p>` },
+    { type: 'callout', kind: 'try', title: 'Read your image', html: `<p>Left to right the highlights grow and dim; at roughness 0.05 the sun's reflection is a pin-point, because the sun here is an ideal point. The gold spheres are dark except the highlight: a metal has no diffuse colour, it only reflects, and there is nothing around to reflect but a dark sky. The red spheres keep their colour everywhere (diffuse) with a white highlight on top (the 4% coating). That is the visual difference between metal and plastic. In the next lesson you give the metals a whole sky to reflect.</p>` },
+
+    { type: 'recap', items: [
+      'A rough surface is a field of tiny mirrors ([[microfacet|microfacets]]); roughness is the spread of their tilts.',
+      'Only facets aligned with the [[half vector]] h = normalize(l + v) reflect l into v.',
+      'D (GGX): how many facets point along h. G (Smith): how many are not hidden. F (Schlick): how much each reflects.',
+      'Cook–Torrance: f = D·G·F / (4 (n·l)(n·v)). The 4 comes from the reflection doubling angles.',
+      'Dielectrics: F0 ≈ 0.02–0.17, colourless, plus diffuse colour. Metals: high F0, often tinted (that is the metal\'s colour), no diffuse. Engines encode this as base colour, metallic, roughness.',
+    ] },
+    { type: 'text', html: `<p><b>Next:</b> your spheres are lit by one sun, where the direction to the light is known. A path tracer also has to <i>choose</i> bounce directions at random, and for a shiny surface almost every random choice is wasted. The next lesson teaches the path tracer to pick directions where the glossy BRDF is large.</p>` },
+  ],
+});
+
+Course.lesson({
+  id: 'ggx-sampling',
+  num: 15,
+  part: 'The physics of light',
+  title: 'Sampling glossy surfaces',
+  minutes: 30,
+  summary: 'A path tracer has to choose where a shiny surface bounces light. Pick facet normals in proportion to D, reflect off them, and rough gold renders cleanly under an open sky.',
+  goals: [
+    'explain why cosine sampling fails on a near-mirror',
+    'sample a facet normal h from the [[ggx|GGX]] distribution and turn it into a bounce direction',
+    'compute the path weight F·G·(v·h) / ((n·v)(n·h)), so rough gold renders cleanly',
+  ],
+  blocks: [
+    { type: 'text', html: `<p>The <a href="?lesson=microfacets">last lesson</a> built the [[cook-torrance|Cook–Torrance]] [[brdf|BRDF]] f(l, v) out of D, G and F, and used it under one sun. This lesson puts it inside the path tracer.</p>` },
 
     { type: 'h', text: 'Importance sampling GGX' },
-    { type: 'text', html: `<p>For direct sunlight we can evaluate f(l, v) for the one known l. For indirect light the path tracer must <i>choose</i> a random bounce direction. With cosine sampling (lesson 12) a near-mirror is hopeless: almost every random direction lands where f is practically zero, and the rare lucky ones carry huge values. Noise everywhere.</p>
+    { type: 'text', html: `<p>For direct sunlight we can evaluate f(l, v) for the one known l. For indirect light the path tracer must <i>choose</i> a random bounce direction. With cosine sampling (lesson 13) a near-mirror is hopeless: almost every random direction lands where f is practically zero, and the rare lucky ones carry huge values. Noise everywhere.</p>
 <p>The cure is [[importance sampling]]: pick directions where the BRDF is large. We cannot sample f exactly, but we can sample the facet normal h in proportion to D(h)(n·h), then reflect the view direction off that facet. The [[pdf]] of h comes from the normalization rule: D(h)(n·h) integrates to 1, so it already <i>is</i> a probability density.</p>
-<p>You have already used such a sampler: the dots in "Count the facets by tilt" were made by it. Here it is opened up. Two random numbers go in, one facet comes out, and the view direction bounces off it.</p>` },
+<p>You have already used such a sampler: the dots in "Count the facets by tilt" in <a href="?lesson=microfacets">lesson 14</a> were made by it. Here it is opened up. Two random numbers go in, one facet comes out, and the view direction bounces off it.</p>` },
     { type: 'widget', title: 'Two random numbers become a facet', caption: 'Left: side view. Green is the eye direction v, violet the sampled facet normal h, orange the bounce direction l = reflect(−v, h). Right: the sampled facet normal seen from above (violet), among 400 other samples (grey). u₁ sets how far the facet tilts, u₂ which way it turns.', setup(el, api) {
       const st = { u1: 0.5, u2: 0.1, rough: 0.3, tv: 40 };
       const RNG = L13.rng(77), CLOUD = [];
@@ -1240,24 +1265,24 @@ expect(near(brdf(up, l2, v2, { color: [0.95, 0.64, 0.54], rough: 0.3, metal: tru
       c.slider({ label: 'eye angle', min: 0, max: 85, step: 1, value: st.tv, format: v => v + '°', onInput: v => { st.tv = v; upd(); } });
       upd();
     } },
-    { type: 'callout', kind: 'try', html: '<p>Set u₁ = 0.5: the tilt is exactly arctan(α), and half the grey dots lie inside it. Then set roughness to 0.05 and slide u₁ and u₂ around: the GGX weight stays near 1, while the cosine-sampling weight for the same direction is in the hundreds or thousands. Cosine sampling would reach such a direction only rarely, and each time with a huge value: that is a firefly. The steps below derive the formulas the readout uses.</p>' },
+    { type: 'callout', kind: 'try', html: '<p>Set u₁ = 0.5: the tilt is exactly the angle whose tangent is α (written arctan α), and half the grey dots lie inside it. Then set roughness to 0.05 and slide u₁ and u₂ around: the GGX weight stays near 1, while the cosine-sampling weight for the same direction is in the thousands or tens of thousands (17,000 at u₁ = 0.5). Cosine sampling would reach such a direction only rarely, and each time with a huge value: that is a [[firefly]]. The steps below derive the formulas the readout uses.</p>' },
     { type: 'steps', title: 'Turning two random numbers into a facet', items: [
-      { title: 'The cumulative distribution', html: `<p>Integrate D(h)(n·h) over all facets tilted less than θ (do it with the substitution t = tan²θ). The answer is beautifully simple:<br><b>P(tilt < θ) = tan²θ / (tan²θ + α²)</b>.<br>Check: at tan θ = α it is exactly 1/2. Half of all facets are tilted less than arctan(α).</p>` },
-      { title: 'Invert it', html: `<p>Set P equal to a uniform random number u₁ and solve for θ: tan²θ = α² u₁ / (1 − u₁). Converting to a cosine:<br><b>cos θ = √( (1 − u₁) / (1 + (α² − 1) u₁) )</b>.</p>` },
-      { title: 'Spin around the normal', html: `<p>GGX is the same in every direction around n, so the azimuth is uniform: <b>φ = 2π u₂</b>.</p>` },
-      { title: 'Build the vector', html: `<p>In a local frame where n is "up": h = (sin θ cos φ, sin θ sin φ, cos θ). Rotate it to the world with the tangent frame from <code>onb(n)</code>: h = t·sinθ cosφ + b·sinθ sinφ + n·cosθ.</p>` },
-      { title: 'Reflect', html: `<p>The new path direction is the mirror reflection of the incoming ray off that facet: <b>l = reflect(−v, h)</b> (in code: <code>reflect(d, h)</code> where d is the ray direction). If l points below the surface, the path is lost (the light would hit another facet; the single-scattering model drops it).</p>` },
+      { title: 'The cumulative distribution', html: `<p>As in lesson 11, start from the [[cdf]]: the share of facets tilted less than θ. That means adding up the density D(h)(n·h) over all those facets. We skip the algebra of that integral; its answer is short:<br><b>P(tilt &lt; θ) = tan²θ / (tan²θ + α²)</b>.<br>Check: at tan θ = α it is exactly 1/2. Half of all facets are tilted less than arctan α.</p>` },
+      { title: 'Invert it', html: `<p>Set P equal to a uniform random number u₁ and solve for θ (inverse transform sampling, lesson 11): tan²θ = α² u₁ / (1 − u₁). Converting to a cosine:<br><b>cos θ = √( (1 − u₁) / (1 + (α² − 1) u₁) )</b>.</p>` },
+      { title: 'Spin around the normal', html: `<p>GGX is the same in every direction around n, so the turn around the normal φ is uniform over the full circle: <b>φ = 2π u₂</b>.</p>` },
+      { title: 'Build the vector', html: `<p>In a local frame where n is "up": h = (sin θ cos φ, sin θ sin φ, cos θ). Rotate it to the world with the [[tangent frame]] from <code>onb(n)</code>, exactly as <code>sampleCosine</code> did in lesson 13: h = t·sinθ cosφ + b·sinθ sinφ + n·cosθ.</p>` },
+      { title: 'Reflect', html: `<p>The new path direction is the mirror reflection of the incoming ray off that facet: <b>l = reflect(−v, h)</b> (in code: <code>reflect(d, h)</code> where d is the ray direction). If l points below the surface, the path is lost (the light would hit another facet, and the model counts only single reflections).</p>` },
     ] },
-    { type: 'math', formula: `pdf<sub>h</sub>(h) = D(h) · (n·h)
+    { type: 'math', formula: `p<sub>h</sub>(h) = D(h) · (n·h)
 
-pdf<sub>l</sub>(l) = D(h) · (n·h) / ( <span class="hl">4 (v·h)</span> )
+p<sub>l</sub>(l) = D(h) · (n·h) / ( <span class="hl">4 (v·h)</span> )
 
-weight = f · (n·l) / pdf<sub>l</sub>  =  <span class="hv">F(v·h) · G(l, v) · (v·h) / ( (n·v) (n·h) )</span>`, legend: [
-      ['pdf<sub>h</sub>', 'density of the sampled facet normal (per steradian of h)'],
-      ['pdf<sub>l</sub>', 'density of the resulting light direction l; the 4 (v·h) is the same reflection Jacobian as in the BRDF derivation'],
-      ['f · (n·l) / pdf', 'the Monte Carlo weight that multiplies the path throughput (lesson 11)'],
-      ['weight', 'D cancels completely! No huge numbers, no division by a spike: this is why GGX sampling is so clean'],
-    ], caption: 'Plug f = DGF / (4 (n·l)(n·v)) into f·(n·l)/pdf: the 4, D and (n·l) cancel and only F·G·(v·h)/((n·v)(n·h)) survives.' },
+weight = f · (n·l) / p<sub>l</sub>  =  <span class="hv">F(v·h) · G(l, v) · (v·h) / ( (n·v) (n·h) )</span>`, legend: [
+      ['p<sub>h</sub>', 'the [[pdf]] of the sampled facet normal (per steradian of h)'],
+      ['p<sub>l</sub>', 'the pdf of the bounce direction l, the one the path tracer needs. Reflection spreads the facet cone over a cone 4 (v·h) times bigger (the same factor as in the BRDF derivation of <a href="?lesson=microfacets">lesson 14</a>), so the same samples lie 4 (v·h) times thinner: divide by it'],
+      ['f · (n·l) / p<sub>l</sub>', 'the usual Monte Carlo weight, BRDF × cosine / pdf, that multiplies the path [[throughput]] (lesson 12)'],
+      ['weight', 'D cancels completely. No division by a spike: this is why GGX sampling is so clean'],
+    ], caption: 'Plug f = DGF / (4 (n·l)(n·v)) into f·(n·l)/p: the 4, D and (n·l) cancel and only F·G·(v·h)/((n·v)(n·h)) survives.' },
     { type: 'callout', kind: 'warn', title: 'Three ways to get NaNs and black pixels', html: `<p><b>1.</b> α = 0 makes D = 0/0 at n·h = 1. Clamp α to at least 0.001. <b>2.</b> A sampled facet can face away from the viewer (v·h ≤ 0). Its weight would be negative. Return weight 0 and end the path. <b>3.</b> The reflected direction can point under the surface (n·l ≤ 0). Same: weight 0. Never let a negative or NaN weight into the throughput; one NaN pixel poisons the running average forever.</p>` },
     { type: 'code', id: 'ggx-sampling', title: 'Rough gold under an open sky', canvas: [240, 135],
       task: `<p>The prelude has a full progressive path tracer: a checkered floor, gold (roughness 0.25), copper (0.5) and silver (0.1) spheres, and a soft sky with a glowing sun. When a path hits a metal it calls your two functions:</p>
@@ -1365,27 +1390,24 @@ for (let i = 0; i < 200000; i++) { const z = random(), r = Math.sqrt(1 - z * z),
 sU /= 200000;
 expect(near(sIS, sU, 0.025), 'White furnace: average weight ' + sIS.toFixed(3) + ' matches the brute-force integral ' + sU.toFixed(3) + ' (an unbiased estimator)');`,
     },
-    { type: 'callout', kind: 'try', title: 'Experiments', html: `<p>Add lines before <code>progressive</code> to change the scene: <code>scene.objects[1].material.rough = 0.02;</code> turns gold into a near-mirror, <code>= 1</code> into brushed satin. <code>scene.objects[2].material.color = [0.91, 0.92, 0.92];</code> turns copper into aluminium. Then a thought experiment: if you had sampled the bounce with cosine sampling instead and weighted it by f·(n·l)/((n·l)/π), the average would be the same, but the gold at roughness 0.02 would need tens of thousands of frames to stop sparkling. That difference is the whole point of importance sampling.</p>` },
+    { type: 'callout', kind: 'try', title: 'Experiments', html: `<p>Add lines before <code>progressive</code> to change the scene: <code>scene.objects[1].material.rough = 0.02;</code> turns gold into a near-mirror, <code>= 1</code> into a dull satin metal. <code>scene.objects[2].material.color = [0.91, 0.92, 0.92];</code> turns copper into aluminium. Then a thought experiment: if you had sampled the bounce with cosine sampling instead and weighted it by f·(n·l)/((n·l)/π), the average would be the same, but the gold at roughness 0.02 would need tens of thousands of frames to stop sparkling. That difference is the whole point of importance sampling.</p>` },
     { type: 'quiz', q: 'Why does the weight F·G·(v·h)/((n·v)(n·h)) contain no D at all?', options: [
       { text: 'Because D is always 1 for sampled directions', why: 'D can be anything from tiny to 50,000. It does appear in both f and the pdf, which is the point.' },
       'Because we sampled h with density proportional to D(h)(n·h), so D appears in both the BRDF and the pdf and cancels',
       { text: 'Because G already includes D', why: 'G is a separate term about masking; it does not contain D.' },
     ], answer: 1, explain: 'Importance sampling puts the biggest, spikiest factor into the pdf. When the pdf matches a factor exactly, that factor cancels from the weight, and the variance it would cause disappears.' },
-    { type: 'callout', kind: 'nerd', title: 'Find it in the demo renderer', html: `<p>Open the <a href="demo.html" target="_blank">demo path tracer</a> (<code>demo.html</code>) and search for <code>D_ggx</code>. Everything from this lesson is there, in GLSL:</p>
-<ul><li><code>D_ggx(NoH, a2)</code>, <code>G1(NoX, a2)</code> and <code>F_schlick(f0, c)</code> are your three functions. The demo passes <code>a2</code> = α² precomputed instead of α.</li>
+    { type: 'callout', kind: 'nerd', title: 'Find it in the demo renderer', html: `<p>Open the <a href="demo.html" target="_blank">demo path tracer</a> (<code>demo.html</code>) and search for <code>D_ggx</code>. Everything from this lesson and <a href="?lesson=microfacets">lesson 14</a> is there, in GLSL:</p>
+<ul><li><code>D_ggx(NoH, a2)</code>, <code>G1(NoX, a2)</code> and <code>F_schlick(f0, c)</code> are your three functions from lesson 14. The demo passes <code>a2</code> = α² precomputed instead of α.</li>
 <li><code>float a = max(m.rough * m.rough, 1e-3)</code>: α = roughness², clamped, exactly as here.</li>
 <li><code>evalBsdf</code>, metal branch: <code>f = F_schlick(m.col, VoH) * D * G / (4.0 * NoL * NoV)</code> and <code>pdfSpec = D * NoH / (4.0 * VoH)</code>: Cook–Torrance and the GGX sampling pdf.</li>
 <li><code>sampleGGX(n, a2)</code>: <code>ct = sqrt((1.0 - u2) / (1.0 + (a2 - 1.0) * u2))</code>, the inverted CDF from the steps above.</li>
-<li>Lacquer and plastic: <code>m.col / PI * (1.0 - Fs) + Fs * D * G / (4.0 * NoL * NoV)</code> with Fs from F0 = 0.04: the base-colour / metallic = 0 case. They choose the GGX lobe with probability 0.3 and the cosine lobe with 0.7, so their pdf is the mixture <code>0.3 * pdfSpec + 0.7 * NoL / PI</code>.</li></ul>` },
+<li>Lacquer and plastic: <code>m.col / PI * (1.0 - Fs) + Fs * D * G / (4.0 * NoL * NoV)</code> with Fs from F0 = 0.04: the base-colour / metallic = 0 case. They choose the GGX lobe with probability <code>PSPEC</code> = 0.3 and the cosine lobe with 0.7, so their pdf is the mixture <code>PSPEC * pdfSpec + (1.0 - PSPEC) * NoL / PI</code>.</li></ul>` },
     { type: 'recap', items: [
-      'A rough surface is a field of tiny mirrors ([[microfacet|microfacets]]); roughness is the spread of their tilts.',
-      'Only facets aligned with the [[half vector]] h = normalize(l + v) reflect l into v.',
-      'D (GGX): how many facets point along h. G (Smith): how many are not hidden. F (Schlick): how much each reflects.',
-      'Cook–Torrance: f = D·G·F / (4 (n·l)(n·v)). The 4 comes from the reflection doubling angles.',
-      'Dielectrics: F0 ≈ 0.02–0.17, colourless, plus diffuse colour. Metals: coloured F0, no diffuse. Engines encode this as base colour, metallic, roughness.',
+      'Cosine sampling wastes almost every bounce on a shiny surface; sample where the BRDF is large instead.',
+      'D(h)(n·h) adds up to 1 over all facet directions, so it is already a probability density for h.',
       'Importance sampling GGX: cos θ = √((1 − u₁)/(1 + (α² − 1)u₁)), φ = 2πu₂, l = reflect(−v, h), weight = F·G·(v·h)/((n·v)(n·h)).',
     ] },
-    { type: 'text', html: `<p><b>Next:</b> your gold looks great under a big, soft glow. Now shrink that glow into a real sun, half a degree wide and 200,000 times brighter than the sky around it. Random bounces will almost never find it, and when one does, it lights up a single pixel like a camera flash. Lesson 14 fixes this with the two ideas inside every production renderer: aiming rays straight at the light, and multiple importance sampling.</p>` },
+    { type: 'text', html: `<p><b>Next:</b> your gold looks great under a big, soft glow. Now shrink that glow into a real sun, half a degree wide and 200,000 times brighter than the sky around it. Random bounces will almost never find it, and when one does, it lights up a single pixel like a camera flash. Lesson 16 fixes this with the two ideas inside every production renderer: aiming rays straight at the light, and multiple importance sampling.</p>` },
   ],
 });
 }

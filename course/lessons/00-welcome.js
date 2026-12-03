@@ -56,7 +56,7 @@ Course.lesson({
     { type: 'h', text: 'One question, two million times' },
     { type: 'text', html: `<p>A screen is a grid of tiny dots called [[pixel|pixels]]. A full-HD screen has 1920 × 1080 ≈ 2 million of them. <b>[[rendering|Rendering]] is answering one question for every pixel: what colour should it be?</b></p>
 <p>To answer it realistically, we pretend the pixel is a tiny camera sensor and ask: <i>which light arrives here, and where did that light come from?</i> Follow that question backwards through the [[scene]] and you get shadows, reflections, glass and soft light, all from the same idea.</p>` },
-    { type: 'widget', title: 'Follow one pixel backwards', caption: 'Drag across the image grid on the left to pick a pixel. A ray leaves the eye through that pixel, hits the scene, and asks the light whether it can see it. Green line: the light is visible. Grey: the point is in shadow.', setup(el, api) {
+    { type: 'widget', title: 'Follow one pixel backwards', caption: 'Picture the screen as a window between the eye and the scene. Drag along the column of pixels labelled "screen" to pick one. A [[ray]] (a straight line of sight) leaves the eye through that pixel and hits the scene. From the hit point we look towards the light. Green dashed line: the light is visible, so the point is lit. Grey: something is in the way, so the point is in shadow. The short blue arrow shows which way the surface faces at the hit point.', setup(el, api) {
       const st = { px: 9 };
       const N = 16;
       const f = api.fig(el, (g, W, H) => {
@@ -111,18 +111,20 @@ Course.lesson({
     } },
     { type: 'h', text: 'Two ways to make pixels' },
     { type: 'table', head: ['', '[[rasterization|Rasterization]]', 'Ray tracing / [[path tracing]]'], rows: [
-      ['Idea', 'For each triangle, find the pixels it covers', 'For each pixel, find what the ray through it hits'],
-      ['Speed', 'Extremely fast; every game uses it', 'Slower; needs many samples per pixel'],
+      ['Idea', 'Build every shape out of flat triangles. For each triangle, find the pixels it covers', 'For each pixel, find what the ray through it hits'],
+      ['Speed', 'Extremely fast; every game uses it', 'Slower; every pixel needs many rays'],
       ['Shadows, reflections, glass', 'Faked with separate tricks', 'Come out naturally from the physics'],
       ['Used by', 'Games, UIs, maps', 'Film (Pixar, Disney), Blender Cycles, product shots, modern game lighting'],
     ], caption: 'This course teaches ray tracing, because it teaches the physics of light. Once you understand it, rasterization is easy.' },
     { type: 'steps', title: 'The road from zero to a physically based renderer', items: [
-      { title: 'Numbers', html: '<p>Pixels, colour and light as numbers. Why <code>0.5</code> on screen is not half the light. (Lessons 1–3)</p>' },
-      { title: 'Geometry', html: '<p>Vectors, rays, a camera, and finding where a ray hits a sphere, a plane or a box. School algebra, used cleverly. (Lessons 4–6)</p>' },
-      { title: 'First images', html: '<p>Lighting, shadows, mirrors and glass. You will have a classic ray tracer, the kind from 1980. (Lessons 7–8)</p>' },
-      { title: 'Physics', html: '<p>How light is measured, probability and Monte Carlo, and the rendering equation. Your renderer becomes a <b>path tracer</b>. (Lessons 9–14)</p>' },
-      { title: 'GPU', html: '<p>Port everything to a [[shader]] so the [[gpu]] runs millions of light paths per second. Tone mapping, depth of field, colour dispersion. (Lessons 15–18)</p>' },
-      { title: 'Pro', html: '<p>Triangles, acceleration structures, textures, denoising and where research is today. (Lesson 19)</p>' },
+      { title: 'Numbers', html: '<p>Pixels, colour and light as numbers. Why <code>0.5</code> on screen is not half the light. (Lesson 1)</p>' },
+      { title: 'Vectors', html: '<p>Positions and directions in 3D written as numbers, and the few operations on them that a renderer needs: lengths, angles, how much light a tilted surface catches. (Lessons 2–3)</p>' },
+      { title: 'Geometry', html: '<p>Rays, a camera, and finding where a ray hits a sphere, a plane or a box. School algebra, used cleverly. (Lessons 4–6)</p>' },
+      { title: 'First images', html: '<p>Lighting, shadows, mirrors and glass. You will have a classic ray tracer, the kind from 1980. (Lessons 7–9)</p>' },
+      { title: 'Physics', html: '<p>How light is measured, how to get an answer by averaging many random tries, and the one equation that describes all the light in a scene. Your renderer becomes a <b>path tracer</b>, then learns shiny materials and how to make less noise. (Lessons 10–16)</p>' },
+      { title: 'GPU', html: '<p>Port everything to a [[shader]] so the [[gpu]] runs millions of light paths per second. Then make it behave like a real camera (focus, exposure) and split white light into a rainbow. (Lessons 17–20)</p>' },
+      { title: 'Pro', html: '<p>Triangles, ways to make a million of them fast, textures, noise removal and where research is today. (Lesson 21)</p>' },
+      { title: 'Playground and cheat sheet', html: '<p>Two complete path tracers to change freely, and every formula of the course on one page. (Lessons 22–23)</p>' },
     ] },
     { type: 'h', text: 'Your first program' },
     { type: 'text', html: `<p>Below is a real code editor. The code runs in your browser and draws into the black box on the right. The <code>render</code> function calls your function once per pixel with its coordinates <code>x</code> and <code>y</code>, and you return a colour as <code>[red, green, blue]</code>, each from 0 (none) to 1 (full).</p>
@@ -206,9 +208,9 @@ expect(near(c[2], 0, 0.1), 'Blue is zero');`,
       { text: `(0, ${CH - 1})`, why: 'x = 0 is the left column. That is the bottom-left pixel.' },
     ], answer: 1, explain: `Right edge: x = width − 1 = ${CW - 1}. Bottom edge: y = height − 1 = ${CH - 1}.` },
     { type: 'h', text: 'From "which pixel" to "how far across"' },
-    { type: 'text', html: `<p>Say you want the image to get redder from left to right. How red should column <code>x = 240</code> be? The number alone does not tell you. On a screen ${CW} pixels wide, 240 is three quarters of the way across. On a phone 1170 pixels wide, it is near the left edge.</p>
+    { type: 'text', html: `<p>Say you want the image to get redder from left to right. How red should column <code>x = 240</code> be? The number alone does not tell you. On a screen ${CW} pixels wide, 240 is three quarters of the way across. On a phone 1170 pixels wide, it is only a fifth of the way across.</p>
 <p>What matters is <b>how far across</b> the pixel is, as a share of the whole row. It is the same idea as a progress bar: <i>done ÷ total</i>. Drag the marker, then change the screen width.</p>` },
-    { type: 'widget', title: 'One row of pixels as a progress bar', caption: 'When you change the width, the marker stays at the same place on the bar: x changes, the share does not.', setup(el, api) {
+    { type: 'widget', title: 'One row of pixels as a progress bar', caption: 'When you change the width, the marker stays at the same place on the bar: x changes, the share does not (on the toy screens it shifts a little, because the marker has to sit on a whole pixel).', setup(el, api) {
       const st = { w: CW, share: 0.75 };
       let ro = null;
       const xOf = () => Math.min(st.w - 1, Math.floor(st.share * st.w));
@@ -249,7 +251,7 @@ expect(near(c[2], 0, 0.1), 'Blue is zero');`,
       ['u, v', 'the same position as a share of the screen, independent of its size'],
     ] },
     { type: 'h', text: 'Shares become colours' },
-    { type: 'text', html: `<p>A colour channel is also a number from 0 to 1. So a share can go straight into a channel. If red = <code>u</code>, pixels on the left get no red and pixels on the right get full red, with a smooth fade in between. That fade is called a <b>gradient</b>.</p>
+    { type: 'text', html: `<p>Each of the three colour numbers (red, green, blue) is called a <b>channel</b>, and it also goes from 0 to 1. So a share can go straight into a channel. If red = <code>u</code>, pixels on the left get no red and pixels on the right get full red, with a smooth fade in between. That fade is called a <b>gradient</b>.</p>
 <p>Build one yourself: choose what goes into each channel, then drag the dot and read the numbers.</p>` },
     { type: 'widget', title: 'Build a gradient', caption: 'This is the exercise canvas drawn large. Under it is the same choice written as code, with the values for the pixel under the dot in the comments.', setup(el, api) {
       const EX = { '0': () => 0, 'u': (u) => u, 'v': (u, v) => v, '1 − u': (u) => 1 - u, '1 − v': (u, v) => 1 - v };
@@ -300,7 +302,7 @@ expect(near(c[2], 0, 0.1), 'Blue is zero');`,
       c.select({ label: 'green =', options: opts, value: st.g, onChange: v => { st.g = v; f.redraw(); } });
       c.slider({ label: 'blue =', min: 0, max: 1, step: 0.05, value: st.b, format: v => v.toFixed(2), onInput: v => { st.b = v; f.redraw(); } });
     } },
-    { type: 'callout', kind: 'try', html: '<p>It starts as the constant colour of the first exercise: red 0, green 0, blue 0.2. Set <b>red = u</b> and watch the fade appear. Then <b>green = v</b>. Then try <b>red = 1 − u</b>: the fade flips. Drag the dot into each corner and read the numbers.</p>' },
+    { type: 'callout', kind: 'try', html: '<p>It starts as one constant colour, like the first exercise: red 0, green 0, blue 0.2 (a dark blue). Set <b>red = u</b> and watch the fade appear. Then <b>green = v</b>. Then try <b>red = 1 − u</b>: the fade flips. Drag the dot into each corner and read the numbers.</p>' },
     { type: 'code', id: 'gradient', title: 'Use the coordinates', canvas: [CW, CH],
       task: `<p>Now write in code the gradient you just built: red = <code>u</code>, green = <code>v</code>, blue = 0.2.</p>
 <p><code>u</code> is already computed for you. Compute <code>v</code> the same way, return the three channels, and run. Hover the result to check the numbers at any pixel.</p>`,
@@ -324,9 +326,9 @@ expect(near(colorAt(0, 0), [0, 0, 0.2]), 'top-left pixel is dark blue (0, 0, 0.2
 expect(near(colorAt(width / 2, 0), [0.5, 0, 0.2]), 'top-middle has red = 0.5');
 expect(near(colorAt(0, height / 2), [0, 0.5, 0.2]), 'left-middle has green = 0.5');`,
     },
-    { type: 'callout', kind: 'nerd', title: 'What actually ran', html: `<p>Your function was called <b>${(CW * CH).toLocaleString('en-US')} times</b> (${CW} × ${CH}), once per pixel, inside a Web Worker so the page stays responsive. A GPU [[shader]] does exactly the same thing, except it runs thousands of pixels at the same moment. In lesson 15 you will write this exact gradient in GLSL.</p>` },
+    { type: 'callout', kind: 'nerd', title: 'What actually ran', html: `<p>Your function was called <b>${(CW * CH).toLocaleString('en-US')} times</b> (${CW} × ${CH}), once per pixel, inside a Web Worker so the page stays responsive. A GPU [[shader]] does exactly the same thing, except it runs thousands of pixels at the same moment. In lesson 17 you will write a gradient like this one in GLSL.</p>` },
     { type: 'code', id: 'peek', lang: 'glsl', optional: true, title: 'Sneak peek: a GPU version', canvas: [480, 270], animate: true,
-      task: `<p>Not an exercise yet, just a taste of lesson 15. This is GLSL, the language of GPU [[shader|shaders]]. Press Run: the GPU computes every pixel 60 times a second. Try changing <code>0.2</code> to <code>sin(iTime)</code>.</p>`,
+      task: `<p>Not an exercise yet, just a taste of lesson 17. This is GLSL, the language of GPU [[shader|shaders]]. Press Run: the GPU computes every pixel 60 times a second. Try changing <code>0.2</code> to <code>0.5 + 0.5 * sin(iTime)</code>: the blue now pulses. (<code>iTime</code> is the number of seconds since the start, and <code>sin</code> swings smoothly between −1 and 1. Lesson 3 explains it.)</p>`,
       starter: `void mainImage(out vec4 fragColor, in vec2 fragCoord) {
   vec2 uv = fragCoord / iResolution.xy;
   fragColor = vec4(uv.x, 1.0 - uv.y, 0.2, 1.0);
@@ -347,6 +349,7 @@ expect(near(colorAt(0, height / 2), [0, 0.5, 0.2]), 'left-middle has green = 0.5
       'Ray tracing follows light backwards from the eye; that is why it gets shadows and reflections right.',
       'The editor runs your code with <code>render((x, y) =&gt; [r, g, b])</code> and checks your answer.',
     ] },
+    { type: 'text', html: `<p><b>Next:</b> what the three numbers of a colour really mean, how a whole image is stored, and why the number 0.5 on your screen is not half the light.</p>` },
   ],
 });
 }

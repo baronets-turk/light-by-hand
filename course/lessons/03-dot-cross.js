@@ -2,15 +2,16 @@
 Course.glossary({
   'dot product': 'a · b = a<sub>x</sub>b<sub>x</sub> + a<sub>y</sub>b<sub>y</sub> + a<sub>z</sub>b<sub>z</sub>. A single number equal to |a| |b| cos θ: positive when the arrows roughly agree, zero when perpendicular, negative when they point apart.',
   'cross product': 'a × b: a new vector perpendicular to both a and b, with length |a| |b| sin θ (the area of the parallelogram they span). Its direction follows the right-hand rule.',
-  'cosine': 'cos θ: for an angle θ, the horizontal side of a right triangle with hypotenuse 1. cos 0° = 1, cos 60° = 0.5, cos 90° = 0, cos 180° = −1.',
+  'cosine': 'cos θ: the horizontal shadow of the point at angle θ on a circle of radius 1 (the horizontal side of a right triangle whose long side is 1). cos 0° = 1, cos 60° = 0.5, cos 90° = 0, cos 180° = −1.',
+  'unit circle': 'A circle of radius 1 around the origin. The point on it at angle θ is (cos θ, sin θ).',
   'projection': 'The shadow of one vector on another: how far b reaches along the direction of a. Its length is b · â.',
   'normal': 'A unit vector perpendicular to a surface at a point, pointing out of the surface. It tells which way the surface faces.',
   'perpendicular': 'At a right angle (90°). Two vectors are perpendicular exactly when their dot product is 0.',
   'cosine law': 'Lambert\'s cosine law. The light a surface receives from a direction is proportional to cos θ = n · l, the cosine of the angle between the surface normal and the light direction, because a tilted surface catches a thinner slice of the beam.',
   'right-hand rule': 'Point your right hand\'s fingers along a and curl them towards b: your thumb points along a × b.',
   'orthonormal basis': 'Three unit vectors, each perpendicular to the other two. Like the x, y, z axes, but turned to any orientation, for example lined up with a surface.',
-  'sine': 'sin θ: for an angle θ, the vertical side of a right triangle with hypotenuse 1. sin 0° = 0, sin 30° = 0.5, sin 90° = 1.',
-  'radian': 'The unit JavaScript uses for angles: the length of the arc that the angle cuts out of a circle of radius 1. A full turn is 2π ≈ 6.283 radians = 360°, so degrees = radians · 180 / π.',
+  'sine': 'sin θ: the vertical shadow of the point at angle θ on a circle of radius 1 (the vertical side of a right triangle whose long side is 1). sin 0° = 0, sin 30° = 0.5, sin 90° = 1.',
+  'radian': 'The unit JavaScript uses for angles: the length of the arc that the angle cuts out of a circle of radius 1. A full turn is 2π ≈ 6.283 radians = 360°, so radians = degrees · π / 180 and degrees = radians · 180 / π.',
 });
 
 const P3 = (V, p) => {
@@ -78,7 +79,7 @@ Course.lesson({
   num: 3,
   part: 'Foundations',
   title: 'Dot and cross: angles, light and frames',
-  minutes: 65,
+  minutes: 70,
   summary: 'The two vector products every renderer lives on: the dot product (how much two directions agree, and how much light a surface catches) and the cross product (a direction perpendicular to two others).',
   goals: [
     'read [[cosine|cos θ]] and [[sine|sin θ]] as the two shadows of a point on a circle of radius 1, and convert degrees to [[radian|radians]]',
@@ -90,8 +91,9 @@ Course.lesson({
   ],
   blocks: [
     { type: 'h', text: 'Angles as shadows' },
-    { type: 'text', html: `<p>This lesson is about angles: how much two arrows agree, and how much light a tilted surface catches. Renderers measure angles with one tool from trigonometry. You do not need any school memories for it: it is just a shadow. Drag the point around the circle.</p>` },
-    { type: 'widget', title: 'Walk around a circle', caption: 'A circle of radius 1. Drag the white knob around it. The green bar is the point\'s horizontal shadow, the violet bar its vertical shadow, the orange arc the distance walked along the circle from the right-hand side.', setup(el, api) {
+    { type: 'text', html: `<p>This lesson is about angles: how much two arrows agree, and how much light a tilted surface catches. An angle says how far one direction is turned away from another. In degrees: 0° is no turn, 90° a quarter turn (a square corner), 180° the opposite way, 360° all the way round. Angles are usually named with the Greek letter <b>θ</b> ("theta").</p>
+<p>Renderers rarely use the angle itself. They use two numbers made from it, and you need no school memories for them: they are just shadows. Drag the point around the circle.</p>` },
+    { type: 'widget', title: 'Walk around a circle', caption: 'A circle of radius 1. Drag the white knob around it: θ is how far it has turned from the right-hand side, counter-clockwise. The green bar (red when it points left) is the point\'s horizontal shadow, the violet bar its vertical shadow, the orange arc the distance walked along the circle.', setup(el, api) {
       const st = { th: 60 };
       let ro, geo = null;
       const f = api.fig(el, (g, W, H) => {
@@ -124,10 +126,12 @@ Course.lesson({
       ro = api.readout(el);
       f.redraw();
     } },
-    { type: 'text', html: `<p>Those two shadows have names. For a point at angle θ on a circle of radius 1:</p>
-<ul><li>the horizontal shadow is the [[cosine]], <code>cos θ</code>: 1 at 0°, 0.5 at 60°, 0 at 90°, −1 at 180°. It says how much the direction agrees with the right-hand axis;</li>
-<li>the vertical shadow is the [[sine]], <code>sin θ</code>: 0 at 0°, 1 at 90°.</li></ul>
-<p>JavaScript measures angles in [[radian|radians]]: the length of the orange arc. A full turn is 2π ≈ 6.283, so <code>degrees = radians · 180 / π</code>. <code>Math.cos(θ)</code> takes radians; <code>Math.acos(c)</code> goes the other way, from a shadow back to the angle.</p>` },
+    { type: 'text', html: `<p>Those two shadows have names. For a point at angle θ on a circle of radius 1 (a [[unit circle]]):</p>
+<ul><li>the horizontal shadow is the [[cosine]], <code>cos θ</code>: 1 at 0°, 0.5 at 60°, 0 at 90°, −1 at 180° (negative: the shadow falls to the left). It says how much the direction agrees with the right-hand axis;</li>
+<li>the vertical shadow is the [[sine]], <code>sin θ</code>: 0 at 0°, 0.5 at 30°, 1 at 90°, back to 0 at 180°.</li></ul>
+<p>So the point itself sits at <code>(cos θ, sin θ)</code>: that pair is the unit vector pointing at angle θ. On a circle of radius r both shadows are r times longer: <code>(r · cos θ, r · sin θ)</code>. And because the two shadows and the radius form a right triangle whose long side is 1, Pythagoras gives <code>(cos θ)² + (sin θ)² = 1</code> for every angle. You will usually see it written <code>cos² θ + sin² θ = 1</code>.</p>
+<p>One catch in code: JavaScript measures angles not in degrees but in [[radian|radians]], the length of the orange arc. The whole circle of radius 1 is 2π ≈ 6.283 long, where π ≈ 3.1416 (<code>Math.PI</code>) is the length of half of it. So 360° is 2π radians, 180° is π, 90° is π / 2 ≈ 1.571, and in general <code>radians = degrees · π / 180</code> and <code>degrees = radians · 180 / π</code>.</p>
+<p><code>Math.cos</code> and <code>Math.sin</code> take radians: <code>Math.cos(60 * Math.PI / 180)</code> is 0.5. <code>Math.acos</code> goes the other way, from a horizontal shadow back to the angle (always between 0° and 180°): <code>Math.acos(0.5)</code> is 1.047 radians, which is 60°. Its maths name is the arc cosine, <code>arccos</code>.</p>` },
 
     { type: 'h', text: 'Multiply, then add' },
     { type: 'text', html: `<p>Adding vectors was component by component. Multiplying is more interesting, because there are two useful ways to do it, and each answers a different geometric question.</p>
@@ -199,8 +203,13 @@ Course.lesson({
       ['θ', 'the angle between them (0° to 180°)'],
       ['cos θ', 'its [[cosine]]: 1 at 0°, 0.5 at 60°, 0 at 90°, −1 at 180°'],
     ], caption: 'For unit vectors the lengths are 1, so the dot product IS the cosine of the angle. That is why renderers normalize everything.' },
-    { type: 'callout', kind: 'nerd', title: 'A proof that "multiply and add" equals |a| |b| cos θ', html: `<p>Draw a and b from the same point. The third side of that triangle is the vector a − b. The <i>law of cosines</i> from school trigonometry says <code>|a − b|² = |a|² + |b|² − 2 |a| |b| cos θ</code> (at θ = 90° it is Pythagoras). Now expand the same length with components: the squared length of a vector is the vector dotted with itself, and the dot product distributes like ordinary multiplication, so <code>|a − b|² = (a − b) · (a − b) = |a|² − 2 a · b + |b|²</code>. Both lines describe the same number; cancel |a|² and |b|² and you get <b>a · b = |a| |b| cos θ</b>.</p>` },
-    { type: 'text', html: `<p>Turn the formula around and you can measure any angle with three dot products: divide by the lengths and take the arc cosine (<code>Math.acos</code>).</p>` },
+    { type: 'steps', title: 'Why "multiply, then add" gives a cosine', items: [
+      { title: 'Lay a along the x axis', html: '<p>Start with the easiest case: a = (1, 0), the unit arrow pointing right. Then <code>a · b = 1 · b<sub>x</sub> + 0 · b<sub>y</sub> = b<sub>x</sub></code>. The dot product simply reads off the x component of b: its horizontal shadow.</p>' },
+      { title: 'That shadow is a cosine', html: '<p>If b has length 1 and stands at angle θ to a, it is a point on the unit circle, so <code>b<sub>x</sub> = cos θ</code>. A longer b is the same picture scaled up |b| times: <code>b<sub>x</sub> = |b| cos θ</code>. Example: an arrow of length 3 at 60° is b = (1.5, 2.6), and 1.5 = 3 · 0.5.</p>' },
+      { title: 'A longer a', html: '<p>Stretch a to (|a|, 0). Then <code>a · b = |a| · b<sub>x</sub> = |a| |b| cos θ</code>. Example: a = (2, 0) with the same b gives 2 · 1.5 + 0 · 2.6 = 3, and 2 · 3 · cos 60° = 3.</p>' },
+      { title: 'Any direction: turn the picture', html: '<p>If a does not lie along x, turn both arrows together until it does (in 3D too). Turning changes no length and not the angle between them, so |a| |b| cos θ stays the same. The components change, but a · b does not: in the widget the two lines of the readout agreed wherever the arrows pointed.</p><p>The reason: <code>(a<sub>x</sub> + b<sub>x</sub>)² = a<sub>x</sub>² + 2 a<sub>x</sub>b<sub>x</sub> + b<sub>x</sub>²</code>, and the same for y and z. Add the lines up: <code>|a + b|² = |a|² + 2 (a · b) + |b|²</code>. So a · b can be computed from three lengths alone, and turning does not change lengths.</p>' },
+    ] },
+    { type: 'text', html: `<p>Turn the formula around and you can measure the angle between any two arrows: divide the dot product by both lengths to get cos θ, then let <code>Math.acos</code> turn the cosine back into an angle.</p>` },
     { type: 'math', formula: `θ = arccos( a · b / (|a| |b|) )        b · â = |b| cos θ  (the <span class="hb">projection</span>)`, legend: [
       ['arccos', 'the inverse of cosine: given the cosine, returns the angle (<code>Math.acos</code>, in radians; multiply by 180/π for degrees)'],
       ['â', 'a normalized'],
@@ -271,8 +280,8 @@ expect(near(self, 0, 1e-4), 'the angle between a vector and itself is 0, not NaN
 
     { type: 'h', text: 'Light hitting at an angle' },
     { type: 'text', html: `<p>Here is the first piece of real lighting physics. Hold a sheet of paper under a lamp. Facing the lamp, it is bright. Tilt it, and it gets dimmer, even though the lamp did not change. Why?</p>
-<p>A beam of light carries a fixed amount of energy through its cross-section. When the beam hits a surface at an angle, that same energy is spread over a <b>larger patch</b> of surface, so each bit of the surface gets less. The patch is longer by exactly 1 / cos θ, so the light per area drops by cos θ.</p>
-<p>Every surface point has a [[normal]] n: a unit vector sticking straight out of it. With <b>l</b> the unit vector pointing from the surface <i>towards</i> the light, cos θ is just n · l. This is Lambert's [[cosine law]].</p>` },
+<p>A beam of light carries a fixed amount of energy through its cross-section. When the beam hits a surface at a slant, that same energy is spread over a <b>larger patch</b> of surface, so each bit of the surface gets less. Call θ the angle by which the light is tilted away from head-on. The patch is then 1 / cos θ times longer, so each bit of surface gets cos θ times the light. At θ = 60° the patch is twice as long (1 / 0.5), and the surface is half as bright.</p>
+<p>Every surface point has a [[normal]] n: a unit vector sticking straight out of it. With <b>l</b> the unit vector pointing from the surface <i>towards</i> the light, θ is the angle between n and l, and since both have length 1, cos θ is just n · l. This is Lambert's [[cosine law]].</p>` },
     { type: 'widget', title: 'A beam on a plank', caption: 'Drag the sun around the plank. The beam always has the same width (same energy), but its footprint on the plank grows as the light tilts. The patch at the bottom right shows the resulting brightness.', setup(el, api) {
       const st = { ang: 65 };
       let ro, geo = null;
@@ -384,14 +393,15 @@ expect(near(self, 0, 1e-4), 'the angle between a vector and itself is 0, not NaN
           a<sub>z</sub>b<sub>x</sub> − a<sub>x</sub>b<sub>z</sub>,
           a<sub>x</sub>b<sub>y</sub> − a<sub>y</sub>b<sub>x</sub> )`, legend: [
       ['a × b', '"a cross b": a new vector perpendicular to both'],
-      ['first line', 'the x component uses only y and z; the y component only z and x; the z component only x and y'],
+      ['the three lines', 'the x, y and z components of the result. The x component uses only y and z; the y component only z and x; the z component only x and y'],
     ], caption: 'Example: (1, 0, 0) × (0, 1, 0) = (0·0 − 0·1, 0·0 − 1·0, 1·1 − 0·0) = (0, 0, 1). x cross y is z.' },
     { type: 'callout', kind: 'tip', title: 'Remembering the formula', html: `<p>Each component skips its own letter and uses the next two in the cycle x → y → z → x. For the x component: "y z minus z y". For y: "z x minus x z". For z: "x y minus y x". Some people remember it as <b>xyzzy</b>: x = <b>yz</b> − <b>zy</b>, and then shift every letter.</p>` },
     { type: 'text', html: `<p>The third line of the readout gave the length. Like the dot product had a cosine, the cross product has a sine: the vertical shadow from the circle at the start of this lesson.</p>` },
     { type: 'math', formula: `|a × b| = |a| |b| <span class="hl">sin θ</span>         b × a = −(a × b)         a × a = 0`, legend: [
       ['sin θ', 'the sine of the angle between a and b: 0 when parallel, 1 when perpendicular'],
-      ['|a × b|', 'equals the area of the parallelogram with sides a and b'],
-      ['b × a', 'swapping the order flips the result (the product is anti-commutative)'],
+      ['|a × b|', 'the length of a × b. It equals the area of the parallelogram with sides a and b (the shaded shape in the widget): base |a| times height |b| sin θ'],
+      ['b × a', 'swapping the order makes the result point the opposite way'],
+      ['a × a = 0', 'an arrow crossed with itself gives the zero vector (0, 0, 0)'],
     ], caption: 'Parallel vectors give the zero vector: there is no unique perpendicular to a single line. That is the failure case to watch for when building frames.' },
     { type: 'steps', title: 'The right-hand rule', items: [
       { title: 'Hand along a', html: '<p>Hold out your right hand flat, fingers pointing along a.</p>' },
@@ -455,7 +465,7 @@ expect(near(length(cross([2, 0, 0], [1, 3, 0])), 6) && near(cross([1, 2, 3], [2,
 
     { type: 'h', text: 'A private coordinate frame for every surface point' },
     { type: 'text', html: `<p>Later in the course, at each surface point, the path tracer will pick a random direction to bounce light into, for example "30° away from the normal, towards the north-east". Such directions are easy to write in a <i>local</i> frame where the normal is the z axis. To use them, we need two more axes lying flat on the surface: a tangent t and a bitangent b, so that (t, b, n) is an [[orthonormal basis]], a tiny private x, y, z for that point.</p>
-<p>Given only n, how do we find t and b? Cross products, twice. Take any helper arrow that does not point along n. Its cross product with n is perpendicular to n: that is t. Then n × t is perpendicular to both n and t: that is b. Steer n below and watch the frame follow.</p>` },
+<p>Given only n, how do we find t and b? Cross products, twice. Take any helper arrow that does not point along n. Its cross product with n is perpendicular to n: normalized, that is t. Then n × t is perpendicular to both n and t: that is b. Steer n below and watch the frame follow.</p>` },
     { type: 'widget', title: 'Build a frame around n', caption: 'Steer the normal n (blue) with the sliders. Red is t, green is b; the square is the tangent plane they span. Switch to the naive helper and point n straight up to see the frame collapse. Drag to orbit.', setup(el, api) {
       const V = { yaw: -0.6, pitch: 0.4, cx: 0, cy: 0, s: 1 };
       const st = { az: 30, el: 40, naive: false };
@@ -488,8 +498,8 @@ expect(near(length(cross([2, 0, 0], [1, 3, 0])), 6) && near(cross([1, 2, 3], [2,
       }, { height: 380 });
       orbit3(f, V);
       const c = api.controls(el);
-      c.slider({ label: 'n: azimuth', min: 0, max: 360, step: 1, value: st.az, format: v => v.toFixed(0) + '°', onInput: v => { st.az = v; f.redraw(); } });
-      c.slider({ label: 'n: elevation', min: -90, max: 90, step: 1, value: st.el, format: v => v.toFixed(0) + '°', onInput: v => { st.el = v; f.redraw(); } });
+      c.slider({ label: 'n: turn around', min: 0, max: 360, step: 1, value: st.az, format: v => v.toFixed(0) + '°', onInput: v => { st.az = v; f.redraw(); } });
+      c.slider({ label: 'n: tilt up / down', min: -90, max: 90, step: 1, value: st.el, format: v => v.toFixed(0) + '°', onInput: v => { st.el = v; f.redraw(); } });
       c.select({ label: 'helper', value: 'robust', options: [['robust', 'pick an axis far from n'], ['naive', 'always (0, 1, 0)']], onChange: v => { st.naive = v === 'naive'; f.redraw(); } });
       ro = api.readout(el);
       f.redraw();
@@ -499,10 +509,11 @@ expect(near(length(cross([2, 0, 0], [1, 3, 0])), 6) && near(cross([1, 2, 3], [2,
 <span class="hl">t</span> = normalize( helper × n )
 <span class="hb">b</span> = n × <span class="hl">t</span>`, legend: [
       ['n', 'the normal, a unit vector'],
+      ['|n<sub>x</sub>|', 'the x component of n without its sign (<code>Math.abs(n[0])</code>). Above 0.9 means n points almost along the x axis, left or right'],
       ['helper', 'any vector not parallel to n; we pick an axis that is far from n'],
-      ['t', 'tangent: perpendicular to n (and to the helper), normalized'],
-      ['b', 'bitangent: perpendicular to both n and t; already unit length since n ⟂ t and both have length 1'],
-    ], caption: 'Then cross(t, b) = n: the frame is right-handed, like x, y, z. The readout of the widget checks all of this with live numbers.' },
+      ['t', 'tangent: perpendicular to n (and to the helper), normalized. Not the distance t along a ray; the letter is reused'],
+      ['b', 'bitangent: perpendicular to both n and t; already unit length, because n and t are perpendicular and both have length 1'],
+    ], caption: 'In code: onb(n) returns [t, b]. Then cross(t, b) = n: the frame is right-handed, like x, y, z. The readout of the widget checks all of this with live numbers.' },
     { type: 'code', id: 'onb', title: 'onb(n): a frame from one vector', canvas: [320, 180],
       prelude: DC3,
       task: `<p>Write <code>onb(n)</code>: given a unit normal <code>n</code>, return <code>[t, b]</code> such that t, b and n are all unit length, all mutually perpendicular, and <code>cross(t, b)</code> equals <code>n</code> (right-handed). It must work for <b>every</b> n, including straight up, straight down and <code>(0, 0, −1)</code>. This exact function comes back later in the course, when the path tracer samples bounce directions around a normal.</p>
@@ -577,7 +588,7 @@ expect(!b1.length, 't and b are perpendicular to each other' + (b1.length ? '; w
 b1 = bad((t, b, n) => near(cross(t, b), n));
 expect(!b1.length, 'the frame is right-handed: cross(t, b) = n' + (b1.length ? '; wrong for n = ' + b1.join(' ') : ''));`,
     },
-    { type: 'callout', kind: 'nerd', title: 'You cannot comb a hairy ball', html: `<p>Look closely at the combed sphere: somewhere the red ticks suddenly jump. That is not a bug you can fix. The <b>hairy ball theorem</b> (Brouwer, 1912) says no continuous choice of tangent direction exists over a whole sphere: every onb(n) recipe has a seam somewhere. Ours switches helper at |n<sub>x</sub>| = 0.9. Production renderers use a clever branch-light formula by Duff, Burgess, Christensen, Hery, Kensler, Liani and Villemin (Pixar, 2017), improving on Frisvad (2012). With <code>s = sign(n<sub>z</sub>)</code>, <code>a = −1 / (s + n<sub>z</sub>)</code>, <code>k = n<sub>x</sub> n<sub>y</sub> a</code>: t = (1 + s n<sub>x</sub>² a, s k, −s n<sub>x</sub>), b = (k, s + n<sub>y</sub>² a, −n<sub>y</sub>). Its seam sits at n<sub>z</sub> = 0, where s flips.</p>` },
+    { type: 'callout', kind: 'nerd', title: 'You cannot comb a hairy ball', html: `<p>Look closely at the combed sphere: somewhere the red ticks suddenly jump. That is not a bug you can fix. The <b>hairy ball theorem</b> (Poincaré, 1885; extended to higher dimensions by Brouwer in 1912) says no continuous choice of tangent direction exists over a whole sphere: every onb(n) recipe has a seam somewhere. Ours switches helper at |n<sub>x</sub>| = 0.9. Production renderers use a clever branch-light formula by Duff, Burgess, Christensen, Hery, Kensler, Liani and Villemin (Pixar, 2017), improving on Frisvad (2012). With <code>s = sign(n<sub>z</sub>)</code>, <code>a = −1 / (s + n<sub>z</sub>)</code>, <code>k = n<sub>x</sub> n<sub>y</sub> a</code>: t = (1 + s n<sub>x</sub>² a, s k, −s n<sub>x</sub>), b = (k, s + n<sub>y</sub>² a, −n<sub>y</sub>). Its seam sits at n<sub>z</sub> = 0, where s flips.</p>` },
     { type: 'quiz', q: 'Why does onb(n) choose its helper vector depending on n, instead of always using (0, 1, 0)?', options: [
       { text: 'To make the frame left-handed for some normals', why: 'Both helpers produce right-handed frames with t = normalize(helper × n), b = n × t.' },
       'Because helper × n is zero (or tiny and imprecise) when the helper is parallel to n, so t cannot be normalized',
@@ -772,11 +783,11 @@ expect(lambert([0, 0, 1], [0.2, 0.1, -1]) === 0, 'light from behind: brightness 
     { type: 'callout', kind: 'try', title: 'Two suns and a rim', html: `<p>Add a second, blue light from the other side: <code>k2 = lambert(n, [-1, -0.2, 0.3])</code> and add <code>[0.1 * k2, 0.2 * k2, 0.5 * k2]</code> to the colour. Light adds. For a "rim light" effect, add <code>0.4 * Math.pow(1 - n[2], 3)</code>: it brightens the edge where the surface turns away from the camera.</p>` },
 
     { type: 'recap', items: [
-      'On a circle of radius 1, a point at angle θ casts a horizontal shadow [[cosine|cos θ]] and a vertical shadow [[sine|sin θ]]. JavaScript angles are [[radian|radians]]: degrees = radians · 180 / π.',
+      'On a circle of radius 1, the point at angle θ is (cos θ, sin θ): a horizontal shadow [[cosine|cos θ]] and a vertical shadow [[sine|sin θ]], with cos² θ + sin² θ = 1. JavaScript angles are [[radian|radians]]: radians = degrees · π / 180.',
       'The [[dot product]] a · b = a<sub>x</sub>b<sub>x</sub> + a<sub>y</sub>b<sub>y</sub> + a<sub>z</sub>b<sub>z</sub> = |a| |b| cos θ. For unit vectors it is the cosine of the angle.',
       'Its sign tells facing: positive = same side, 0 = [[perpendicular]], negative = apart. b · â is the [[projection]] of b on a.',
       'Angles: θ = arccos(a · b / (|a| |b|)), always clamp to [−1, 1] first.',
-      'Lambert\'s [[cosine law]]: a surface receives light ∝ max(0, n · l), because a tilted surface catches a thinner slice of the beam.',
+      'Lambert\'s [[cosine law]]: a surface receives light in proportion to max(0, n · l), because a tilted surface catches a thinner slice of the beam.',
       'The [[cross product]] a × b is perpendicular to both, with length = parallelogram area; b × a = −(a × b); the [[right-hand rule]] gives its direction.',
       '<code>onb(n)</code> builds a right-handed [[orthonormal basis]] (t, b, n) with a helper axis chosen far from n.',
       'A sphere\'s normal is (u, v, √(1 − u² − v²)); Lambert shading turns a disc into a ball.',

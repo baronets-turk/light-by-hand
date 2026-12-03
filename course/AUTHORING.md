@@ -8,7 +8,7 @@ Read `lessons/00-welcome.js` first: it is the reference example of the format an
 
 ## Files and commands
 
-- `lessons/NN-slug.js` — one lesson per file. **Wrap the whole file in `{ ... }`** (all lesson files share one global scope in the page).
+- `lessons/NN-slug.js` — one lesson per file, or two lessons that share helpers (as `08-mirrors-glass.js` and `14-microfacets.js` do). **Wrap the whole file in `{ ... }`** (all lesson files share one global scope in the page).
 - `node tools/verify.mjs lessons/NN-slug.js` — validates structure, runs every JS exercise's `solution` + `check` in Node (must all pass), checks that `starter` has no syntax error, and that every `[[term]]` exists in the glossary. Run it until it says "All good." for your files. (It runs JS in "fast mode": `render` computes only 4 rows, `progressive` only 1 frame, canvas is 48×27.)
 - `node tools/build.mjs` — builds `../index.html`.
 - Do **not** edit anything in `src/` or `tools/`. If you need an engine feature, work around it inside your lesson and mention it in your final report.
@@ -96,7 +96,7 @@ Learner code may shadow any of these names (e.g. lesson 2 asks them to write the
 
 **Checks** must test behaviour with concrete numbers, with messages that teach: `expect(near(hitSphere([0,0,0],[0,0,-1],{center:[0,0,-5],radius:1}), 4), 'A ray straight at a sphere 5 units away with radius 1 hits at t = 4')`. Prefer 3–6 expects per exercise. Guard against crashes: the engine already reports "check crashed" if a function is missing. The starter must not already pass. Verify runs the solution in fast mode (4 rows only), so checks must not depend on the rendered image.
 
-### GLSL exercises (lessons 15+)
+### GLSL exercises (lessons 17+)
 
 The learner writes Shadertoy-style code: `void mainImage(out vec4 fragColor, in vec2 fragCoord)`. Available: `iResolution` (vec3), `iTime`, `iFrame` (int), `iMouse` (vec4: xy = current drag position in pixels, zw = where the drag started), `PI`, and `float random()` (already seeded per pixel and per frame). Do not declare `main`.
 
@@ -135,7 +135,7 @@ Vectors are arrays. A ray is `o` (origin) + `t`·`d` (direction, unit length). N
 - Lesson 5: `hitSphere(o, d, sphere)` with `sphere = { center, radius }` → nearest `t > 1e-4`, or `Infinity` on a miss.
 - Lesson 6: `hitPlane(o, d, plane)` with `plane = { point, normal }`; `hitBox(o, d, box)` with `box = { min, max }`; `intersect(scene, o, d)` → `{ t, p, n, obj }` or `null`, `n` always facing against `d`; `scene = { objects: [...] }`, each object `{ type: 'sphere' | 'plane' | 'box', ..., material }`.
 - Lesson 7+: `material = { color: [r,g,b], ... }`; light `{ dir }` (direction toward a sun) or `{ pos, power }`.
-- Path tracing (11+): `radiance(scene, o, d, depth)` → `[r, g, b]`; `onb(n)` → `[t, b]` tangent frame; `sampleCosine(n)`; `sampleGGX(n, alpha)`.
+- Path tracing (12+): `radiance(scene, o, d, depth)` → `[r, g, b]`; `onb(n)` → `[t, b]` tangent frame; `sampleCosine(n)`; `sampleGGX(n, alpha)`.
 - GLSL mirrors the same names (`hitSphere`, `intersect`, `radiance`, `sampleCosine`), with `struct Hit { float t; vec3 p; vec3 n; int mat; }`.
 
 When a lesson needs earlier code, put it in `prelude` (read-only, visible). Never make the learner retype old code.

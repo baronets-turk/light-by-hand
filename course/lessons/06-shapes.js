@@ -31,17 +31,16 @@ function sky(d) {
 
 const SPHERE_SRC = `function hitSphere(o, d, sphere) {
   const oc = sub(o, sphere.center);
-  const a = dot(d, d);
-  const b = dot(oc, d);
+  const b = dot(oc, d);                 // d must be unit length
   const c = dot(oc, oc) - sphere.radius * sphere.radius;
-  const h = b * b - a * c;
-  if (h < 0) return Infinity;
+  const h = b * b - c;                  // the discriminant
+  if (h < 0) return Infinity;           // the line misses the sphere
   const s = Math.sqrt(h);
-  let t = (-b - s) / a;
+  let t = -b - s;                       // nearer root first
   if (t > 1e-4) return t;
-  t = (-b + s) / a;
+  t = -b + s;                           // origin inside the sphere: use the far root
   if (t > 1e-4) return t;
-  return Infinity;
+  return Infinity;                      // both roots behind the origin
 }`;
 
 const PLANE_SRC = `function hitPlane(o, d, plane) {
@@ -271,8 +270,8 @@ Course.lesson({
       { title: 'Substitute the ray', html: '<p><code>(o + t·d − q) · n = 0</code>. One unknown, t.</p>' },
       { title: 'Split the dot product', html: '<p>The dot product distributes over addition: <code>(o − q)·n + t·(d·n) = 0</code>.</p>' },
       { title: 'Solve', html: '<p><code>t = (q − o)·n / (d·n)</code>. Linear, not quadratic: a plane is hit at most once.</p>' },
-      { title: 'Read it as gap / speed', html: '<p>(q − o)·n is how far the origin is from the plane, measured along the normal (signed). d·n is how much of each unit step along the ray goes toward the plane. Gap divided by closing speed = time to arrive. That is t, exactly what the widget computed.</p>' },
-      { title: 'The two failure cases', html: '<p><b>d·n = 0</b>: the ray runs parallel to the plane and never gets closer. Return Infinity (dividing would give ±Infinity or NaN). <b>t ≤ ε</b>: the plane is behind the ray. Also Infinity.</p>' },
+      { title: 'Read it as gap / speed', html: '<p>(q − o)·n is how far the origin is from the plane, measured along the normal (signed). d·n is how much of each unit step along the ray goes toward the plane. Gap divided by closing speed = time to arrive. That is t, exactly what the widget computed. (For a ray coming from the side n points to, both numbers are negative, as in the widget, and the two minus signs cancel.)</p>' },
+      { title: 'The two failure cases', html: '<p><b>d·n = 0</b>: the ray runs parallel to the plane and never gets closer. Return Infinity (dividing would give ±Infinity or NaN). <b>t ≤ 1e-4</b> (the [[epsilon]] of lesson 5): the plane is behind the ray, or the ray starts on it. Also Infinity.</p>' },
     ] },
     { type: 'math', formula: `t = <span class="hl">(q − o) · n</span>  /  <span class="hb">(d · n)</span>`, legend: [
       ['(q − o)·n', 'the signed gap between origin and plane, measured along n'],
@@ -283,8 +282,8 @@ Course.lesson({
 
     { type: 'h', text: 'A checkerboard in one line' },
     { type: 'text', html: `<p>A flat grey floor gives no sense of depth. A checkerboard does: the shrinking squares show perspective at a glance, which is why every ray-tracing demo since 1980 has one. You built one in lesson 2: <code>Math.floor</code> turns a coordinate into the index of the unit tile it is in, you add the indices for x and z, and even/odd picks the colour.</p>
-<p>This time we want a function <code>checker(p)</code> that <i>returns</i> 0 or 1, so it can be used as <code>checker(p) ? a : b</code>. Drag the probe below, especially into the negative quarter (left and up), and compare the two ways of getting “even or odd”.</p>` },
-    { type: 'widget', title: 'The floor from above', caption: 'Drag the probe over the floor (viewed from above, x to the right, z down). The readout shows the computation. Tick “use % 2” to see the classic bug: in JavaScript, C and Java, −1 % 2 is −1, not 1, so every tile with a negative odd sum gets a third, wrong value (red). (GLSL’s mod() rounds down and is safe.)', setup(el, api) {
+<p>This time we want a function <code>checker(p)</code> that <i>returns</i> 0 or 1, so it can be used as <code>checker(p) ? a : b</code>. Drag the probe below, especially into the negative quarter (left and up), and compare the two ways of getting “even or odd”. The readout writes <code>Math.floor(x)</code> the way maths does, as ⌊x⌋.</p>` },
+    { type: 'widget', title: 'The floor from above', caption: 'Drag the probe over the floor (viewed from above, x to the right, z down). The readout shows the computation. Tick “use % 2” to see the classic bug: in JavaScript, C and Java, −1 % 2 is −1, not 1, so every tile with a negative odd sum gets a third, wrong value (red).', setup(el, api) {
       const st = { p: [-0.6, 1.3], s: 1, mod: false };
       let U = 30, X0 = 0, Y0 = 0;
       const tileOf = (x, z) => { const k = Math.floor(x / st.s) + Math.floor(z / st.s); return st.mod ? k % 2 : k & 1; };
@@ -320,11 +319,13 @@ Course.lesson({
       }
       upd();
     } },
-    { type: 'text', html: `<p>In lesson 2 the test was <code>sum % 2 === 0</code>, which is correct: −1 is not 0, so it counts as odd. The trouble starts when you return <code>sum % 2</code> itself: for negative odd sums it is −1, a third value, and since −1 is truthy, <code>checker(p) ? a : b</code> even hides the bug in some places. The bitwise <code>&amp; 1</code> keeps only the lowest bit of the number and is always 0 or 1, for negative numbers too.</p>` },
+    { type: 'text', html: `<p>Two details make the pattern survive negative coordinates.</p>
+<p><b>Round down, not toward zero.</b> <code>Math.floor</code> gives the nearest whole number <i>below</i> x: ⌊0.6⌋ = 0, but ⌊−0.6⌋ = −1. Cutting off the decimals instead (<code>Math.trunc</code>) turns both into 0: the tiles on the two sides of an axis would get the same index and merge into one double-width stripe.</p>
+<p><b>Even or odd, as 0 or 1.</b> In lesson 2 the test was <code>sum % 2 === 0</code>, which is correct: −1 is not 0, so it counts as odd. The trouble starts when you return <code>sum % 2</code> itself: in JavaScript the remainder keeps the sign of the sum, so for negative odd sums it is −1, a third value, and a test like <code>checker(p) === 1</code> fails on those tiles. The operator <code>&amp;</code> (bitwise AND) compares two whole numbers one binary digit at a time and keeps a 1 only where both have a 1. An odd number ends in the binary digit 1 and an even one in 0 (5 is 101, 4 is 100), for negative numbers too, so <code>sum &amp; 1</code> keeps just that last digit: always 0 or 1.</p>` },
     { type: 'math', formula: `tile = ( ⌊p.x⌋ + ⌊p.z⌋ ) <span class="hl">&amp; 1</span>          → 0 or 1`, legend: [
-      ['⌊x⌋', 'floor: the largest integer ≤ x. ⌊2.7⌋ = 2, ⌊−0.3⌋ = −1 (not 0!)'],
+      ['⌊x⌋', 'floor, in code <code>Math.floor(x)</code>: the largest whole number ≤ x. ⌊2.7⌋ = 2, ⌊−0.3⌋ = −1 (not 0!)'],
       ['p.x, p.z', 'the hit point’s horizontal coordinates; p.y is 0 on the floor'],
-      ['&amp; 1', 'bitwise AND with 1: keeps the lowest bit. 4 &amp; 1 = 0, 5 &amp; 1 = 1, and also −1 &amp; 1 = 1'],
+      ['&amp; 1', 'bitwise AND with 1: keeps the last binary digit, which is 1 for odd numbers and 0 for even ones. 4 &amp; 1 = 0, 5 &amp; 1 = 1, and also −1 &amp; 1 = 1'],
     ], caption: 'For bigger or smaller tiles, divide p.x and p.z by the tile size first.' },
     { type: 'code', id: 'floor', title: 'An infinite checkerboard', canvas: [320, 180], prelude: CAMERA_SRC,
       task: `<p>Write <code>hitPlane(o, d, plane)</code> with <code>plane = { point, normal }</code>: the t from the formula above, or <code>Infinity</code> when the ray is parallel (|d·n| &lt; 1e-9) or the hit is not in front (t ≤ 1e-4).</p>
@@ -365,7 +366,7 @@ render((x, y) => {
       hints: [
         '<code>const denom = dot(d, plane.normal); if (Math.abs(denom) &lt; 1e-9) return Infinity;</code>',
         '<code>const t = dot(sub(plane.point, o), plane.normal) / denom; return t &gt; 1e-4 ? t : Infinity;</code>',
-        'For the checker: <code>return (Math.floor(p[0]) + Math.floor(p[2])) &amp; 1;</code> Using <code>% 2</code> gives −1 for negative sums.',
+        'For the checker: <code>return (Math.floor(p[0]) + Math.floor(p[2])) &amp; 1;</code> Using <code>% 2</code> gives −1 for negative odd sums.',
       ],
       slots: [
         { find: `  // TODO: denom = d . n; parallel -> Infinity`, options: [
@@ -395,7 +396,7 @@ expect(checker([0.5, 0, 0.5]) === 0 && checker([1.5, 0, 0.5]) === 1, 'neighbouri
 expect(checker([-0.5, 0, 0.5]) === 1 && checker([-0.5, 0, -0.5]) === 0, 'negative coordinates work: x = −0.5, z = 0.5 gives 1 and x = −0.5, z = −0.5 gives 0 (use the bitwise AND with 1, not % 2)');`,
     },
     { type: 'callout', kind: 'nerd', title: 'Why the horizon shimmers', html: `<p>Far away, one pixel covers many tiles, but we sample it with a single ray through its centre, so we pick a tile colour almost at random: the horizon turns into a noisy moiré pattern. This is <i>aliasing</i>, the same thing that makes wheels spin backwards in films. The cure is to average several rays per pixel at random positions inside it, which the path tracer does anyway. The haze in this exercise just hides the problem.</p>` },
-    { type: 'callout', kind: 'history', title: 'Whitted’s checkerboard', html: `<p>Turner Whitted’s 1980 paper that launched recursive ray tracing shows a glass sphere and a mirror sphere floating over a red and yellow checkerboard. The checkerboard was not decoration: reflections and refractions of a regular pattern make the bending and mirroring of light visible at a glance. You will rebuild that image in lesson 8.</p>` },
+    { type: 'callout', kind: 'history', title: 'Whitted’s checkerboard', html: `<p>Turner Whitted’s 1980 paper that launched recursive ray tracing shows a glass sphere and a mirror sphere floating over a red and yellow checkerboard. The checkerboard was not decoration: reflections and refractions of a regular pattern make the bending and mirroring of light visible at a glance. You will rebuild that image in lesson 9.</p>` },
 
     { type: 'h', text: 'Boxes: the slab method' },
     { type: 'text', html: `<p>An [[axis-aligned box]] is described by two corners, <code>min</code> and <code>max</code>. It could be built from six rectangles, but there is a far more elegant way to think about it, due to Kay and Kajiya (1986). It rests on one small question, so let us start there, on a number line.</p>
@@ -471,7 +472,7 @@ expect(checker([-0.5, 0, 0.5]) === 1 && checker([-0.5, 0, -0.5]) === 0, 'negativ
         if (showY) { api.line(g, [0, A[1]], [W, A[1]], nrm, 1, [4, 4]); api.line(g, [0, B[1]], [W, B[1]], nrm, 1, [4, 4]); }
         g.strokeStyle = ink; g.lineWidth = 2.5; g.strokeRect(A[0], B[1], B[0] - A[0], A[1] - B[1]);
         const P = t => [st.o[0] + s.d[0] * Math.max(-40, Math.min(40, t)), st.o[1] + s.d[1] * Math.max(-40, Math.min(40, t))];
-        const nrmv = [-s.d[1] * 5, -s.d[0] * 5];
+        const nrmv = [s.d[1] * 5, -s.d[0] * 5];
         api.line(g, toS(st.o), toS(P(-40)), mute, 1, [5, 5]);
         api.line(g, toS(st.o), toS(P(40)), mute, 1.5);
         const seg = (iv, col, off) => { if (iv[0] > iv[1]) return; const a = toS(P(iv[0])), b = toS(P(iv[1])); api.line(g, [a[0] + nrmv[0] * off, a[1] - nrmv[1] * off], [b[0] + nrmv[0] * off, b[1] - nrmv[1] * off], col, 3); };
@@ -531,11 +532,12 @@ expect(checker([-0.5, 0, 0.5]) === 1 && checker([-0.5, 0, -0.5]) === 0, 'negativ
 
 <span class="hl">tNear</span> = max(t₀ₓ, t₀ᵧ, t₀𝓏)        <span class="hb">tFar</span> = min(t₁ₓ, t₁ᵧ, t₁𝓏)
 
-hit ⇔ tNear ≤ tFar  and  tFar &gt; ε`, legend: [
+hit  if  tNear ≤ tFar  and  tFar &gt; ε`, legend: [
       ['min, max', 'the box’s two opposite corners'],
-      ['t₀ᵢ, t₁ᵢ', 'when the ray enters and leaves the slab of axis i'],
+      ['t₀ᵢ, t₁ᵢ', 'when the ray enters and leaves the slab of axis i: the two divisions, smaller one first (that is the “sort”)'],
       ['tNear', 'the last slab entry: only then is the ray inside all three'],
       ['tFar', 'the first slab exit: from then on the ray is outside at least one'],
+      ['ε', 'the [[epsilon]] of lesson 5, 1e-4: the box must not lie entirely behind the ray’s start'],
     ] },
     { type: 'quiz', q: 'A 2D ray is inside the x-slab for t ∈ [2, 5] and inside the y-slab for t ∈ [6, 9]. What happens?', options: [
       { text: 'It hits the box at t = 2', why: 'At t = 2 the ray is inside the x-slab but not yet inside the y-slab: it is beside the box, not in it.' },
@@ -543,10 +545,10 @@ hit ⇔ tNear ≤ tFar  and  tFar &gt; ε`, legend: [
       'It misses: tNear = 6 &gt; tFar = 5',
       { text: 'It starts inside the box', why: 'Starting inside would mean t = 0 is in both intervals.' },
     ], answer: 2, explain: 'The ray leaves the x-slab before it enters the y-slab, so it is never inside both at once. tNear = max(2, 6) = 6, tFar = min(5, 9) = 5, and tNear &gt; tFar is the miss condition. It is the shop-and-free-time warm-up with the same numbers. In the widget, this is the ray passing by a corner.' },
-    { type: 'text', html: `<p>The signature used from now on (lesson 7 already relies on it):</p>
+    { type: 'text', html: `<p>The signature used from now on:</p>
 <ul><li><code>hitBox(o, d, box)</code> with <code>box = { min, max }</code> → nearest t &gt; 1e-4, or Infinity.</li></ul>` },
     { type: 'code', id: 'box', title: 'hitBox', canvas: [320, 180], prelude: CAMERA_SRC + '\n\n' + PLANE_SRC,
-      task: `<p>Implement <code>hitBox(o, d, box)</code> with the slab method. Treat <code>d[i] === 0</code> explicitly: return Infinity if <code>o[i]</code> is outside [min[i], max[i]], else skip that axis.</p>
+      task: `<p>Implement <code>hitBox(o, d, box)</code> with the slab method. The starter begins with <code>tNear = -Infinity</code> and <code>tFar = Infinity</code>: a window that is open forever, which each slab then narrows. Treat <code>d[i] === 0</code> explicitly: return Infinity if <code>o[i]</code> is outside [min[i], max[i]], else skip that axis.</p>
 <p>The render shows the box as a flat orange silhouette on the checker floor. It gets its faces in the next exercise.</p>`,
       starter: `function hitBox(o, d, box) {
   let tNear = -Infinity, tFar = Infinity;
@@ -612,6 +614,7 @@ expect(near(hitBox([0, 0, -5], [0, 0, -1], B), 1), 'a ray starting at the box ce
 expect(hitBox([2, 0, 0], [0, 0, -1], B) === Infinity, 'a ray passing beside the box (parallel to x, outside the x-slab) misses');
 expect(hitBox([0, 0, 0], [0, 0, 1], B) === Infinity, 'a box behind the ray is a miss');
 expect(hitBox([0, 0, 0], [0, 1, 0], B) === Infinity, 'a ray going up never reaches the box');
+expect(hitBox([3, -3, -4], [0, 1, 0], B) === Infinity, 'a ray going up beside the box (x = 3 is outside the x-slab) misses, even though it starts exactly on the plane z = −4: there the division is 0 / 0 = NaN, so handle d[i] === 0 before dividing');
 expect(near(hitBox([0, 0, 0], normalize([1, 0, -1]), { min: [1, -1, -5], max: [3, 1, -2] }), 2 * Math.SQRT2), 'an oblique ray enters the box at t = 2√2 (latest slab entry), not at the x-slab entry √2');`,
     },
     { type: 'h', text: 'Which face did we hit?' },
@@ -723,7 +726,7 @@ expect(near(boxNormal(B, [1.00001, 0.3, -4.7]), [1, 0, 0]), 'a hit point a hair 
       ['<code>p</code>', 'the hit point o + t·d', 'starting shadow and bounce rays, textures (checker)'],
       ['<code>n</code>', 'unit normal, <b>flipped to face the ray</b> (n·d &lt; 0)', 'all lighting'],
       ['<code>obj</code>', 'the object that was hit', 'its material'],
-      ['<code>front</code>', 'true if the ray hit the outside ([[front face]])', 'glass: entering or leaving (lesson 8)'],
+      ['<code>front</code>', 'true if the ray hit the outside ([[front face]])', 'glass: entering or leaving (lesson 9)'],
     ] },
     { type: 'text', html: `<p>Why flip the normal? Lighting formulas (lesson 7) assume the normal points to the side the viewer is on. Without the flip, the inside of a sphere or the underside of a floor would get normals pointing away from the camera, and come out black. The geometric (outward) normal is not lost: <code>front</code> remembers whether we flipped it.</p>
 <p>Try it: drag the ray’s start inside the ball, or under the floor, and watch the sign of n·d.</p>` },
@@ -784,7 +787,7 @@ expect(near(boxNormal(B, [1.00001, 0.3, -4.7]), [1, 0, 0]), 'a hit point a hair 
     } },
     { type: 'math', formula: `n = outward normal at p
 <span class="hl">front</span> = (n · d &lt; 0)
-if not front:  n = −n           ⇒ always n · d ≤ 0`, legend: [
+if not front:  n = −n           so the returned n always has n · d ≤ 0`, legend: [
       ['n · d &lt; 0', 'the ray travels against the normal, so it arrived from the outside'],
       ['front', 'true for the outside of spheres and boxes and the top of a floor whose normal points up'],
       ['−n', 'the same surface direction, pointing back toward where the ray came from'],
@@ -882,7 +885,7 @@ expect(intersect({ objects: [] }, [0, 0, 0], [0, 0, -1]) === null, 'an empty sce
       'n points into the ball (back toward the ray origin), front = false',
       { text: 'n points into the ball, front = true', why: 'front reports whether the ray came from outside. It did not.' },
       { text: 'intersect returns null, because a ray inside an object cannot hit it', why: 'hitSphere returns the far root t₂ in exactly this case.' },
-    ], answer: 1, explain: 'n · d &gt; 0 for the outward normal, so front = false and n is flipped to face the ray (inward). Lesson 8 uses front to know whether light is entering glass (bend one way) or leaving it (bend the other way).' },
+    ], answer: 1, explain: 'n · d &gt; 0 for the outward normal, so front = false and n is flipped to face the ray (inward). Lesson 9 uses front to know whether light is entering glass (bend one way) or leaving it (bend the other way).' },
 
     { type: 'h', text: 'Debug views and albedo' },
     { type: 'text', html: `<p>Before any lighting, renderer developers stare at [[debug view|debug views]]. Each answers one question: are the normals right (normal view)? is the geometry where I think (depth)? which object is that pixel (id)? are the base colours right (albedo, the surface colour before lighting)? Play with them below, including the one bug the normal flip prevents.</p>` },
@@ -999,7 +1002,7 @@ expect(Array.isArray(c) && c[2] > c[0], 'the top-left pixel is sky (blue dominat
 
     { type: 'h', text: 'The cost of looking at everything' },
     { type: 'text', html: `<p>Our <code>intersect</code> tests every object for every ray. Five objects: five tests per ray, no problem. A film frame has millions of triangles. How bad does that get? Measure it:</p>` },
-    { type: 'widget', title: 'N objects, N tests per ray', caption: 'Renders N random spheres at 160 × 90 with our brute-force loop and measures the time on your machine. Then it extrapolates to a Full HD image, and to a path-traced one (lesson 11: say 256 rays per pixel, 4 bounces each).', setup(el, api) {
+    { type: 'widget', title: 'N objects, N tests per ray', caption: 'Renders N random spheres at 160 × 90 with our brute-force loop and measures the time on your machine. Then it extrapolates to a Full HD image, and to a path-traced one (lesson 12: say 256 rays per pixel, 4 bounces each).', setup(el, api) {
       const st = { k: 4 };
       const RW = 160, RH = 90, asp = RW / RH;
       const off = document.createElement('canvas'); off.width = RW; off.height = RH;
@@ -1043,7 +1046,7 @@ expect(Array.isArray(c) && c[2] > c[0], 'the top-left pixel is sky (blue dominat
         const tests = RW * RH * N, ns = ms * 1e6 / tests, hd = 1920 * 1080 * N * ns * 1e-9, pt = hd * 256 * 4;
         r.innerHTML = `${(RW * RH).toLocaleString()} rays × ${N} objects = <b>${tests.toLocaleString()}</b> tests in ${ms.toFixed(1)} ms (≈ ${ns.toFixed(1)} ns per test)<br>`
           + `Full HD, 1 ray per pixel: <b>${dur(hd)}</b> &nbsp; path traced (256 samples × 4 bounces): <b>${dur(pt)}</b><br>`
-          + `with a BVH: roughly 2·log₂(N) ≈ ${Math.max(1, Math.round(2 * Math.log2(Math.max(2, N))))} box tests per ray instead of ${N}`;
+          + `with a BVH: roughly 2·log₂(N) ≈ ${Math.max(1, Math.round(2 * Math.log2(Math.max(2, N))))} box tests per ray (two boxes at each of the log₂(N) levels) instead of ${N} sphere tests`;
       }
       paint(); upd();
     } },
@@ -1061,22 +1064,22 @@ expect(Array.isArray(c) && c[2] > c[0], 'the top-left pixel is sky (blue dominat
 <path d="M126 137L117.2 135.4L122 129Z" fill="var(--ray)"/>
 <text class="strong" x="160" y="104" text-anchor="middle">skipped</text>
 </svg><figcaption>Six objects, grouped into two boxes inside one big box. The ray passes through the big box and the left box, so only the three objects on the left are tested. It misses the right box: one slab test, and its three objects are skipped.</figcaption></figure>
-<p>Cost grows linearly with the number of objects, and real scenes have millions. The fix is the same idea as a database index or a binary search tree: group nearby objects inside a box, group those boxes inside bigger boxes, and so on. A ray that misses a box (one slab test!) skips everything inside it <span class="nw">(see <button type="button" class="figref" data-fig="bvh-boxes">the figure</button>).</span> This is a [[bvh|bounding volume hierarchy]], and it turns N tests into roughly log₂(N). For a million triangles, that is about 20 levels instead of a million tests. Lesson 19 covers how production renderers build them.</p>` },
+<p>Cost grows linearly with the number of objects, and real scenes have millions. The fix is the same idea as a database index or a binary search tree: group nearby objects inside a box, group those boxes inside bigger boxes, and so on. A ray that misses a box (one slab test!) skips everything inside it <span class="nw">(see <button type="button" class="figref" data-fig="bvh-boxes">the figure</button>).</span> This is a [[bvh|bounding volume hierarchy]], and it turns N tests into roughly log₂(N): the number of times you can halve N before you are down to 1, the same count as the steps of a binary search. For a million triangles, that is about 20 levels instead of a million tests. Lesson 21 covers how production renderers build them.</p>` },
     { type: 'callout', kind: 'nerd', title: 'Where the time really goes', html: `<p>Profiles of production renderers routinely show most of the time spent in ray traversal and intersection, not in the physics of light. That is why GPU vendors added dedicated hardware for exactly two operations: ray–box (the slab test you just wrote) and ray–triangle. Everything else in a path tracer is ordinary arithmetic.</p>` },
     { type: 'quiz', q: 'Why does <code>intersect</code> return the hit with the smallest t, rather than, say, the first object in the list that is hit?', options: [
       { text: 'Because it is faster', why: 'It is not faster: you must test every object either way to know which is nearest.' },
       'Because light reaching the eye along that ray came from the nearest surface; everything farther is hidden behind it',
       { text: 'Because the scene list is sorted by distance', why: 'It is not sorted, and could not be: the correct order depends on the ray.' },
-    ], answer: 1, explain: 'Visibility in ray tracing is just “smallest positive t”. No sorting, no depth buffer, no special cases for overlapping objects. That is one of the reasons ray tracing is so pleasant to write.' },
+    ], answer: 1, explain: 'Visibility in ray tracing is just “smallest positive t”. No sorting, no special cases for overlapping objects. That is one of the reasons ray tracing is so pleasant to write.' },
 
     { type: 'recap', items: [
-      'Ray–[[plane]]: t = (q − o)·n / (d·n): gap divided by closing speed. d·n = 0 is parallel (miss); t ≤ ε is behind (miss). Planes are two-sided.',
-      'Checkerboard: (⌊x⌋ + ⌊z⌋) &amp; 1. Use &amp; 1, not % 2, because in JavaScript −1 % 2 = −1 (truthy, so <code>checker(p) ? a : b</code> even hides the bug).',
+      'Ray–[[plane]]: t = (q − o)·n / (d·n): gap divided by closing speed. d·n = 0 is parallel (miss); t ≤ 1e-4 is behind (miss). Planes are two-sided.',
+      'Checkerboard: (⌊x⌋ + ⌊z⌋) &amp; 1. Round down with <code>Math.floor</code> (⌊−0.6⌋ = −1), and use &amp; 1, not % 2, because in JavaScript −1 % 2 = −1: a third value that is neither 0 nor 1.',
       'Ray–box with the [[slab method]]: per axis an interval, tNear = latest entry, tFar = earliest exit, hit if tNear ≤ tFar.',
       'A [[scene]] is <code>{ objects: [...] }</code>; <code>intersect(scene, o, d)</code> returns <code>{ t, p, n, obj, front }</code> for the smallest t, or null.',
       'The normal is flipped to face the ray; <code>front</code> remembers whether we hit the outside ([[front face]]).',
       '[[debug view|Debug views]] (normals, depth, id, albedo) find most geometry bugs before lighting exists.',
-      'Brute force costs N tests per ray. A [[bvh]] makes it about log₂ N (lesson 19).',
+      'Brute force costs N tests per ray. A [[bvh]] makes it about log₂ N (lesson 21).',
     ] },
     { type: 'text', html: `<p><b>Next:</b> our scene has colours but no light. In lesson 7 a sun appears. You will learn why a surface tilted away from the light is darker (Lambert’s cosine law), cast your first shadow rays with <code>intersect</code>, and the flat cartoon you just rendered turns into a lit, solid, shadowed world.</p>` },
   ],

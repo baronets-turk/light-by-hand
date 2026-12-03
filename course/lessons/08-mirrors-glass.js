@@ -8,11 +8,11 @@ Course.glossary({
   'total internal reflection': 'When light inside a dense material (glass, water) hits the surface at more than the critical angle, none of it can get out: the surface becomes a perfect mirror.',
   'critical angle': 'The angle of incidence beyond which total internal reflection happens: sin θc = n₂ / n₁. About 41.8° for glass to air, 48.6° for water to air.',
   'fresnel equations': 'The exact formulas (Fresnel, 1823) for how much light a smooth boundary between two transparent materials reflects, depending on the angle and the indices of refraction.',
-  "schlick's approximation": 'A cheap formula for Fresnel reflectance: F ≈ F0 + (1 − F0)(1 − cos θ)⁵. Within a few percent of the exact equations for ordinary glass and water.',
+  "schlick's approximation": 'A cheap formula for Fresnel reflectance: F ≈ F0 + (1 − F0)(1 − cos θ)⁵. It stays within about 4 percentage points of the exact equations for glass and 6 for water; the largest gap is near 85°.',
   'f0': 'The reflectance of a surface when you look at it head-on (θ = 0). F0 = ((n₁ − n₂) / (n₁ + n₂))²: 2% for water, 4% for glass, 17% for diamond.',
   'polarization': 'The direction in which a light wave’s electric field oscillates. Reflection treats the two directions (called s and p) differently, which is why polarized sunglasses cut glare.',
   'whitted ray tracer': 'The classic recursive ray tracer (Turner Whitted, 1980): at each hit, shade with direct light and shadow rays, then recursively follow perfect reflection and refraction rays.',
-  'beer-lambert law': 'Light travelling a distance x through an absorbing material is reduced by the factor e^(−σx), where σ is the absorption coefficient, separately for each colour.',
+  'beer-lambert law': 'Light travelling a distance x through an absorbing material is reduced by the factor e^(−σx), where e ≈ 2.718 and σ is the absorption strength per unit length, separately for each colour. Every extra unit of distance removes the same fraction of what is left.',
   'caustic': 'A bright pattern made by light focused by a curved mirror or lens: the bright line in a coffee cup, the dancing net on a pool floor, the bright spot under a glass ball.',
   'dispersion': 'The index of refraction depends slightly on wavelength (colour), so a prism or a diamond splits white light into a rainbow.',
 });
@@ -191,12 +191,13 @@ function schlick(cosTheta, n1, n2) {
 const P8_COLORED = `
 // ---------- coloured glass ----------
 scene.objects[2].material = { color: [1, 1, 1], glass: 1.5, absorb: [1.1, 0.12, 0.8] };          // green glass
-scene.objects.push({ type: 'sphere', center: [-0.2, 0.3, -0.25], radius: 0.3, material: { color: [1, 1, 1], glass: 1.5, absorb: [0.05, 0.7, 2.2] } });  // amber glass
+scene.objects.push({ type: 'sphere', center: [-0.12, 0.3, -0.15], radius: 0.3, material: { color: [1, 1, 1], glass: 1.5, absorb: [0.05, 0.7, 2.2] } });  // amber glass
 `;
 
 const sh = api => ({ ink: api.css('--ink'), mute: api.css('--mute'), line: api.css('--line'), ray: api.css('--ray'), nrm: api.css('--nrm'), ok: api.css('--ok'), bad: api.css('--bad'), vio: api.css('--vio'), panel: api.css('--panel') });
 const f2 = v => (+v).toFixed(2);
 const f3 = v => (+v).toFixed(3);
+const fIdx = n => (Math.abs(n * 100 - Math.round(n * 100)) < 1e-6 ? n.toFixed(2) : n.toFixed(3));
 const vec2s = v => `(${f2(v[0])}, ${f2(v[1])})`;
 const fresnel = (n1, n2, cosI) => {
   const sinT = n1 / n2 * Math.sqrt(Math.max(0, 1 - cosI * cosI));
@@ -221,19 +222,17 @@ Course.lesson({
   id: 'mirrors-glass',
   num: 8,
   part: 'Ray tracing',
-  title: 'Mirrors and glass',
-  minutes: 70,
-  summary: 'Reflection, recursion, Snell’s law, Fresnel and absorption: the 1980 Whitted ray tracer, with a mirror ball and a glass ball over a checkerboard.',
+  title: 'Mirrors and recursion',
+  minutes: 40,
+  summary: 'The mirror formula, and a shading function that calls itself: a mirror ball over a checkerboard that reflects the whole scene.',
   goals: [
     'derive and code the mirror formula r = d − 2(d · n)n',
     'trace rays recursively and explain why a depth limit is needed',
-    'bend rays with [[snell\'s law]] and detect [[total internal reflection]]',
-    'compute how much glass reflects with the [[fresnel equations]] and [[schlick\'s approximation]]',
-    'build a [[whitted ray tracer]] with a glass sphere, and tint glass with the [[beer-lambert law]]',
+    'blend a surface\'s own colour with what its mirror ray sees',
   ],
   blocks: [
-    { type: 'text', html: `<p>In the last lesson every ray died at the first surface it touched: shade, done. That is enough for chalk and paint. It is useless for a mirror, because a mirror has no colour of its own: <b>what you see in a mirror is whatever its reflected ray sees</b>. Glass is the same, only the ray goes through and bends.</p>
-<p>So the trick of this lesson is tiny in code and huge in effect: when a ray hits a mirror or glass, the shading function calls <i>itself</i> with a new ray. By the end you will have rebuilt one of the most famous images in graphics.</p>` },
+    { type: 'text', html: `<p>In the last lesson every ray died at the first surface it touched: shade, done. That is enough for chalk and paint. It is useless for a mirror, because a mirror has no colour of its own: <b>what you see in a mirror is whatever its reflected ray sees</b>.</p>
+<p>So the trick of this lesson is tiny in code and huge in effect: when a ray hits a mirror, the shading function calls <i>itself</i> with a new ray. The next lesson uses the same trick for glass.</p>` },
 
     { type: 'h', text: 'The mirror formula' },
     { type: 'text', html: `<p>A flat mirror obeys one rule you learned in school: <b>angle in = angle out</b>, measured from the [[surface normal]]. In vector form, think of the incoming direction <b>d</b> as two pieces: a part sliding <i>along</i> the surface, and a part going <i>into</i> it. The mirror keeps the sliding part and flips the into part. That is all a mirror does.</p>` },
@@ -291,7 +290,7 @@ Course.lesson({
       upd();
     } },
     { type: 'steps', title: 'Deriving r = d − 2(d · n)n', items: [
-      { title: 'Split d in two', html: `<p>The part of <b>d</b> along the normal is <code>(d · n) n</code>: the dot product says <i>how much</i> of d points along n (a negative number here, since d goes into the surface), and multiplying by n turns that amount back into a vector. Call it <b>d⊥</b>. What is left, <b>d∥ = d − d⊥</b>, slides along the surface.</p>` },
+      { title: 'Split d in two', html: `<p>The part of <b>d</b> along the normal is <code>(d · n) n</code>: the dot product says <i>how much</i> of d points along n (a negative number here, since d goes into the surface), and multiplying by n turns that amount back into a vector. Call it <b>d⊥</b> (the mark ⊥ means "perpendicular to the surface"; this is the violet arrow in the widget). What is left, <b>d∥ = d − d⊥</b> (∥ means "parallel to the surface"; the green arrow), slides along the surface.</p>` },
       { title: 'The mirror rule', html: `<p>A mirror keeps the sliding part and reverses the into-the-surface part: <code>r = d∥ − d⊥</code>.</p>` },
       { title: 'Substitute', html: `<p><code>r = (d − d⊥) − d⊥ = d − 2 d⊥ = d − 2 (d · n) n</code>. One dot product, one multiply, one subtract. It needs <b>n</b> to be a unit vector, otherwise d·n is not "how much".</p>` },
       { title: 'Check with numbers', html: `<p>A ray going down-right at 45°: d = (0.707, −0.707), floor normal n = (0, 1). Then d · n = −0.707, and r = (0.707, −0.707) − 2 · (−0.707) · (0, 1) = (0.707, 0.707). It leaves up-right at 45°, same length. Angle in = angle out.</p>` },
@@ -360,10 +359,10 @@ expect(near(length(__r), 1), 'The reflected direction is still a unit vector');`
     { type: 'h', text: 'Recursion: what does the mirror see?' },
     { type: 'text', html: `<p>Your lake reflects once. But what if the reflected ray hits <i>another</i> mirror? Then we need what <i>that</i> mirror sees, and so on. The question "what colour comes along this ray?" is the same at every bounce, so the natural code is a function that calls itself: [[recursion]].</p>` },
     { type: 'steps', title: 'trace(scene, o, d, depth)', items: [
-      { title: '1. Too deep? Stop.', html: `<p>If <code>depth &gt; MAX_DEPTH</code>, return black. Without this, two facing mirrors would send a ray back and forth forever, and the program would crash with "maximum call stack size exceeded".</p>` },
+      { title: '1. Too deep? Stop.', html: `<p><code>depth</code> counts the bounces so far: the camera ray starts with 0, and every recursive call passes <code>depth + 1</code>. If <code>depth &gt; MAX_DEPTH</code>, return black. Without this, two facing mirrors would send a ray back and forth forever, and the program would crash with "maximum call stack size exceeded".</p>` },
       { title: '2. Find the hit', html: `<p><code>hit = intersect(scene, o, d)</code>. Nothing hit? Return <code>sky(d)</code>.</p>` },
       { title: '3. Local light', html: `<p>Compute the lesson 7 shading at the hit: <code>directLight(scene, hit)</code> (Lambert, shadows, ambient).</p>` },
-      { title: '4. Mirror? Recurse.', html: `<p>If the material has <code>mirror = k</code> (0 to 1), compute <code>r = reflect(d, n)</code> and call <code>trace(scene, p + n·EPS, r, depth + 1)</code>. Tint it by the material colour (gold reflects more red and green than blue) and blend: <code>(1 − k) · local + k · colour ⊙ reflected</code>.</p>` },
+      { title: '4. Mirror? Recurse.', html: `<p>If the material is a mirror, compute <code>r = reflect(d, n)</code> and ask the same question again for the new ray: <code>trace(scene, p + n·EPS, r, depth + 1)</code>. The start point is lifted off the surface by <code>EPS</code>, as for the shadow rays of lesson 7, so the new ray does not hit the mirror it starts on. What comes back is what the mirror shows.</p>` },
     ] },
     { type: 'widget', title: 'Depth limit, live', caption: 'Three mirror balls reflecting each other. Slide the maximum depth: at 0, mirrors show nothing; each extra level adds one more generation of reflections inside reflections. Magenta marks rays that were cut off by the limit.', setup(el, api) {
       const V = api.v;
@@ -430,14 +429,16 @@ expect(near(length(__r), 1), 'The reflected direction is still a unit vector');`
       paint(); upd();
     } },
     { type: 'callout', kind: 'intuition', title: 'Why a small depth is enough', html: `<p>Each bounce off a real mirror loses some light (a good silvered mirror keeps about 95%, polished steel about 60%), and each generation of reflections is smaller on screen. After four or five bounces, what is left is tiny and dim. In the widget, look how few magenta pixels remain at depth 5. Renderers typically stop at 5–10 bounces, or decide randomly when to stop (a trick called Russian roulette that you will meet with path tracing).</p>` },
-    { type: 'text', html: `<p>One more piece before you code it. Real mirrors are not perfect: a silver ball keeps 92% of the light, and a gold ball reflects red and green much more than blue. So the colour of a mirror hit is a blend of two things: the ordinary lesson 7 shading at that point, and the tinted reflection. Play with the blend:</p>` },
-    { type: 'widget', title: 'Mirror strength', caption: 'Left: the ordinary shading at the hit (“local”). Middle: what the reflected ray sees, multiplied by the mirror’s tint. Right: the blend. Slide the mirror strength k from 0 (matte) to 1 (perfect mirror) and change the tint.', setup(el, api) {
+    { type: 'text', html: `<p>One more piece before you code it. Real mirrors are not perfect: a silver ball keeps 92% of the light, and a gold ball reflects red and green much more than blue. So the colour of a mirror hit is a blend of two things: the ordinary lesson 7 shading at that point ("local"), and the reflection multiplied by the material colour. The material stores the share of the reflection as a number <code>mirror</code> from 0 (matte) to 1 (perfect mirror):</p>
+<p><code>(1 − mirror) · local + mirror · colour ⊙ reflected</code></p>
+<p>(⊙ is the channel-by-channel product from lesson 7: red times red, green times green, blue times blue.) Play with the blend:</p>` },
+    { type: 'widget', title: 'Mirror strength', caption: 'Left: the ordinary shading at the hit (“local”). Middle: what the reflected ray sees, multiplied by the mirror’s tint (the material colour). Right: the blend. Slide the mirror strength from 0 (matte) to 1 (perfect mirror) and change the tint.', setup(el, api) {
       const seenP = { sky: ['blue sky', [0.5, 0.68, 1]], red: ['a red ball', [0.7, 0.1, 0.07]], white: ['a white floor tile', [0.8, 0.8, 0.8]] };
       const tintP = { white: ['white (perfect)', [1, 1, 1]], silver: ['silver', [0.95, 0.95, 0.95]], gold: ['gold', [1, 0.76, 0.33]], copper: ['copper', [0.95, 0.64, 0.54]] };
       const local = [0.3, 0.3, 0.32];
       const st = { k: 0.5, seen: 'sky', tint: 'gold' };
       const ctl = api.controls(el);
-      ctl.slider({ label: 'mirror strength k', min: 0, max: 1, step: 0.01, value: st.k, format: v => (+v).toFixed(2), onInput: v => { st.k = v; f.redraw(); upd(); } });
+      ctl.slider({ label: 'mirror strength', min: 0, max: 1, step: 0.01, value: st.k, format: v => (+v).toFixed(2), onInput: v => { st.k = v; f.redraw(); upd(); } });
       ctl.select({ label: 'the mirror sees', options: Object.keys(seenP).map(k => [k, seenP[k][0]]), value: st.seen, onChange: v => { st.seen = v; f.redraw(); upd(); } });
       ctl.select({ label: 'tint (material colour)', options: Object.keys(tintP).map(k => [k, tintP[k][0]]), value: st.tint, onChange: v => { st.tint = v; f.redraw(); upd(); } });
       const ro = api.readout(el);
@@ -470,7 +471,7 @@ expect(near(length(__r), 1), 'The reflected direction is still a unit vector');`
     } },
     { type: 'code', id: 'mirror-trace', title: 'A recursive mirror tracer', canvas: [320, 180],
       task: `<p>Write <code>trace(scene, o, d, depth)</code> as in the steps above. The scene has a silver ball (<code>mirror: 0.92</code>), a gold ball (<code>mirror: 1</code> with a gold colour), two matte balls and a checkerboard floor. Available: <code>intersect</code>, <code>sky(d)</code>, <code>directLight(scene, hit)</code>, <code>reflect</code>, <code>EPS</code> and <code>MAX_DEPTH = 5</code>.</p>
-<p>For a material with <code>mirror = k</code>, return <code>(1 − k) · local + k · color ⊙ trace(reflected ray, depth + 1)</code>; for other materials just <code>local</code>.</p>`,
+<p>For a material with <code>mirror</code>, return <code>(1 − mirror) · local + mirror · color ⊙ trace(reflected ray, depth + 1)</code>; for other materials just <code>local</code>. In code ⊙ is <code>mul(a, b)</code> with two colours.</p>`,
       prelude: P8_GEOM + P8_SHADE + P8_MIRRORS,
       starter: `function trace(scene, o, d, depth) {
   // TODO 1: if depth > MAX_DEPTH, return black
@@ -541,9 +542,39 @@ expect(Array.isArray(__inf) && __inf.every(isFinite), 'Two facing mirrors: the r
       { text: '(0.6, −0.8, 0)', why: 'That is d unchanged: the ray would pass through the floor.' },
       { text: '(0, 1, 0)', why: 'That is the normal. A mirror keeps the sideways part of the ray.' },
     ], answer: 1, explain: 'd · n = −0.8, so r = d − 2(−0.8)(0, 1, 0) = (0.6, −0.8 + 1.6, 0) = (0.6, 0.8, 0). Sideways part kept, vertical part flipped.' },
+    { type: 'quiz', q: 'Two mirrors face each other and a ray bounces between them forever. What does the depth limit do?', options: [
+      { text: 'It makes the mirrors less shiny', why: 'The mirror strength is a separate number. The depth limit only counts how many times trace() has called itself.' },
+      'It stops trace() from calling itself after a fixed number of bounces, so the program ends',
+      { text: 'It moves the ray origin off the surface', why: 'That is the small EPS step, which stops a new ray from hitting the surface it starts on.' },
+    ], answer: 1, explain: 'Each call passes depth + 1. When depth reaches the limit, trace() returns a colour without making a new ray. The deepest reflections lose a little light, which you cannot see after a few bounces.' },
+
+    { type: 'recap', items: [
+      'A mirror keeps the sideways part of a ray and flips the part along the normal: r = d − 2(d · n)n.',
+      'A mirror has no colour of its own; trace() calls itself to find what the mirror sees. That is [[recursion]].',
+      'A depth limit stops the recursion, and the new ray starts a small step EPS off the surface.',
+      'The colour of a shiny surface is a blend: its own shaded colour and what the mirror ray returns.',
+    ] },
+    { type: 'text', html: `<p><b>Next: glass.</b> A mirror sends the ray back. Glass lets most of it through, and bends it on the way. The next lesson has three new ideas, one per section: how a ray bends, how much of the light is reflected instead, and how the two combine into a glass ball.</p>` },
+  ],
+});
+
+Course.lesson({
+  id: 'glass',
+  num: 9,
+  part: 'Ray tracing',
+  title: 'Glass',
+  minutes: 55,
+  summary: 'Snell’s law, Fresnel and absorption: the 1980 Whitted ray tracer, with a mirror ball and a glass ball over a checkerboard.',
+  goals: [
+    'bend rays with [[snell\'s law]] and detect [[total internal reflection]]',
+    'compute how much glass reflects with the [[fresnel equations]] and [[schlick\'s approximation]]',
+    'build a [[whitted ray tracer]] with a glass sphere, and tint glass with the [[beer-lambert law]]',
+  ],
+  blocks: [
+    { type: 'text', html: `<p>In <a href="?lesson=mirrors-glass">lesson 8</a> a mirror had no colour of its own, so <code>trace()</code> called itself to find what the mirror sees. Glass works the same way, with one difference: the ray goes <i>through</i> and bends. By the end of this lesson you will have rebuilt one of the most famous images in graphics.</p>` },
 
     { type: 'h', text: 'Refraction: light changes speed' },
-    { type: 'text', html: `<p>Put a straw in a glass of water and it looks broken at the surface. Light is not taking a shortcut; it is <b>changing speed</b>. In water light travels at about 225,000 km/s instead of 300,000. The ratio is the material's [[index of refraction]]: n = 300,000 / 225,000 ≈ 1.33.</p>
+    { type: 'text', html: `<p>Put a straw in a glass of water and it looks broken at the surface. Light is not taking a shortcut; it is <b>changing speed</b>. In water light travels at about 225,000 km/s instead of 300,000. The ratio is the material's [[index of refraction]]: 300,000 / 225,000 ≈ 1.33. The slower the light, the higher the index.</p>
 <figure class="tfig" data-fig="beam-swings"><svg viewBox="2 17 216 143" role="img" aria-label="A beam of light enters water at a slant; the lines across it, one per wave crest, bunch up in the water, and the beam turns towards the dashed normal.">
 <rect x="12" y="85" width="196" height="65" fill="var(--nrm)" fill-opacity=".08"/>
 <line x1="12" y1="85" x2="208" y2="85" stroke="var(--ink)" stroke-width="1.5"/>
@@ -557,7 +588,7 @@ expect(Array.isArray(__inf) && __inf.every(isFinite), 'Two facing mirrors: the r
 <p>When a beam enters the slower material at a slant, the side that enters first slows down first, and the whole beam swings towards the normal, like a car whose wheels on one side hit mud first <span class="nw">(see <button type="button" class="figref" data-fig="beam-swings">the figure</button>).</span> Going back out into air, it swings away from the normal again. This is [[refraction]].</p>
 <p>Drag the incoming ray below and pick the two materials. Watch the two angles, and the number n · sin θ on each side in the readout.</p>` },
     { type: 'widget', title: 'Bend a ray', caption: 'Drag the knob to change the angle of the incoming ray; choose the two materials. A part of the light also bounces back; the thickness of each ray shows how the light splits (more on that split later). Try glass → air beyond 42°.', setup(el, api) {
-      const media = [['1', 'air (1.00)'], ['1.333', 'water (1.33)'], ['1.5', 'glass (1.50)'], ['2.42', 'diamond (2.42)']];
+      const media = [['1', 'air (1.00)'], ['1.333', 'water (1.333)'], ['1.5', 'glass (1.50)'], ['2.42', 'diamond (2.42)']];
       const st = { th: 40, n1: 1, n2: 1.5 };
       const ctl = api.controls(el);
       const s1 = ctl.select({ label: 'from', options: media, value: '1', onChange: v => { st.n1 = +v; f.redraw(); upd(); } });
@@ -571,9 +602,9 @@ expect(Array.isArray(__inf) && __inf.every(isFinite), 'Two facing mirrors: the r
       };
       const upd = () => {
         const c = calc();
-        const crit = st.n1 > st.n2 ? ` · critical angle = asin(${st.n2.toFixed(2)} / ${st.n1.toFixed(2)}) = <b>${(Math.asin(st.n2 / st.n1) * 180 / Math.PI).toFixed(1)}°</b>` : '';
-        ro.innerHTML = `θ₁ = <b>${st.th.toFixed(0)}°</b> · n₁ sin θ₁ = ${st.n1.toFixed(2)} × ${f3(Math.sin(c.t1))} = <b>${f3(st.n1 * Math.sin(c.t1))}</b> · ` +
-          (c.t2 === null ? `sin θ₂ would be ${f3(st.n1 * Math.sin(c.t1))} / ${st.n2.toFixed(2)} = <b>${f3(c.s)}</b> &gt; 1, and no angle has a sine above 1: <b>total internal reflection</b>, 100% reflected` : `θ₂ = <b>${(c.t2 * 180 / Math.PI).toFixed(1)}°</b>, n₂ sin θ₂ = ${st.n2.toFixed(2)} × ${f3(c.s)} = <b>${f3(st.n2 * c.s)}</b> (the same number) · reflected <b>${(c.fr.R * 100).toFixed(1)}%</b>, transmitted <b>${((1 - c.fr.R) * 100).toFixed(1)}%</b>`) + crit;
+        const crit = st.n1 > st.n2 ? ` · critical angle: sin θ₁ = ${fIdx(st.n2)} / ${fIdx(st.n1)} at <b>${(Math.asin(st.n2 / st.n1) * 180 / Math.PI).toFixed(1)}°</b>` : '';
+        ro.innerHTML = `θ₁ = <b>${st.th.toFixed(0)}°</b> · n₁ sin θ₁ = ${fIdx(st.n1)} × ${f3(Math.sin(c.t1))} = <b>${f3(st.n1 * Math.sin(c.t1))}</b> · ` +
+          (c.t2 === null ? `sin θ₂ would be ${f3(st.n1 * Math.sin(c.t1))} / ${fIdx(st.n2)} = <b>${f3(c.s)}</b> &gt; 1, and no angle has a sine above 1: <b>total internal reflection</b>, 100% reflected` : `θ₂ = <b>${(c.t2 * 180 / Math.PI).toFixed(1)}°</b>, n₂ sin θ₂ = ${fIdx(st.n2)} × ${f3(c.s)} = <b>${f3(st.n2 * c.s)}</b> (the same number) · reflected <b>${(c.fr.R * 100).toFixed(1)}%</b>, transmitted <b>${((1 - c.fr.R) * 100).toFixed(1)}%</b>`) + crit;
       };
       const f = api.fig(el, (g, W, H) => {
         const k = sh(api);
@@ -609,12 +640,14 @@ expect(Array.isArray(__inf) && __inf.every(isFinite), 'Two facing mirrors: the r
       } }] : []);
       upd();
     } },
-    { type: 'text', html: `<p>Whatever angle you picked, the readout showed the same number on both sides: the index times the sine of the angle. That is the whole law. Going from glass into air at a steep angle, the right side would need a sine above 1, which is impossible: the light cannot get out at all and is reflected completely.</p>` },
+    { type: 'text', html: `<p>Whatever angle you picked, the readout showed the same number on both sides: the index times the sine of the angle. That is the whole law.</p>` },
     { type: 'math', formula: `n₁ · sin θ₁ = n₂ · sin θ₂`, legend: [
       ['n₁, n₂', 'indices of refraction of the material the ray comes from and goes into'],
       ['θ₁', 'angle between the incoming ray and the normal'],
       ['θ₂', 'angle between the refracted ray and the normal (on the other side)'],
-    ], caption: '[[snell\'s law]]. From slow to fast (n₁ &gt; n₂), sin θ₂ can come out bigger than 1, which no angle has. Then no light gets through: [[total internal reflection]].' },
+    ], caption: '[[snell\'s law]]. Careful with the letter n: with a subscript (n₁, n₂) it is an index of refraction, a plain number. The <b>n</b> without a subscript is still the surface normal, a vector.' },
+    { type: 'text', html: `<p>When the ray goes from the slower material into the faster one (n₁ &gt; n₂), sin θ₂ = (n₁ / n₂) · sin θ₁ is bigger than sin θ₁, and at a steep enough angle it would pass 1. No angle has a sine above 1, so no light gets through: [[total internal reflection]]. The angle where this starts, where sin θ₂ is exactly 1, is the [[critical angle]]: sin θ₁ = n₂ / n₁.</p>
+<p>For glass into air that is 1 / 1.5 = 0.667, and the angle whose sine is 0.667 is 41.8°. In code: <code>Math.asin(1 / 1.5)</code>. It undoes the sine, as <code>Math.acos</code> undid the cosine in <a href="?lesson=dot-cross">lesson 3</a>, and like it returns radians.</p>` },
     { type: 'table', head: ['Material', 'Index of refraction n', 'Critical angle to air'], rows: [
       ['Vacuum', '1 (by definition)', '—'],
       ['Air', '1.0003', '—'],
@@ -622,12 +655,12 @@ expect(Array.isArray(__inf) && __inf.every(isFinite), 'Two facing mirrors: the r
       ['Water', '1.333', '48.6°'],
       ['Window glass', '1.5 – 1.52', '41.8°'],
       ['Diamond', '2.42', '24.4°'],
-    ], caption: 'Indices for yellow light (589 nm). The critical angle is where total internal reflection starts, going from the material into air. Diamond’s tiny critical angle traps light inside and bounces it around the facets: that is its sparkle.' },
+    ], caption: 'Indices for yellow light. The critical angle is for light going from the material into air. Diamond’s tiny critical angle traps light inside and bounces it around the facets: that is its sparkle.' },
     { type: 'callout', kind: 'history', title: 'Who found the law', html: `<p>The Persian mathematician <b>Ibn Sahl</b> described the law correctly in Baghdad in 984, in a treatise on burning mirrors and lenses. It was rediscovered by Thomas Harriot (1602), then by the Dutch astronomer <b>Willebrord Snellius</b> in 1621 (neither published), and first printed by Descartes in 1637. In France it is still called the Snell–Descartes law.</p>` },
     { type: 'callout', kind: 'nerd', title: 'The lifeguard', html: `<p>A lifeguard on the beach sees a swimmer in trouble, out in the water and further along the shore. Running is faster than swimming, so the fastest route is not a straight line: run a longer way on sand, then swim a shorter way. The best bending point satisfies exactly sin θ₁ / v₁ = sin θ₂ / v₂, which is Snell’s law. Light takes the path of least time (Fermat’s principle, 1662).</p>` },
-    { type: 'text', html: `<p>Snell's law talks about angles, but a ray tracer needs the new direction as a vector. Use the same trick as for the mirror: split the incoming direction <b>d</b> into a part sliding along the surface and a part going into it. The mirror flipped the into part. Refraction does something else: it <b>stretches or shrinks the sliding part</b>, then rebuilds the into part so the result is a unit vector again. Play with it first:</p>` },
-    { type: 'widget', title: 'Take a refracted ray apart', caption: 'Drag the knob to change the incoming ray. Green: the sliding part of d (length sin θ₁), then the same part scaled by η = n₁ / n₂. Violet: the into part, rebuilt so the refracted ray t (orange) ends on the dashed unit circle. Try glass → air at a steep angle: the green part grows past the circle and no refracted ray exists.', setup(el, api) {
-      const media = [['1', 'air (1.00)'], ['1.333', 'water (1.33)'], ['1.5', 'glass (1.50)'], ['2.42', 'diamond (2.42)']];
+    { type: 'text', html: `<p>Snell's law talks about angles, but a ray tracer needs the new direction as a vector. Use the same trick as for the mirror in <a href="?lesson=mirrors-glass">lesson 8</a>: split the incoming direction <b>d</b> into a part sliding along the surface and a part going into it. The mirror flipped the into part. Refraction does something else: it <b>stretches or shrinks the sliding part</b>, then rebuilds the into part so the result is a unit vector again. Play with it first:</p>` },
+    { type: 'widget', title: 'Take a refracted ray apart', caption: 'Drag the knob to change the incoming ray. Thin green: the sliding part of d (length sin θ₁). Thick green: the same part scaled by the ratio of the two indices, n₁ / n₂, which gets the Greek letter η (“eta”). Violet: the into part, rebuilt so the refracted ray t (orange) ends on the dashed circle of radius 1. Try glass → air at a steep angle: the green part grows past the circle and no refracted ray exists. The readout does the same in numbers; the steps below explain each line of it.', setup(el, api) {
+      const media = [['1', 'air (1.00)'], ['1.333', 'water (1.333)'], ['1.5', 'glass (1.50)'], ['2.42', 'diamond (2.42)']];
       const st = { th: 45, n1: 1, n2: 1.5 };
       const ctl = api.controls(el);
       ctl.select({ label: 'from', options: media, value: '1', onChange: v => { st.n1 = +v; f.redraw(); upd(); } });
@@ -644,7 +677,7 @@ expect(Array.isArray(__inf) && __inf.every(isFinite), 'Two facing mirrors: the r
       const upd = () => {
         const c = calc();
         let s = `d = ${vec2s(c.d)}, n = (0, 1) · cos θ₁ = −d · n = <b>${f3(c.cosI)}</b> · sliding part d∥ = d + cos θ₁ · n = ${vec2s(c.dpar)}, length sin θ₁ = <b>${f3(Math.abs(c.dpar[0]))}</b><br>` +
-          `η = n₁ / n₂ = ${st.n1.toFixed(2)} / ${st.n2.toFixed(2)} = <b>${f3(c.eta)}</b> · η · d∥ = ${vec2s(c.tpar)}, length <b>${f3(Math.abs(c.tpar[0]))}</b> = sin θ₂<br>` +
+          `η = n₁ / n₂ = ${fIdx(st.n1)} / ${fIdx(st.n2)} = <b>${f3(c.eta)}</b> · η · d∥ = ${vec2s(c.tpar)}, length <b>${f3(Math.abs(c.tpar[0]))}</b> = sin θ₂<br>` +
           `k = 1 − η² (1 − cos²θ₁) = 1 − ${f3(c.eta * c.eta)} × ${f3(1 - c.cosI * c.cosI)} = <b>${f3(c.k)}</b> · `;
         s += c.t ? `√k = <b>${f3(Math.sqrt(c.k))}</b> = cos θ₂ · t = η d∥ − √k n = <b>${vec2s(c.t)}</b>, length ${f3(Math.hypot(c.t[0], c.t[1]))}` : `k &lt; 0: the sliding part alone is already longer than 1, so no unit vector can contain it: <b>total internal reflection</b>`;
         ro.innerHTML = s;
@@ -687,18 +720,19 @@ expect(Array.isArray(__inf) && __inf.every(isFinite), 'Two facing mirrors: the r
       upd();
     } },
     { type: 'steps', title: 'Snell’s law as vectors: refract(d, n, η)', items: [
-      { title: 'Set up', html: `<p>Let <code>η = n₁ / n₂</code> (Greek "eta"). Unit d goes into the surface; unit n faces against d, so <code>cos θ₁ = −d · n</code>, a positive number.</p>` },
-      { title: 'Split d', html: `<p>As for reflection, the part along the surface is <code>d∥ = d + cos θ₁ · n</code>. Its length is sin θ₁.</p>` },
-      { title: 'Scale the sliding part', html: `<p>Snell says sin θ₂ = η sin θ₁. So the refracted ray's sliding part is the same direction, η times as long: <code>t∥ = η · d∥</code>.</p>` },
-      { title: 'Rebuild the into part', html: `<p>t must be a unit vector, so its part along −n has length <code>cos θ₂ = √(1 − sin²θ₂) = √(1 − η²(1 − cos²θ₁))</code>.</p>` },
-      { title: 'Combine', html: `<p><code>t = η d∥ − cos θ₂ n = η d + (η cos θ₁ − cos θ₂) n</code>. If the number under the square root is negative, sin θ₂ would be above 1: no refracted ray exists, which is total internal reflection. Return <code>null</code>.</p>` },
+      { title: 'Set up', html: `<p>Let <code>η = n₁ / n₂</code> (Greek "eta"): the index the ray leaves divided by the index it enters. Unit d goes into the surface; unit n faces against d. The incoming angle θ₁ is measured between n and the way back along the ray, −d, so <code>cos θ₁ = −d · n</code>, a positive number. The refracted direction is called <b>t</b>, for "transmitted" (not the distance t along a ray).</p>` },
+      { title: 'Split d', html: `<p>As for reflection, the part along the normal is <code>(d · n) n = −cos θ₁ · n</code>, and what is left slides along the surface: <code>d∥ = d + cos θ₁ · n</code>. Its length is sin θ₁.</p>` },
+      { title: 'Scale the sliding part', html: `<p>Snell's law, divided by n₂ on both sides, says <code>sin θ₂ = η · sin θ₁</code>. So the refracted ray's sliding part has the same direction and is η times as long: <code>t∥ = η · d∥</code>.</p>` },
+      { title: 'Rebuild the into part', html: `<p>t must be a unit vector. Its two parts are the two shadows of lesson 3, so <code>cos²θ₂ + sin²θ₂ = 1</code> (Pythagoras), and the part along −n has length <code>cos θ₂ = √(1 − sin²θ₂)</code>. Put in sin²θ₂ = η² sin²θ₁ and sin²θ₁ = 1 − cos²θ₁: <code>cos θ₂ = √(1 − η²(1 − cos²θ₁))</code>. Call the number under the root <b>k</b>.</p>` },
+      { title: 'Combine', html: `<p><code>t = η d∥ − √k · n</code>. Replace d∥ by <code>d + cos θ₁ · n</code> and collect the two n terms: <code>t = η d + (η cos θ₁ − √k) n</code>. If k is negative, sin θ₂ would be above 1: no refracted ray exists, which is total internal reflection. Return <code>null</code>.</p>` },
     ] },
     { type: 'math', formula: `k = 1 − η² (1 − cos²θ₁)
 t = η d + (η cos θ₁ − <span class="hl">√k</span>) n        (no refraction if k &lt; 0)`, legend: [
       ['η', 'n₁ / n₂: the index you leave divided by the index you enter. Air into glass: 1 / 1.5 ≈ 0.667'],
+      ['d, n', 'unit incoming direction, and the unit surface normal facing against it'],
       ['cos θ₁', '−d · n, the cosine of the incoming angle'],
       ['k', 'cos²θ₂, the squared cosine of the refracted angle; negative means total internal reflection'],
-      ['t', 'the refracted direction (a unit vector)'],
+      ['t', 'the refracted ("transmitted") direction, a unit vector'],
     ], caption: 'The refraction formula every ray tracer uses. The runtime has it built in as refract(d, n, eta); now write your own.' },
     { type: 'code', id: 'refract', title: 'Write refract()', canvas: [320, 180],
       task: `<p>Write <code>refract(d, n, eta)</code> using the formula above. <code>d</code> and <code>n</code> are unit vectors with <code>n</code> facing against <code>d</code>; return the refracted unit direction, or <code>null</code> when <code>k &lt; 0</code>.</p>
@@ -774,10 +808,10 @@ expect(near(refract(__d45, [0, 0, 1], 1), __d45), 'With eta = 1 (same material o
       { text: 'It leaves the water, bent towards the normal', why: 'Going from slow to fast light bends away from the normal, never towards.' },
       'It is totally reflected back into the water',
       { text: 'It goes straight through', why: 'Only a ray along the normal (θ = 0) goes straight.' },
-    ], answer: 2, explain: 'The critical angle of water is asin(1/1.33) = 48.6°. At 60° there is no refracted ray at all: total internal reflection.' },
+    ], answer: 2, explain: 'The critical angle of water is about 49° (see the table). At 60° Snell’s law would need sin θ₂ = 1.33 × 0.866 = 1.15, so there is no refracted ray at all: total internal reflection.' },
 
     { type: 'h', text: 'Fresnel: how much is reflected?' },
-    { type: 'text', html: `<p>Look at a window from inside at night: you see yourself. Glass both transmits and reflects, and the split depends on the angle. In the "Bend a ray" widget you already saw it in the thickness of the two rays. Here is that split as a curve: how much is reflected, for every angle. Slide the angle and the index of refraction.</p>` },
+    { type: 'text', html: `<p>Look at a window from inside at night: you see yourself. Glass both transmits and reflects. A clear surface swallows nothing, so the two shares always add up to 100%, and the split depends on the angle. In the "Bend a ray" widget you already saw it in the thickness of the two rays. Here is that split as a curve: how much is reflected, for every angle. Slide the angle and the index of refraction.</p>` },
     { type: 'widget', title: 'Reflectance versus angle', caption: 'The orange curve: the fraction of light reflected at each angle (the rest goes through). Slide the angle marker and the index of refraction; tick “leaving the material” to see light trying to get out of glass. The two other tickboxes add curves the text below explains.', setup(el, api) {
       const st = { n: 1.5, inside: false, ang: 60, schlick: false, pol: false };
       const ctl = api.controls(el);
@@ -833,21 +867,22 @@ expect(near(refract(__d45, [0, 0, 1], 1), __d45), 'With eta = 1 (same material o
       }, { height: 300 });
       upd();
     } },
-    { type: 'text', html: `<p>Two numbers describe that curve well. The first is where it starts: the reflectance head-on, at 0°. It has a name, <b>[[f0|F0]]</b>: about 4% for glass, 2% for water, 17% for diamond. The second is where it ends: at a grazing 90°, everything is reflected. In between the curve stays almost flat for a long time, then shoots up near the end.</p>
-<p>The exact curve comes from the wave theory of light, worked out by Augustin-Jean Fresnel in 1823 (the [[fresnel equations]]; see the box below if you are curious). A renderer does not need that much arithmetic per hit. In 1994 Christophe Schlick noticed that <code>(1 − cos θ)⁵</code> has almost exactly the same shape: 0 head-on, 1 at 90°, flat for a long time and steep at the end. Tick "show Schlick's shortcut" above and compare the green curve with the orange one.</p>` },
+    { type: 'text', html: `<p>Two numbers describe that curve well. The first is where it starts: the reflectance head-on, at 0°. It has a name, <b>[[f0|F0]]</b>: about 4% for glass, 2% for water, 17% for diamond. The second is where it ends: at a grazing 90°, everything is reflected. In between the curve stays almost flat for a long time, then shoots up near the end.</p>` },
+    { type: 'callout', kind: 'try', title: 'Read the curve', html: `<p>In the widget above set n = 1.33 (water), light coming from air: 2.0% at 0°, 6% at 60°, 35% at 80°, 58% at 85°. Now tick "light leaving the material": the curve hits 100% at the critical angle (48.8° for n = 1.33) and stays there. Push n to 2.42 (diamond): F0 = 17%, and the critical angle from inside drops to 24.4°.</p>` },
+    { type: 'text', html: `<p>The exact curve comes from the wave theory of light, worked out by Augustin-Jean Fresnel in 1823 (the [[fresnel equations]]; see the box below if you are curious). A renderer does not need that much arithmetic per hit. In 1994 Christophe Schlick noticed that <code>(1 − cos θ)⁵</code> has nearly the same shape: 0 head-on, 1 at 90°, flat for a long time and steep at the end. Stretch it to run from F0 up to 1 and you have his formula. Tick "show Schlick's shortcut" above and compare the green curve with the orange one: for glass they never differ by more than 4 percentage points.</p>` },
     { type: 'math', formula: `F(θ) ≈ <span class="hb">F0</span> + (1 − F0) (1 − cos θ)⁵        F0 = ( (n₁ − n₂) / (n₁ + n₂) )²`, legend: [
       ['F0', 'reflectance head-on ([[f0]]): 0.04 for glass, 0.02 for water'],
       ['(1 − cos θ)⁵', '0 head-on (cos 0° = 1), 1 at 90° (cos 90° = 0); it stretches the curve from F0 up to 1'],
-      ['cos θ', 'the cosine of the angle on the <b>less dense</b> side: θ₁ when entering glass from air, θ₂ when leaving glass into air'],
+      ['cos θ', 'the cosine of the angle on the side with the <b>lower index</b> (the air side): θ₁ when entering glass from air, θ₂ when leaving glass into air. Leaving, the air-side angle reaches 90° exactly at the critical angle, so the formula arrives at 1 where total internal reflection takes over; with the inside angle it would still say 4% there'],
       ['F(θ)', 'fraction of light reflected; the rest, 1 − F, is refracted'],
-    ], caption: '[[schlick\'s approximation]]. When light tries to leave the dense side beyond the critical angle, F = 1.' },
+    ], caption: '[[schlick\'s approximation]]. When light tries to leave the glass beyond the critical angle, F = 1.' },
     { type: 'callout', kind: 'nerd', title: 'The exact Fresnel equations', html: `<p>Light is a wave whose electric field oscillates sideways. The boundary treats the two possible oscillation directions ([[polarization]] s and p) differently, so there are two formulas; ordinary unpolarized light gets their average. Tick "show the two polarizations" in the widget to see them.</p>
 <pre>Rs = ( (n₁ cos θ₁ − n₂ cos θ₂) / (n₁ cos θ₁ + n₂ cos θ₂) )²
 Rp = ( (n₁ cos θ₂ − n₂ cos θ₁) / (n₁ cos θ₂ + n₂ cos θ₁) )²
 R  = (Rs + Rp) / 2        T = 1 − R</pre>
 <p>θ₂ comes from Snell's law. Nothing is lost at a clear surface, so the transmitted fraction T is simply 1 − R. At θ = 0 both formulas reduce to F0 = ((n₁ − n₂) / (n₁ + n₂))², which is where Schlick's F0 comes from.</p>` },
     { type: 'code', id: 'glass', title: 'Write schlick()', canvas: [320, 180],
-      task: `<p>Write <code>schlick(cosTheta, n1, n2)</code>: first <code>r0 = ((n1 − n2) / (n1 + n2))²</code>, then return <code>r0 + (1 − r0)(1 − cosTheta)⁵</code>. The code below prints a few values and draws the curve for glass and water against the angle, like the widget. You will use this function in the glass ball in a moment.</p>`,
+      task: `<p>Write <code>schlick(cosTheta, n1, n2)</code>: first <code>r0 = ((n1 − n2) / (n1 + n2))²</code>, then return <code>r0 + (1 − r0)(1 − cosTheta)⁵</code>. The code below prints a few values and draws the curve for glass and water against the angle, like the widget. For water at 85° it prints 0.641 where the exact curve says 58%: that is about as far off as Schlick gets for water, and close enough for a picture. You will use this function in the glass ball in a moment.</p>`,
       starter: `function schlick(cosTheta, n1, n2) {
   // TODO: r0 = ((n1 - n2) / (n1 + n2))²; return r0 + (1 - r0)(1 - cosTheta)^5
   return 0;
@@ -896,7 +931,6 @@ expect(near(schlick(0, 1, 1.5), 1), 'At a perfectly grazing angle everything is 
 expect(near(schlick(0.5, 1, 1.5), 0.04 + 0.96 / 32), 'At 60° (cos = 0.5): 0.04 + 0.96 × 0.5⁵ = 0.07');
 expect(near(schlick(1, 1.5, 1), 0.04), 'F0 is the same in both directions: glass to air head-on is also 4%');`,
     },
-    { type: 'callout', kind: 'try', title: 'Read the plot', html: `<p>With n = 1.33 (water) and light from air: 2.0% at 0°, 6% at 60°, 35% at 80°, 58% at 85°. Now tick "leaving the material": the curve hits 100% at the critical angle (48.6°) and stays there. Push n to 2.42 (diamond): F0 = 17%, and the critical angle from inside drops to 24.4°.</p>` },
     { type: 'text', html: `<figure class="tfig" data-fig="lake-angles"><svg viewBox="0 10 224 130" role="img" aria-label="Someone on the shore looks at the water twice: steeply down near their feet, where the sight line goes on through the water to a stone, and far out at 85° from the normal, where it bounces up to a mountain.">
 <path d="M10 68H22L23 130H10Z" fill="var(--ink)" fill-opacity=".06"/>
 <path d="M10 68H22L23 130" fill="none" stroke="var(--ink)" stroke-width="1.5"/>
@@ -920,7 +954,7 @@ expect(near(schlick(1, 1.5, 1), 0.04), 'F0 is the same in both directions: glass
     { type: 'quiz', q: 'You look at a still lake. Why do you see the bottom near your feet but a reflection of the mountains far away?', options: [
       { text: 'The water is shallower near the shore', why: 'Depth affects how much light comes up from the bottom, but the effect happens on deep lakes too.' },
       'Reflectance rises steeply at grazing angles (Fresnel): about 2% looking down, over 50% near the horizon',
-      { text: 'Total internal reflection at the far side', why: 'TIR needs light inside the denser material trying to get out. Your eye is in the air.' },
+      { text: 'Total internal reflection at the far side', why: 'Total internal reflection needs light inside the water trying to get out. Your eye is in the air.' },
       { text: 'The far water is calmer', why: 'Calm helps the reflection be sharp, but it does not explain why it is stronger.' },
     ], answer: 1, explain: 'Fresnel reflectance of water: 2% at 0°, 35% at 80°, 58% at 85°. The far side of the lake is seen at a grazing angle.' },
 
@@ -930,7 +964,7 @@ expect(near(schlick(1, 1.5, 1), 0.04), 'F0 is the same in both directions: glass
       const st = { y0: 0.55, depth: 3, n: 1.5 };
       const ctl = api.controls(el);
       ctl.slider({ label: 'depth (generations of splits)', min: 1, max: 5, step: 1, value: st.depth, format: v => String(Math.round(v)), onInput: v => { st.depth = Math.round(v); f.redraw(); } });
-      ctl.select({ label: 'material', options: [['1.333', 'water (1.33)'], ['1.5', 'glass (1.50)'], ['2.42', 'diamond (2.42)']], value: '1.5', onChange: v => { st.n = +v; f.redraw(); } });
+      ctl.select({ label: 'material', options: [['1.333', 'water (1.333)'], ['1.5', 'glass (1.50)'], ['2.42', 'diamond (2.42)']], value: '1.5', onChange: v => { st.n = +v; f.redraw(); } });
       const ro = api.readout(el);
       const sch = (c, n1, n2) => { const r0 = ((n1 - n2) / (n1 + n2)) ** 2; return r0 + (1 - r0) * Math.pow(1 - c, 5); };
       const dot2 = (a, b) => a[0] * b[0] + a[1] * b[1];
@@ -979,15 +1013,15 @@ expect(near(schlick(1, 1.5, 1), 0.04), 'F0 is the same in both directions: glass
       }, { height: 300 });
       api.drag(f, () => { const m = f.m; if (!m) return []; return [{ x: m.C[0] - 2.6 * m.s, y: m.C[1] - st.y0 * m.s, set: (x, y) => { st.y0 = Math.max(-1.3, Math.min(1.3, (m.C[1] - y) / m.s)); } }]; });
     } },
-    { type: 'text', html: `<p>A <i>deterministic</i> renderer follows <b>both</b> rays at every split, recursively, and adds their colours with these weights. Glass itself has no "local" colour: everything you see in it comes from elsewhere.</p>` },
+    { type: 'text', html: `<p>Our renderer follows <b>both</b> rays at every split, recursively, and adds their colours with these weights. The two weights add up to 1: the light is shared out between the two rays, none is created and none is lost. Glass itself has no "local" colour: everything you see in it comes from elsewhere.</p>` },
     { type: 'math', formula: `colour = <span class="hl">F</span> · trace(reflected ray) + <span class="hb">(1 − F)</span> · trace(refracted ray)`, legend: [
       ['F', 'Fresnel reflectance (Schlick), from the angle and the two indices; 1 on total internal reflection'],
       ['trace(...)', 'the colour that arrives along that ray, computed by the same function, with depth + 1'],
-    ], caption: 'One glass hit becomes two rays, each of which may hit glass again. With depth 5 that is up to 2⁶ = 64 rays for one pixel; the depth limit keeps it finite.' },
+    ], caption: 'One glass hit becomes two rays, each of which may hit glass again. With MAX_DEPTH = 5 that is up to 1 + 2 + 4 + 8 + 16 + 32 = 63 rays for one pixel; the depth limit keeps it finite.' },
     { type: 'steps', title: 'The glass branch of trace()', items: [
-      { title: 'Entering or leaving?', html: `<p><code>hit.front</code> is true when the ray hits the outside of the sphere (entering). Entering: <code>n₁ = 1, n₂ = 1.5</code>. Leaving: <code>n₁ = 1.5, n₂ = 1</code>. <code>hit.n</code> already faces the side the ray came from in both cases.</p>` },
+      { title: 'Entering or leaving?', html: `<p><code>hit.front</code> (from <code>intersect</code>, lesson 6) is true when the ray hits the outside of the sphere (entering). Entering: <code>n₁ = 1, n₂ = 1.5</code>. Leaving: <code>n₁ = 1.5, n₂ = 1</code>. <code>hit.n</code> already faces the side the ray came from in both cases.</p>` },
       { title: 'Refract', html: `<p><code>t = refract(d, hit.n, n₁ / n₂)</code>. If it is <code>null</code>, F = 1 (total internal reflection).</p>` },
-      { title: 'Fresnel', html: `<p>Otherwise <code>F = schlick(cos, n₁, n₂)</code>, where cos is <code>−d · n</code> when entering and <code>−t · n</code> (the outside angle) when leaving.</p>` },
+      { title: 'Fresnel', html: `<p>Otherwise <code>F = schlick(cos, n₁, n₂)</code>. Schlick wants the cosine on the air side. Entering, the air side is where d comes from: <code>cos = −d · n</code>. Leaving, the air side is where t goes: <code>cos = −t · n</code>.</p>` },
       { title: 'Two recursive calls', html: `<p>Reflected: <code>trace(scene, p + n·EPS, reflect(d, n), depth + 1)</code>. Refracted: <code>trace(scene, p − n·EPS, t, depth + 1)</code>. Return <code>F · reflected + (1 − F) · refracted</code>.</p>` },
     ] },
     { type: 'code', id: 'glass-trace', title: 'Glass with Fresnel', canvas: [320, 180],
@@ -1060,6 +1094,7 @@ render(function (x, y) {
           'var F = 1;\nif (t) {\n  var cos = hit.front ? -dot(d, hit.n) : -dot(t, hit.n);\n  F = schlick(cos, n1, n2);\n}',
           'var F = 1;\nif (t) {\n  var cos = hit.front ? -dot(d, hit.n) : -dot(t, hit.n);\n  F = 1 - schlick(cos, n1, n2);\n}',
           'var F = 1;\nif (t) {\n  var cos = hit.front ? dot(d, hit.n) : dot(t, hit.n);\n  F = schlick(cos, n1, n2);\n}',
+          'var F = 1;\nif (t) {\n  var cos = -dot(d, hit.n);\n  F = schlick(cos, n1, n2);\n}',
         ] },
         { find: `    // TODO 3: F × trace(reflected) + (1 - F) × trace(refracted)
     //         reflected starts at p + n·EPS, refracted at p - n·EPS
@@ -1077,10 +1112,16 @@ const __c = trace(__sc, [0, 0, 0], [0, 0, -1], 0);
 expect(near(__c, mul(sky([0, 0, -1]), 0.96 * 0.96), 2e-3), 'Through the centre of a glass ball, in front of a black wall: 96% gets in, 96% of that gets out, so you see 92.16% of the sky behind it');
 const __in = trace(__sc, [0, 0.8, -4], [0, 0, -1], 1);
 expect(Array.isArray(__in) && __in.every(isFinite), 'A ray inside the ball hitting the surface at 53° (beyond the critical angle) is handled without crashing (refract returned null, F = 1)');
-expect(near(__in, trace(__sc, add([0, 0.8, -4.6], mul([0, -0.8, 0.6], EPS)), reflect([0, 0, -1], [0, -0.8, 0.6]), 2), 1e-4), 'Beyond the critical angle nothing gets out: the ray inside sees only its own reflection (F = 1)');`,
+expect(near(__in, trace(__sc, add([0, 0.8, -4.6], mul([0, -0.8, 0.6], EPS)), reflect([0, 0, -1], [0, -0.8, 0.6]), 2), 1e-4), 'Beyond the critical angle nothing gets out: the ray inside sees only its own reflection (F = 1)');
+const __y40 = Math.sin(40 * PI / 180), __z40 = Math.cos(40 * PI / 180);
+const __n40 = [0, -__y40, __z40], __p40 = [0, __y40, -4 - __z40];
+const __t40 = refract([0, 0, -1], __n40, 1.5);
+const __F40 = schlick(-dot(__t40, __n40), 1.5, 1);
+const __want = add(mul(trace(__sc, add(__p40, mul(__n40, EPS)), reflect([0, 0, -1], __n40), MAX_DEPTH), __F40), mul(sky(__t40), 1 - __F40));
+expect(near(trace(__sc, [0, __y40, -4], [0, 0, -1], MAX_DEPTH - 1), __want, 2e-3), 'A ray inside the ball reaching the surface at 40° leaves at 74.6°. Schlick needs that outside angle (−t · n): 25% is reflected back in. With the inside angle (−d · n) you would get 4%');`,
     },
     { type: 'callout', kind: 'history', title: 'Turner Whitted, 1980', html: `<p>In "An Improved Illumination Model for Shaded Display" (Communications of the ACM, 1980), Turner Whitted at Bell Labs proposed exactly what you just wrote: at every hit, shade with the lights and shadow rays, then recursively spawn a reflection ray and a refraction ray. His images of glass and mirror balls over a checkerboard took on the order of an hour each on a VAX-11/780 minicomputer. Your browser rendered a similar one in a second or two. (Whitted used constant reflection and transmission weights per material; adding Fresnel, as you did, came a little later.)</p>` },
-    { type: 'callout', kind: 'warn', title: 'What Whitted cannot do', html: `<p>Look at the shadow under the glass ball: it is as black as the mirror ball's shadow. Real glass balls cast a light shadow with a bright focused spot in the middle, a [[caustic]]. Our shadow rays treat glass as an opaque wall, because finding the paths from the sun <i>through</i> the glass to the floor is a needle-in-a-haystack search that a deterministic tracer cannot do. The same goes for blurry reflections, soft shadows and light bouncing off the floor onto the balls. All of these appear naturally with path tracing. Also note the jagged edges and the shimmering checkerboard near the horizon: one ray per pixel is not enough to average a pixel's area; more samples per pixel will fix that too.</p>` },
+    { type: 'callout', kind: 'warn', title: 'What Whitted cannot do', html: `<p>Look at the shadow under the glass ball: it is as black as the mirror ball's shadow. Real glass balls cast a light shadow with a bright focused spot in the middle, a [[caustic]]. Our shadow rays treat glass as an opaque wall, because finding the paths from the sun <i>through</i> the glass to the floor is a needle-in-a-haystack search that this kind of tracer cannot do. The same goes for blurry reflections, soft shadows and light bouncing off the floor onto the balls. All of these appear naturally with path tracing. Also note the jagged edges and the shimmering checkerboard near the horizon: one ray per pixel is not enough to average a pixel's area; more samples per pixel will fix that too.</p>` },
 
     { type: 'h', text: 'Coloured glass: Beer–Lambert' },
     { type: 'text', html: `<p>Clear glass barely absorbs light. A green bottle, a glass of red wine or deep sea water do: the longer the light travels inside, the more is absorbed, and some colours more than others. Think of the glass as a stack of thin slabs, each letting through the same share of what reaches it. Add slabs below:</p>` },
@@ -1113,7 +1154,9 @@ expect(near(__in, trace(__sc, add([0, 0.8, -4.6], mul([0, -0.8, 0.6], EPS)), ref
       }, { height: 200 });
       upd();
     } },
-    { type: 'text', html: `<p>Each slab multiplies by the same share, so after x slabs what is left is share<sup>x</sup>. That is called <b>exponential decay</b>. Real glass is not made of slabs: the thickness can be any number, not just whole slabs. The standard way to write "the same fraction per unit of thickness, for any thickness" uses the number e = 2.718… and an absorption strength σ per unit length. And it works separately for red, green and blue, which is where the colour comes from:</p>` },
+    { type: 'text', html: `<p>Each slab multiplies by the same share, so after x slabs what is left is share<sup>x</sup>: three 50% slabs leave 0.5³ = 0.125. This is <b>exponential decay</b>, the curve you met as haze in <a href="?lesson=sphere">lesson 5</a>. Real glass is not made of slabs, and x can be any thickness. A power handles that too: <code>Math.pow(0.5, 2.5)</code> = 0.177, between two slabs (0.25) and three (0.125).</p>
+<p>The usual way to write it always raises the same number to a power: <b>e</b> = 2.718… (Euler's number, a constant like π). The material goes into the power: share = e<sup>−σ</sup>, so after a thickness x what is left is e<sup>−σx</sup>. The minus sign means "one divided by": e<sup>−σx</sup> = 1 / e<sup>σx</sup>. The Greek letter σ ("sigma") is the absorption strength per unit of length. σ = 0 absorbs nothing (e⁰ = 1), a bigger σ absorbs more, and σ = 0.69 is the 50% slab, because e<sup>0.69</sup> ≈ 2. For a small σ you can read it directly: σ = 0.01 removes almost exactly 1% per unit. In code e<sup>v</sup> is <code>Math.exp(v)</code>.</p>
+<p>Red, green and blue each get their own σ, which is where the colour comes from:</p>` },
     { type: 'widget', title: 'Why deep water is blue', caption: 'White light enters the material on the left. The bar shows its colour after travelling each distance; the curves show what fraction of each channel survives. Pure water absorbs red about 37 times more strongly than blue.', setup(el, api) {
       const pres = {
         water: { name: 'pure water (per metre)', s: [0.34, 0.057, 0.0092], max: 40, unit: 'm' },
@@ -1248,14 +1291,12 @@ expect(near(__c, mul(mul(sky([0, 0, -1]), 0.9216), [1, Math.exp(-2), Math.exp(-2
     { type: 'callout', kind: 'nerd', title: 'Rainbows are missing too', html: `<p>We used one index of refraction for all three colours. In reality n depends on the wavelength: crown glass has about 1.53 for violet and 1.51 for red. That small difference, called [[dispersion]], fans white light out into a rainbow in a prism, a raindrop or a diamond ("fire"). Capturing it needs a renderer that tracks wavelengths instead of RGB, which you will build in the GPU part of the course.</p>` },
 
     { type: 'recap', items: [
-      'A mirror keeps the sideways part of a ray and flips the part along the normal: r = d − 2(d · n)n.',
-      'Mirrors and glass have no colour of their own; trace() calls itself to find what they see, and a depth limit stops the [[recursion]].',
-      '[[snell\'s law]] n₁ sin θ₁ = n₂ sin θ₂ bends rays; from dense to light material beyond the [[critical angle]] there is [[total internal reflection]].',
+      '[[snell\'s law]] n₁ sin θ₁ = n₂ sin θ₂ bends rays; going from the higher index to the lower (glass or water into air) beyond the [[critical angle]] there is [[total internal reflection]].',
       'The [[fresnel equations]] give the reflected fraction; [[schlick\'s approximation]] F0 + (1 − F0)(1 − cos θ)⁵ is close and cheap. Glass reflects 4% head-on and almost 100% at grazing angles.',
       'Glass = F · reflected + (1 − F) · refracted, both traced recursively: the [[whitted ray tracer]] of 1980.',
       'Coloured glass absorbs along the path: multiply by e^(−σ·distance) ([[beer-lambert law]]).',
     ] },
-    { type: 'text', html: `<p><b>Next: the physics of light.</b> Your renderer is now a classic ray tracer, and it is completely deterministic: perfect mirrors, perfect glass, point-sized lights, an ambient fake. Real light is messier and more beautiful: soft shadows, blurry reflections, colour bleeding from a red wall onto a white floor, caustics under the glass ball. To get them we need two new ideas: how light is actually measured, and how to add up infinitely many light paths using randomness. That is the next part of the course, and it turns this ray tracer into a path tracer.</p>` },
+    { type: 'text', html: `<p><b>Next: the physics of light.</b> Your renderer is now a classic ray tracer. It is completely deterministic: no randomness anywhere, so the same scene always gives exactly the same image. And everything in it is ideal: perfect mirrors, perfect glass, point-sized lights, an ambient fake. Real light is messier and more beautiful: soft shadows, blurry reflections, colour bleeding from a red wall onto a white floor, caustics under the glass ball. To get them we need two new ideas: how light is actually measured, and how to add up infinitely many light paths using randomness. That is the next part of the course, and it turns this ray tracer into a path tracer.</p>` },
   ],
 });
 }

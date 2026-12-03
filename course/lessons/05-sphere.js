@@ -1,8 +1,8 @@
 {
 Course.glossary({
-  'quadratic equation': 'An equation of the form a·t² + b·t + c = 0. It has at most two solutions, given by the formula from school: t = (−b ± √(b² − 4ac)) / 2a.',
-  'discriminant': 'The part under the square root in the quadratic formula. Negative: no solutions (the ray misses). Zero: one (it grazes). Positive: two (it enters and leaves).',
-  'normal': 'The unit vector sticking straight out of a surface at a point, perpendicular to it. Lighting depends on the angle between the light and the normal. For a sphere: (p − centre) / radius.',
+  'quadratic equation': 'An equation in which the unknown appears squared, such as t² + 2b·t + c = 0. Its graph is a U-shaped curve that can cross zero twice, touch it once or stay above it, so there are two, one or no solutions. For a ray and a sphere they are t = −b − √(b² − c) and t = −b + √(b² − c).',
+  'discriminant': 'The number under the square root in the solution of a quadratic equation; for a ray and a sphere, h = b² − c. Negative: no solutions (the ray misses). Zero: one (it grazes). Positive: two (it enters and leaves).',
+  'normal': 'A unit vector perpendicular to a surface at a point, pointing out of the surface. It tells which way the surface faces, and lighting depends on the angle between the light and the normal. For a sphere: (p − centre) / radius.',
   'epsilon': 'A tiny tolerance used instead of an exact comparison with zero, because computer arithmetic is slightly inexact. In this course a ray hit must have t > 1e-4.',
   'shadow acne': 'Speckles of false shadow on a surface, caused by a ray that starts on the surface and, due to rounding, hits that same surface again at t ≈ 0.000001.',
   'floating-point number': 'How computers store real numbers: about 7 significant digits in 32-bit floats (GPUs), about 16 in 64-bit doubles (JavaScript numbers). Everything in between gets rounded.',
@@ -32,15 +32,14 @@ function sky(d) {
 
 const SPHERE_SRC = `function hitSphere(o, d, sphere) {
   const oc = sub(o, sphere.center);
-  const a = dot(d, d);                  // 1 when d is normalized
-  const b = dot(oc, d);
+  const b = dot(oc, d);                 // d must be unit length
   const c = dot(oc, oc) - sphere.radius * sphere.radius;
-  const h = b * b - a * c;              // the discriminant
+  const h = b * b - c;                  // the discriminant
   if (h < 0) return Infinity;           // the line misses the sphere
   const s = Math.sqrt(h);
-  let t = (-b - s) / a;                 // nearer root first
+  let t = -b - s;                       // nearer root first
   if (t > 1e-4) return t;
-  t = (-b + s) / a;                     // origin inside the sphere: use the far root
+  t = -b + s;                           // origin inside the sphere: use the far root
   if (t > 1e-4) return t;
   return Infinity;                      // both roots behind the origin
 }`;
@@ -66,7 +65,7 @@ Course.lesson({
   summary: 'Where does a ray hit a ball? School algebra gives a quadratic equation, and its two roots tell you everything: miss, graze, enter, start inside, or look away.',
   goals: [
     'derive the ray–sphere intersection from |p − C|² = r²',
-    'read the [[discriminant]]: miss, tangent, two hits, and know which root to use',
+    'read the [[discriminant]]: miss, graze, two hits, and know which root to use',
     'handle a ray starting inside a sphere and rays pointing away from it',
     'explain why we use t > [[epsilon]] and what [[shadow acne]] is',
     'compute the surface [[normal]] and render normals, many spheres and a [[depth map]]',
@@ -126,7 +125,7 @@ Course.lesson({
     { type: 'h', text: 'A ray against the ball' },
     { type: 'text', html: `<p>The ray gives us points p(t) = o + t·d. The question “where does the ray hit the sphere?” becomes: <b>for which t is p(t) on the sphere?</b> In other words, for which t does the test above come out as exactly 0 = (p(t) − C)·(p(t) − C) − r²?</p>
 <p>Slide t and watch that number. The plot under the picture records it for every t you visit.</p>` },
-    { type: 'widget', title: 'Slide along the ray', caption: 'Slide t to move the violet point p(t) along the ray. Bottom: the squared distance minus r² for every t: positive outside the ball, negative inside, zero exactly on the surface. Drag o (white), the direction (blue handle) and the centre C (blue) to change the setup. Find the two t where the curve crosses zero.', setup(el, api) {
+    { type: 'widget', title: 'Slide along the ray', caption: 'Slide t to move the violet point p(t) along the ray. Bottom: the squared distance minus r² for every t: positive outside the ball, negative inside, zero exactly on the surface. Drag the start of the ray, the direction (blue handle on the ray) and the centre C (blue) to change the setup. Find the two t where the curve crosses zero.', setup(el, api) {
       const st = { o: [-2.2, -0.55], ang: 0.16, c: [1.0, 0.1], r: 1.8, t: 1.5 };
       const TMIN = -0.5, TMAX = 6.5;
       let U = 30, X0 = 0, Y0 = 0, TH = 200;
@@ -187,14 +186,16 @@ Course.lesson({
       }
       upd();
     } },
-    { type: 'text', html: `<p>Whatever you drag, the curve has the same U shape: high far away, lowest somewhere in the middle, and if the ray passes through the ball it dips below zero and crosses zero exactly twice, once going in, once coming out. A U-shaped curve like that is the graph of a [[quadratic equation]], the a·t² + b·t + c from school. That is good news: we do not have to slide t to find the zero crossings, a formula gives them directly. Click through to see where the quadratic comes from:</p>` },
+    { type: 'text', html: `<p>Whatever you drag, the curve has the same U shape: high far away, lowest somewhere in the middle, and if the ray passes through the ball it dips below zero and crosses zero exactly twice, once going in, once coming out.</p>
+<p>That U shape appears whenever the unknown is squared, and here t gets squared. An equation with a squared unknown is called a [[quadratic equation]]. You may half remember them from school; you do not need to, because the steps below rebuild everything from the ball and the ray. The good news: we do not have to slide t to find the zero crossings, a formula gives them directly.</p>` },
     { type: 'steps', title: 'From a ball and a ray to a quadratic equation', items: [
       { title: 'Substitute the ray', html: '<p>Replace p with the ray point: <code>(o + t·d − C) · (o + t·d − C) = r²</code>. The only unknown is the number t.</p>' },
       { title: 'Name the offset', html: '<p>Let <code>oc = o − C</code>, the arrow from the centre to the ray origin. Then <code>(oc + t·d) · (oc + t·d) = r²</code>.</p>' },
-      { title: 'Expand', html: '<p>The dot product expands like (x + y)² = x² + 2xy + y²:</p><p><code>(d·d)·t² + 2·(oc·d)·t + oc·oc = r²</code>.</p><p>This works because the dot product distributes over addition and (t·d)·(t·d) = t²·(d·d).</p>' },
-      { title: 'It is a quadratic', html: '<p>Move r² to the left: <code>a·t² + 2b·t + c = 0</code> with</p><p><code>a = d·d</code>, <code>b = oc·d</code>, <code>c = oc·oc − r²</code>.</p><p>Three plain numbers. A [[quadratic equation]] in t, the one from school.</p>' },
-      { title: 'Solve it', html: '<p>School formula for A·t² + B·t + C = 0 is t = (−B ± √(B² − 4AC)) / 2A. Here B = 2b, so the 2s and 4s cancel:</p><p><code>t = (−b ± √(b² − a·c)) / a</code>.</p>' },
-      { title: 'Unit direction', html: '<p>Our directions are normalized, so a = d·d = 1 and it gets even simpler:</p><p><code>t = −b ± √h</code>, where <code>h = b² − c</code>.</p><p>Two candidate distances: −b − √h (nearer) and −b + √h (farther). They are where the ray enters and leaves the ball.</p>' },
+      { title: 'Expand', html: '<p>Multiply the brackets out. The dot product multiplies out like ordinary numbers do (lesson 3), so this is the pattern (x + y)² = x² + 2xy + y² with x = oc and y = t·d:</p><p><code>oc·oc + 2·t·(oc·d) + t²·(d·d) = r²</code>.</p><p>The number t can be pulled out of a dot product: oc·(t·d) = t·(oc·d), and (t·d)·(t·d) = t²·(d·d).</p>' },
+      { title: 'Use the unit direction', html: '<p>Our ray directions always have length 1, and a vector dotted with itself is its length squared, so <code>d·d = 1</code>. Move r² to the left and put the t² term first:</p><p><code>t² + 2·(oc·d)·t + (oc·oc − r²) = 0</code>.</p><p>Give the two numbers we can compute short names, <code>b = oc·d</code> and <code>c = oc·oc − r²</code>:</p><p><code>t² + 2b·t + c = 0</code>.</p><p>This is our [[quadratic equation]]. b and c are plain numbers; t is the only unknown.</p>' },
+      { title: 'Make t appear only once', html: '<p>The trouble is that t appears twice, as t² and as t. One trick fixes that. Look at <code>(t + b)² = t² + 2b·t + b²</code>: it starts exactly like our equation. So move c to the right, <code>t² + 2b·t = −c</code>, and add b² to both sides:</p><p><code>t² + 2b·t + b² = b² − c</code>, &nbsp; which is &nbsp; <code>(t + b)² = b² − c</code>.</p><p>Now t appears once. Call the right side <code>h = b² − c</code>.</p>' },
+      { title: 'Take the square root', html: '<p><code>(t + b)² = h</code> asks: which number, squared, gives h? If h is positive there are two: √h and −√h (both 3² and (−3)² are 9). So t + b = −√h or t + b = √h. Subtract b:</p><p><code>t = −b − √h</code> &nbsp; or &nbsp; <code>t = −b + √h</code>.</p><p>People write both at once as <code>t = −b ± √h</code>; ± is read “plus or minus”. These are the two places where the ray’s line crosses the sphere: −b − √h is the nearer one (going in), −b + √h the farther one (coming out). If h is negative, no number squared gives it, so there is no crossing at all.</p>' },
+      { title: 'Check with numbers', html: '<p>A ray from o = (0, 0, 0) straight ahead, d = (0, 0, −1), and a ball of radius 1 centred 5 units ahead, C = (0, 0, −5). We expect to hit its near side at 5 − 1 = 4 and to leave at 5 + 1 = 6.</p><p>oc = o − C = (0, 0, 5). &nbsp; b = oc·d = 5·(−1) = −5. &nbsp; c = oc·oc − r² = 25 − 1 = 24. &nbsp; h = b² − c = 25 − 24 = 1.</p><p>t = −b ± √h = 5 ± 1: <b>4 and 6</b>.</p>' },
     ] },
     { type: 'math', formula: `oc = o − <span class="hb">C</span>      b = oc · d      c = oc · oc − r²
 
@@ -205,12 +206,13 @@ t₁ = −b − √h     t₂ = −b + √h    (t₁ ≤ t₂)`, legend: [
       ['c', 'squared distance from origin to centre, minus r². Negative means the origin is inside the sphere'],
       ['h', 'the [[discriminant]]; its sign decides whether there are 0, 1 or 2 hits'],
       ['t₁, t₂', 'distances along the ray to the entry and exit points'],
-    ], caption: 'This is the version for a unit-length d. For any d, use a = d·d: t = (−b ± √(b² − a·c)) / a.' },
-    { type: 'callout', kind: 'nerd', title: 'The “half-b” trick', html: `<p>Most textbooks write B = 2(oc·d) and carry the 2s and 4s around. Using b = oc·d (half of B) cancels them before any code runs: one multiplication fewer per ray, and the formulas read more cleanly. With millions of rays per second, ray tracers are obsessive about such details.</p>` },
+    ], caption: 'Only valid for a unit-length d: the derivation used d·d = 1. <code>cameraRay</code> normalizes its direction, and every ray you build later must do the same.' },
+    { type: 'callout', kind: 'nerd', title: 'The school formula and the “half-b” trick', html: `<p>School writes a quadratic as a·t² + B·t + c = 0 and gives the solution t = (−B ± √(B² − 4ac)) / 2a. It comes from the same trick, done once for any a, B and c. Ours has a = d·d = 1 and B = 2b. Put them in: t = (−2b ± √(4b² − 4c)) / 2 = −b ± √(b² − c). The same answer.</p>
+<p>Naming b as <i>half</i> of B is what made the 2s and 4s vanish before any code runs; ray tracers, with millions of rays per second, like that. If d is not unit length, a = d·d stays in: t = (−b ± √(b² − a·c)) / a.</p>` },
 
     { type: 'h', text: 'The discriminant: miss, graze or pass through' },
     { type: 'text', html: `<p>Before any formula: whether a ray hits a ball depends on one distance. Every line has a point where it comes closest to the centre. If that closest point is nearer than r, the line goes through the ball; if it is farther, it misses. Drag the ray and the circle and compare the violet distance with r.</p>` },
-    { type: 'widget', title: 'Ray against circle, live', caption: 'A 2D slice through the sphere. Drag the white origin, the blue direction handle, the circle’s centre and the violet radius handle. The violet dashed line is the closest approach. Bottom: the same curve as before, f(t) = t² + 2bt + c; its zero crossings are the hit distances. Use “show” to add the numbers one step at a time.', setup(el, api) {
+    { type: 'widget', title: 'Ray against circle, live', caption: 'A 2D slice through the sphere. Drag the origin o, the blue direction handle, the circle’s centre and the violet radius handle. The violet dashed line is the closest approach. Bottom: the same curve as before, f(t) = t² + 2bt + c; its zero crossings are the hit distances. Use “show” to add the numbers one step at a time.', setup(el, api) {
       const st = { o: [-4.2, -0.7], ang: 0.12, c: [1.4, 0.2], r: 1.6, show: 'dist' };
       const EPS = 1e-4;
       let U = 30, X0 = 0, Y0 = 0, TH = 200;
@@ -299,7 +301,7 @@ t₁ = −b − √h     t₂ = −b + √h    (t₁ ≤ t₂)`, legend: [
         if (st.show === 'h') { r.innerHTML = l1 + '<br>' + l2; return; }
         const verdict = {
           miss: '<b>miss</b>: h &lt; 0, the line passes farther than r from the centre',
-          tangent: '<b>tangent</b>: h ≈ 0, the ray just grazes the sphere',
+          tangent: '<b>graze</b>: h ≈ 0, the ray just touches the sphere',
           two: `<b>hit at t₁ = ${s.t1.toFixed(2)}</b>: the ray enters at t₁ and leaves at t₂`,
           inside: `<b>origin inside</b>: t₁ &lt; 0 is behind us, so the hit is t₂ = ${s.t2.toFixed(2)}`,
           behind: '<b>sphere behind</b>: both roots are negative, nothing in front of the ray',
@@ -309,11 +311,11 @@ t₁ = −b − √h     t₂ = −b + √h    (t₁ ≤ t₂)`, legend: [
       }
       upd();
     } },
-    { type: 'text', html: `<p>Switch “show” to step 2. The number h under the square root in our formula, h = b² − c, turns out to be exactly r² minus the squared closest distance. So its sign answers the question the picture answered: does the line come closer than r? On the curve below, −h is the depth of the lowest point: the curve dips below zero exactly when h is positive.</p>` },
+    { type: 'text', html: `<p>Switch “show” to step 2. The number h under the square root in our formula, h = b² − c, turns out to be exactly r² minus the squared closest distance. So its sign answers the question the picture answered: does the line come closer than r? That is why h has a name, the [[discriminant]]: it discriminates, tells apart, a hit from a miss. On the curve below, −h is the depth of the lowest point: the curve dips below zero exactly when h is positive.</p>` },
     { type: 'math', formula: `h = <span class="hl">r²</span> − <span class="hb">(closest distance from C to the line)²</span>`, legend: [
       ['h &gt; 0', 'the line passes closer to the centre than r: it pierces the sphere at two points'],
-      ['h = 0', 'the line just touches the sphere: one point, a tangent'],
-      ['h &lt; 0', 'the line passes farther than r: no real square root, no hit'],
+      ['h = 0', 'the line just touches the sphere at one point: a graze. (Geometry calls such a line a tangent; here the word only means “touching”, not the tan of lesson 4)'],
+      ['h &lt; 0', 'the line passes farther than r: no number squared gives a negative h, so there is no √h and no hit'],
       ['√h', 'half the length of the chord the line cuts through the ball. t₁ and t₂ sit √h before and after the closest point (step 3 in the widget)'],
     ] },
     { type: 'callout', kind: 'nerd', title: 'Why h = r² − dist²', html: `<p>The ray comes closest to the centre at t = −b (b = oc·d is how far the origin sits along the ray’s direction from the centre). The centre, the origin and that closest point form a right triangle with hypotenuse |oc| and one leg |b|, so by Pythagoras the other leg, the closest distance, satisfies dist² = |oc|² − b². Substitute c = |oc|² − r²: h = b² − c = b² − |oc|² + r² = r² − dist².</p>` },
@@ -352,7 +354,7 @@ t₁ = −b − √h     t₂ = −b + √h    (t₁ ≤ t₂)`, legend: [
 <p>Two roots, t₁ ≤ t₂. Only positive t is in front of the ray. That leaves three cases <span class="nw">(see <button type="button" class="figref" data-fig="root-cases">the figure</button>),</span> and every one of them happens in a real renderer:</p>` },
     { type: 'table', head: ['roots', 'situation', 'answer'], rows: [
       ['0 &lt; t₁ ≤ t₂', 'the sphere is in front: the ray enters at t₁, exits at t₂', 't₁'],
-      ['t₁ &lt; 0 &lt; t₂', 'the origin is <b>inside</b> the sphere (a ray travelling through glass, lesson 8)', 't₂'],
+      ['t₁ &lt; 0 &lt; t₂', 'the origin is <b>inside</b> the sphere (a ray travelling through glass, lesson 9)', 't₂'],
       ['t₁ ≤ t₂ &lt; 0', 'the whole sphere is <b>behind</b> the origin', 'miss (Infinity)'],
     ], caption: 'Check t₁ first, because it is nearer. Only if t₁ is not in front, try t₂.' },
     { type: 'text', html: `<p>One more rule, explained right after the exercise: “in front” means <b>t &gt; 1e-4</b> (0.0001), not t &gt; 0.</p>` },
@@ -364,7 +366,7 @@ t₁ = −b − √h     t₂ = −b + √h    (t₁ ≤ t₂)`, legend: [
 <p>The render already uses it: orange where the ray hits the sphere, sky elsewhere. Your camera from lesson 4 is in the prelude.</p>`,
       starter: `function hitSphere(o, d, sphere) {
   const oc = sub(o, sphere.center);
-  // TODO: b, c and the discriminant h  (d is unit length, so a = 1)
+  // TODO: b, c and the discriminant h  (d is unit length)
   // TODO: h < 0  ->  Infinity
   // TODO: try t = -b - sqrt(h), then t = -b + sqrt(h); accept only t > 1e-4
   return Infinity;
@@ -394,7 +396,7 @@ render((x, y) => {
         'Then the same with <code>t = -b + s</code>, and finally <code>return Infinity</code>.',
       ],
       slots: [
-        { find: `  // TODO: b, c and the discriminant h  (d is unit length, so a = 1)`, options: [
+        { find: `  // TODO: b, c and the discriminant h  (d is unit length)`, options: [
           'const b = dot(oc, d);\nconst c = dot(oc, oc) - sphere.radius * sphere.radius;\nconst h = b * b - c;',
           'const b = dot(oc, d);\nconst c = dot(oc, oc) - sphere.radius * sphere.radius;\nconst h = b * b - 4 * c;',
           'const b = dot(sub(sphere.center, o), d);\nconst c = dot(oc, oc) - sphere.radius * sphere.radius;\nconst h = b * b - c;',
@@ -420,7 +422,7 @@ expect(hitSphere([0, 0, -4], [0, 0, 1], S) === Infinity, 'a ray starting exactly
 const f = lastRender();
 expect(near(f(Math.floor(width / 2), Math.floor(height / 2)), [1, 0.5, 0.15]), 'the centre pixel shows the sphere');`,
     },
-    { type: 'callout', kind: 'history', title: 'The first ray-traced spheres', html: `<p><b>Arthur Appel</b> at IBM cast rays from the eye to decide visibility and shadows in 1968. In 1980 <b>Turner Whitted</b> at Bell Labs published “An Improved Illumination Model for Shaded Display” with an image of reflective and glass spheres over a checkerboard. The 512 × 512 image took about 74 minutes on a VAX-11/780. Your browser just did a 320 × 180 silhouette in a few milliseconds.</p>` },
+    { type: 'callout', kind: 'history', title: 'The first ray-traced spheres', html: `<p><b>Arthur Appel</b> at IBM cast rays from the eye to decide visibility and shadows in 1968. In 1980 <b>Turner Whitted</b> at Bell Labs published “An Improved Illumination Model for Shaded Display” with an image of reflective and glass spheres over a checkerboard. The 640 × 480 image took 74 minutes on a VAX-11/780. Your browser just did a 320 × 180 silhouette in a few milliseconds.</p>` },
 
     { type: 'h', text: 'Why 1e-4 and not 0' },
     { type: 'text', html: `<figure class="tfig" data-fig="self-hit"><svg viewBox="2 7 216 121" role="img" aria-label="A close-up of the ball's surface: the stored hit point lies a hair inside, so the bounce ray from it crosses the same surface again right away.">
@@ -514,10 +516,10 @@ expect(near(f(Math.floor(width / 2), Math.floor(height / 2)), [1, 0.5, 0.15]), '
       }
       paint(); upd();
     } },
-    { type: 'callout', kind: 'nerd', title: 'How many digits do we really have?', html: `<p>A 32-bit float has a 24-bit mantissa: about 7 significant decimal digits. Near 1.0, neighbouring floats are 1.2·10⁻⁷ apart; near 100 they are 7.6·10⁻⁶ apart. So a hit point 100 units from the origin can be off by several millionths, and the epsilon must be bigger than that. JavaScript numbers are 64-bit (about 16 digits), so our CPU tracer suffers less, but the GPU version (lesson 15) uses 32-bit floats. That is why the widget rounds to 32 bits with <code>Math.fround</code>.</p>
+    { type: 'callout', kind: 'nerd', title: 'How many digits do we really have?', html: `<p>A 32-bit float has a 24-bit mantissa: about 7 significant decimal digits. Near 1.0, neighbouring floats are 1.2·10⁻⁷ apart; near 100 they are 7.6·10⁻⁶ apart. So a hit point 100 units from the origin can be off by several millionths, and the epsilon must be bigger than that. JavaScript numbers are 64-bit (about 16 digits), so our CPU tracer suffers less, but the GPU version (lesson 17) uses 32-bit floats. That is why the widget rounds to 32 bits with <code>Math.fround</code>.</p>
 <p>Production renderers avoid a fixed epsilon: they push the new ray’s origin slightly off the surface along the normal, by an amount scaled to the size of the coordinates. We will use the simple t &gt; 1e-4 throughout.</p>` },
-    { type: 'callout', kind: 'warn', title: 'Two more numerical traps', html: `<p><b>Huge spheres.</b> A classic trick makes a ground from a sphere of radius 1000. Then c = |oc|² − r² subtracts two numbers near a million, and in 32-bit floats only about one digit survives: the floor gets noisy. Fine in JavaScript, bad on the GPU; lesson 6 gives us a real plane.</p>
-<p><b>Cancellation in −b + √h.</b> When b is large and h ≈ b², the far root subtracts two nearly equal numbers. The robust version computes q = −b − sign(b)·√h, then t = q / a and t = c / q. We do not need it at our scales, but now you know why some code looks stranger than the school formula.</p>` },
+    { type: 'callout', kind: 'warn', title: 'Two more numerical traps', html: `<p><b>Huge spheres.</b> A classic trick makes a ground from a sphere of radius 1000. Then c = |oc|² − r² subtracts two numbers near a million, and a 32-bit float can hold such numbers only in steps of about 0.06. The hit distance on that ground comes out tens of times less precise than on a small ball, sometimes wrong by more than our epsilon, and the speckles are back. Fine in JavaScript, bad on the GPU; lesson 6 gives us a real plane.</p>
+<p><b>Cancellation.</b> When h is almost b², one of the two roots −b ± √h subtracts two nearly equal numbers and loses most of its digits. The robust version computes q = −b − sign(b)·√h (sign(b) is +1 or −1), which never subtracts, and takes the two roots as q and c / q. We do not need it at our scales, but now you know why some code looks stranger than our formula.</p>` },
 
 
     { type: 'h', text: 'Normals: which way the surface faces' },
@@ -702,7 +704,7 @@ expect(near(f(cx, cy), add(mul(p, 0.5), 0.5), 0.01), 'the centre pixel shows its
     } },
     { type: 'code', id: 'many-spheres', title: 'A row of balls on a giant ball', canvas: [320, 180], prelude: CAMERA_SRC + '\n\n' + SPHERE_SRC,
       task: `<p>Write <code>nearestSphere(spheres, o, d)</code>: loop over the array, call <code>hitSphere</code> on each, and return <code>{ t, sphere }</code> for the smallest t, or <code>null</code> if every sphere is missed.</p>
-<p>The render shows normals. The “ground” is the classic trick: a sphere of radius 1000 whose top is at y = 0. Its normals all point up, so it comes out flat green-blue.</p>`,
+<p>The render shows normals. The “ground” is the classic trick: a sphere of radius 1000 whose top is at y = 0. Its normals all point almost straight up, n ≈ (0, 1, 0), so it comes out a flat light green, (0.5, 1, 0.5).</p>`,
       starter: `function nearestSphere(spheres, o, d) {
   let best = null;
   for (const s of spheres) {
@@ -777,7 +779,7 @@ expect(nearestSphere([], [0, 0, 0], [0, 0, -1]) === null, 'an empty scene return
     { type: 'h', text: 'Seeing distance: a depth map' },
     { type: 'text', html: `<p>One more debug picture that every renderer developer uses: show the distance itself. A [[depth map]] maps the hit t to a grey level: near is white, far is black. It shows at a glance whether the geometry is where you think it is. Games store exactly this per pixel (a depth buffer) to decide what is in front.</p>
 <p>We need a rule that turns a distance t into a grey level: pick a <i>near</i> distance that should be white and a <i>far</i> distance that should be black, and slide linearly in between. The same distance can also fake haze: the farther the light travels through air, the more of it is replaced by the sky’s colour. Slide t and both rules below.</p>` },
-    { type: 'widget', title: 'Distance to grey, distance to haze', caption: 'Top bar: the grey each distance t gets in the depth map. Middle bar: an orange surface seen through haze at each distance. Bottom: both curves against t. Slide t (the white marker), move near and far, change the haze density.', setup(el, api) {
+    { type: 'widget', title: 'Distance to grey, distance to haze', caption: 'Top bar: the grey each distance t gets in the depth map. Middle bar: an orange surface seen through haze at each distance. Bottom: both curves against t. Slide t (the vertical marker), move near and far, change the haze density.', setup(el, api) {
       const V = api.v, TMAX = 20, SURF = [0.95, 0.45, 0.15], SKYC = [0.75, 0.84, 0.96];
       const st = { t: 6, near: 2, far: 14, dens: 0.06 };
       const grey = t => Math.max(0, Math.min(1, (st.far - t) / (st.far - st.near)));
@@ -830,14 +832,15 @@ expect(nearestSphere([], [0, 0, 0], [0, 0, -1]) === null, 'an empty scene return
       }
       upd();
     } },
-    { type: 'text', html: `<p>The haze curve is an exponential: every extra unit of distance lets through the same <i>fraction</i> of what was left (with density 0.06, about 94%), so the surface fades fast at first and then ever more slowly. The same law describes light in smoke, water and tinted glass; you will meet it again with volumes.</p>` },
+    { type: 'text', html: `<p>The haze curve is an exponential: every extra unit of distance lets through the same <i>fraction</i> of what was left (with density 0.06, about 94%), so the surface fades fast at first and then ever more slowly. The formula writes that with e, a fixed number of about 2.718 (as fixed as π): e^(−density · t) is e to the power −density · t, in code <code>Math.exp(-density * t)</code>. It is 1 at t = 0 and falls towards 0 as t grows. Lesson 9 comes back to this law for coloured glass.</p>` },
     { type: 'math', formula: `grey = clamp( (<span class="hl">far</span> − t) / (<span class="hl">far</span> − <span class="hb">near</span>), 0, 1 )
 
 fog:  colour = mix( surface, sky, 1 − e^(−density · t) )`, legend: [
       ['t', 'distance to the hit (Infinity for the sky, which gives 0: black)'],
       ['near, far', 'the distances that map to white (1) and black (0)'],
       ['clamp', 'cut values below 0 to 0 and above 1 to 1'],
-      ['e^(−density·t)', 'how much of the surface’s light survives travelling t through haze. The same exponential law (Beer–Lambert) describes light in smoke, water and tinted glass'],
+      ['e^(−density·t)', 'the share of the surface’s light that survives travelling t through haze: 1 at t = 0, falling towards 0. e ≈ 2.718; in code <code>Math.exp(-density * t)</code>. The same law (Beer–Lambert) describes light in smoke, water and tinted glass'],
+      ['mix(a, b, s)', 'a·(1 − s) + b·s, as in lesson 4: s = 0 gives the surface colour, s = 1 gives pure sky'],
     ] },
     { type: 'code', id: 'depth', title: 'Depth map and fog', canvas: [320, 180], prelude: CAMERA_SRC + '\n\n' + SPHERE_SRC + '\n\n' + NEAREST_SRC,
       task: `<p>Write <code>depthGray(t, near, far)</code>: 1 at <code>near</code>, 0 at <code>far</code>, linear in between, clamped to 0…1 outside. A miss (<code>Infinity</code>) must give 0.</p>
@@ -909,7 +912,7 @@ expect(depthGray(Infinity, 2, 10) === 0, 'a miss (t = Infinity) is black, not Na
 
     { type: 'recap', items: [
       'A sphere is |p − C|² = r². Plugging in the ray gives the [[quadratic equation]] t² + 2bt + c = 0 with b = oc·d, c = oc·oc − r².',
-      'The [[discriminant]] h = b² − c = r² − (closest distance)². h &lt; 0 miss, h = 0 graze, h &gt; 0 two hits at −b ∓ √h.',
+      'The [[discriminant]] h = b² − c = r² − (closest distance)². h &lt; 0 miss, h = 0 graze, h &gt; 0 two hits at t = −b − √h and t = −b + √h. All of it assumes |d| = 1.',
       'Use t₁ if it is in front, else t₂ (origin inside), else miss. Return Infinity for a miss so “nearest” is a plain comparison.',
       'Compare with t &gt; 1e-4, not t &gt; 0: rounding would otherwise make rays hit their own surface ([[shadow acne]]).',
       'The sphere [[normal]] is (p − C) / r. Displaying n·0.5 + 0.5 is the universal debug view.',

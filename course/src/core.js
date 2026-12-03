@@ -378,7 +378,7 @@ uniform vec4 iMouse;
 #define PI 3.14159265359
 uint _seed;
 uint _pcg(uint v) { uint s = v * 747796405u + 2891336453u; uint w = ((s >> ((s >> 28u) + 4u)) ^ s) * 277803737u; return (w >> 22u) ^ w; }
-float random() { _seed = _pcg(_seed); return float(_seed) * (1.0 / 4294967296.0); }
+float random() { _seed = _pcg(_seed); return float(_seed >> 8u) * (1.0 / 16777216.0); }
 `;
 const GLSL_POST = `
 uniform sampler2D _prev;
@@ -517,13 +517,14 @@ function GLRunner(canvas, block, on) {
     for (let i = 0; i < spf && frame < maxFrames; i++) draw();
     statFrames += spf;
     if (!probed && block.probes && frame >= (block.probeFrame || 1)) { probed = true; on('probe', readProbes()); }
-    if (now - lastStat > 500) {
+    if (!lastStat) lastStat = now;
+    else if (now - lastStat > 500) {
       on('status', accum ? `${frame.toLocaleString()} samples per pixel · ${(statFrames * 1000 / (now - lastStat || 1)).toFixed(0)} /s` : `frame ${frame.toLocaleString()} · ${(statFrames * 1000 / (now - lastStat || 1)).toFixed(0)} fps`);
       lastStat = now; statFrames = 0;
     }
     if (frame >= maxFrames) { on('status', `Done: ${frame.toLocaleString()} samples per pixel`); running = false; return; }
     if (accum || block.animate || frame < 2) raf = requestAnimationFrame(loop);
-    else running = false;
+    else { on('status', 'Drawn on the GPU'); running = false; }
   }
   function readProbes() {
     const px = new Uint8Array(4);
@@ -1332,7 +1333,7 @@ function showHome() {
     <div class="facts"><div><b>${lessons.length}</b><span>lessons</span></div><div><b>${counts.code}</b><span>coding exercises</span></div><div><b>${counts.wid}</b><span>experiments</span></div><div><b>${counts.quiz}</b><span>quizzes</span></div></div></div>`;
   const stage = h('div', 'hero-stage');
   hero.append(stage);
-  const cap = h('div', 'hero-cap', '<span>This is real light simulation: rays leave the lamp, bounce off walls, reflect in a mirror and split into colours in a prism and a lens. By lesson 18 you will understand every line that makes this. Drag the lamp.</span><span id="hc">0 rays</span>');
+  const cap = h('div', 'hero-cap', '<span>This is real light simulation: rays leave the lamp, bounce off walls, reflect in a mirror and split into colours in a prism and a lens. By lesson 20 you will understand every line that makes this. Drag the lamp.</span><span id="hc">0 rays</span>');
   hero.append(cap);
   mainEl.append(hero);
   lightRoom(stage, { onCount: n => { const e = $('#hc'); if (e) e.textContent = n.toLocaleString() + ' light paths'; } });

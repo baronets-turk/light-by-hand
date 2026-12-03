@@ -3,18 +3,18 @@ Course.glossary({
   'albedo': 'The fraction of light a surface reflects, per colour channel. 0 = black, 1 = white. Fresh snow is about 0.85, asphalt about 0.07.',
   'surface normal': 'A unit vector sticking straight out of a surface at a point, perpendicular to it. It tells the renderer which way the surface faces.',
   "lambert's cosine law": 'Light arriving at angle θ from the surface normal is spread over a patch 1 / cos θ times bigger, so each bit of surface gets cos θ times the light it would get head-on.',
-  'irradiance': 'How much light power lands on each square metre of a surface (W/m²). The quantity the cosine law and the inverse-square law talk about.',
+  'irradiance': 'How much light power lands on each square metre of a surface (W/m²). Symbol E. The quantity the cosine law and the inverse-square law talk about.',
   'directional light': 'A light so far away that all its rays are parallel and equally strong everywhere, like the sun. Described only by a direction.',
   'point light': 'An ideal light bulb: all light leaves from one point in every direction. Its light gets weaker with the square of the distance.',
   'inverse-square law': 'Light from a point spreads over a sphere whose area grows with the square of the radius, so at twice the distance each square metre gets a quarter of the light.',
   'shadow ray': 'A ray sent from a surface point towards a light. If it hits something before reaching the light, the point is in shadow.',
   'shadow acne': 'A speckled or striped pattern of false shadows caused by a shadow ray hitting the very surface it starts on, because of rounding errors.',
-  'epsilon': 'A tiny number used to step a ray off a surface (or to ignore hits closer than it), so rounding errors do not make the ray hit its own starting surface.',
+  'epsilon': 'A tiny tolerance used because computer arithmetic is slightly inexact. In this course a ray hit must have t > 1e-4 (lesson 5), and a shadow ray starts 0.001 off the surface along the normal (lesson 7), so rounding errors cannot make a ray hit the surface it starts on.',
   'ambient light': 'A constant amount of light added everywhere to stand in for light that bounced off other surfaces. A fake that path tracing replaces with the real thing.',
   'diffuse': 'Reflection that scatters light equally in all directions, so the surface looks the same from every viewpoint: matte paint, paper, chalk.',
   'specular': 'Reflection concentrated around the mirror direction: the shiny highlight on plastic, metal or wet things. Moves when you move your head.',
   'blinn-phong': 'A classic, non-physical formula for shiny highlights from the 1970s: brightness = (n · h)^shininess, with h halfway between the light and eye directions.',
-  'float32': 'A 32-bit floating-point number, the default on GPUs. It keeps about 7 significant decimal digits, so 400.00001 and 400.00002 can be the same number.',
+  'float32': 'A 32-bit floating-point number, the default on GPUs. It keeps about 7 significant decimal digits, so 400 and 400.00001 are stored as the same number.',
 });
 
 const P7_BASE = `// ---------- camera (lesson 4) ----------
@@ -47,6 +47,8 @@ function hitPlane(o, d, pl) {
   var t = dot(sub(pl.point, o), pl.normal) / denom;
   return t > 1e-4 ? t : Infinity;
 }
+// a compact slab test: dividing by d[i] = 0 gives ±Infinity or NaN, and the
+// comparisons below are false for NaN, so the parallel case needs no branch
 function hitBox(o, d, b) {
   var t0 = -Infinity, t1 = Infinity;
   for (var i = 0; i < 3; i++) {
@@ -161,7 +163,7 @@ Course.lesson({
   minutes: 60,
   summary: 'Why tilted surfaces are darker, why colours multiply, suns versus bulbs, shadow rays and their bugs, and the first images that look lit.',
   goals: [
-    'explain [[lambert\'s cosine law]] with a beam of light and compute it as max(0, n · L)',
+    'explain [[lambert\'s cosine law]] with a beam of light and compute it as max(0, n · l)',
     'multiply light colour by [[albedo]] to get the colour you see',
     'tell a [[directional light]] from a [[point light]] and apply the [[inverse-square law]]',
     'cast [[shadow ray|shadow rays]] and avoid [[shadow acne]] with an [[epsilon]]',
@@ -172,8 +174,9 @@ Course.lesson({
 <p>This lesson answers the next question: <b>how much light reaches that point, and how much of it bounces towards the eye?</b> Four small ideas do almost all the work: a cosine, a multiplication, a division by distance squared, and one extra ray.</p>` },
 
     { type: 'h', text: 'Why tilted surfaces are darker' },
-    { type: 'text', html: `<p>Hold a torch straight above a table: you get a small, bright circle. Tilt the torch: the circle stretches into a long, dimmer oval. The torch did not get weaker. The <b>same light is spread over a bigger area</b>, so each bit of table gets less.</p>
-<p>The sun does the same thing to the ground. That is the whole reason winter is cold: in winter the sun is low, its beam hits the ground at a slant, and each square metre gets a smaller share.</p>` },
+    { type: 'text', html: `<p>You met this effect in <a href="?lesson=dot-cross">lesson 3</a>, as the first job of the dot product: a beam on a tilted plank, and brightness = max(0, n · l). Every formula in this lesson is built on it, so here it is once more, slowly, and this time the thing it changes gets a name.</p>
+<p>Hold a torch straight above a table: you get a small, bright circle. Tilt the torch: the circle stretches into a long, dimmer oval. The torch did not get weaker. The <b>same light is spread over a bigger area</b>, so each bit of table gets less.</p>
+<p>The sun does the same thing to the ground. It is a large part of why winter is cold: in winter the sun stands low, its beam hits the ground at a slant, and each square metre gets a smaller share (shorter days do the rest).</p>` },
     { type: 'widget', title: 'A beam of sunlight on a tilting board', caption: 'Nine parallel rays carry the same amount of light. Drag either end of the board (or use the slider) to tilt it. The orange segment is where the beam lands: its length grows as 1 / cos θ, so the light per unit of board shrinks as cos θ.', setup(el, api) {
       const st = { deg: 35 };
       const ctl = api.controls(el);
@@ -239,25 +242,23 @@ Course.lesson({
     } },
     { type: 'steps', title: 'From a beam to a cosine', items: [
       { title: 'Same light, bigger patch', html: `<p>A beam of width <i>w</i> carries a fixed amount of light power <i>P</i>. Head-on, it covers a strip of length <i>w</i>, so each unit of length gets <i>P / w</i>.</p>` },
-      { title: 'Tilt the surface by θ', html: `<p>Measure θ between the light direction and the [[surface normal]]. The beam now lands on a strip of length <i>w / cos θ</i> (that is the hypotenuse of a right triangle whose side is <i>w</i>). In the widget at θ = 60° the orange strip is exactly twice as long as the beam is wide.</p>` },
+      { title: 'Tilt the surface by θ', html: `<p>Measure θ between the light direction and the [[surface normal]]. The beam now lands on a longer strip. Seen from the light, that strip still looks <i>w</i> wide: <i>w</i> is the strip’s shadow across the beam, <i>w = strip · cos θ</i> (lesson 3: a cosine turns a slanted length into its shadow). So <i>strip = w / cos θ</i>. In the widget at θ = 60° the orange strip is exactly twice as long as the beam is wide.</p>` },
       { title: 'Divide', html: `<p>Light per unit length = <i>P / (w / cos θ) = (P / w) · cos θ</i>. In 3D the patch stretches in one direction only, so the same factor appears for area. That is [[lambert's cosine law]].</p>` },
-      { title: 'Write cos θ with vectors', html: `<p>If <b>n</b> (the normal) and <b>L</b> (the direction towards the light) are unit vectors, their dot product is the cosine of the angle between them: <code>cos θ = dot(n, L)</code>. No trigonometry functions needed, which is why every renderer on Earth has this dot product in it.</p>` },
-      { title: 'Clamp at zero', html: `<p>If the light is behind the surface, <code>dot(n, L)</code> is negative. A surface cannot receive negative light, so we use <code>max(0, dot(n, L))</code>.</p>` },
+      { title: 'Write cos θ with vectors', html: `<p>As in lesson 3: if <b>n</b> (the normal) and <b>l</b> (the direction from the point towards the light) are unit vectors, <code>cos θ = dot(n, l)</code>. No trigonometry functions needed. If the light is behind the surface the dot product is negative; a surface cannot receive negative light, so we use <code>max(0, dot(n, l))</code>.</p>` },
     ] },
-    { type: 'math', formula: `E = E<sub>⊥</sub> · <span class="hl">max(0, n · L)</span>`, legend: [
-      ['E', 'the [[irradiance]] at the point: how much light lands on each bit of surface'],
-      ['E<sub>⊥</sub>', 'the irradiance the same light would give a surface facing it head-on'],
+    { type: 'math', formula: `E = E<sub>⊥</sub> · <span class="hl">max(0, n · l)</span>`, legend: [
+      ['E', 'the [[irradiance]] at the point: how much light lands on each bit of surface. Lesson 10 measures it properly, in watts per square metre'],
+      ['E<sub>⊥</sub>', 'the irradiance the same light would give a surface facing it head-on (⊥ is the sign for “at a right angle”)'],
       ['n', 'the unit [[surface normal]] at the point'],
-      ['L', 'the unit direction from the point towards the light'],
-      ['n · L', 'their dot product = cos θ, where θ is the angle between them'],
-    ], caption: 'Lambert’s cosine law. The only geometry in diffuse lighting.' },
-    { type: 'callout', kind: 'history', title: 'Johann Heinrich Lambert, 1760', html: `<p>Lambert, a Swiss-German polymath (he also proved that π is irrational), wrote <i>Photometria</i> in 1760, the first serious book about measuring light. It contains the cosine law, and also the idea of a perfectly matte surface that looks equally bright from every direction. Surfaces like that are still called <i>Lambertian</i>, and the shading you will write in a minute is called Lambert shading.</p>` },
+      ['l', 'the unit direction from the point towards the light (a lower-case L, as in lesson 3)'],
+      ['n · l', 'their dot product = cos θ, where θ is the angle between them'],
+    ], caption: 'Lambert’s cosine law, from his <i>Photometria</i> of 1760 (lesson 3). It is the only geometry in the lighting of a matte surface, which is why matte surfaces are called <i>Lambertian</i> and the shading you are about to write is called Lambert shading.' },
     { type: 'callout', kind: 'intuition', title: 'Why a matte ball looks round', html: `<p>On a sphere, the normal turns smoothly from facing the light to facing away. So cos θ slides smoothly from 1 to 0 across the ball. Your brain reads that smooth gradient as "round". The line where it reaches 0 is called the <i>terminator</i> (the same word astronomers use for the day–night line on the Moon).</p>` },
     { type: 'quiz', q: 'A floor faces straight up. The sun stands 30° above the horizon. Compared with the sun straight overhead, how much light lands on each square metre?', options: [
       { text: 'About 87% (cos 30°)', why: 'θ is measured from the <b>normal</b>, which points straight up. A sun 30° above the horizon is 60° away from the normal.' },
       'Half (cos 60° = 0.5)',
       { text: 'The same: sunlight is sunlight', why: 'The sunlight is just as strong, but it is spread over twice the area, like the tilted board.' },
-      { text: 'A quarter', why: 'That would be the inverse-square law for twice the distance. The sun is not farther away in the evening in any way that matters.' },
+      { text: 'A quarter', why: 'A quarter is what you get by doubling the distance to a lamp (next section). The sun is no farther away when it stands low; only the angle changes.' },
     ], answer: 1, explain: 'The angle from the vertical normal is 90° − 30° = 60°, and cos 60° = 0.5. Low winter sun: half the heating per square metre.' },
 
     { type: 'h', text: 'Albedo: what the surface keeps' },
@@ -317,12 +318,12 @@ Course.lesson({
       }, { height: 220 });
       paint(); upd();
     } },
-    { type: 'text', html: `<p>Each channel is multiplied on its own: the light's red times the surface's red, green times green, blue times blue. White light times red albedo is red. Blue light times red albedo is almost black, which is why a red car looks dark brown under the orange-blue mix of night street lights. This channel-by-channel product gets its own symbol, ⊙, and it joins the cosine from before:</p>` },
-    { type: 'math', formula: `colour = <span class="hb">albedo</span> ⊙ <span class="hl">E<sub>light</sub></span> · max(0, n · L)`, legend: [
+    { type: 'text', html: `<p>Each channel is multiplied on its own: the light's red times the surface's red, green times green, blue times blue. White light times red albedo is red. Light with no red in it (the cyan preset) times red albedo is almost black. And blue jeans turn dark and muddy under orange street lamps, whose light has almost no blue. This channel-by-channel product gets its own symbol, ⊙ (the sign drawn between the swatches above), and it joins the cosine from before:</p>` },
+    { type: 'math', formula: `colour = <span class="hb">albedo</span> ⊙ <span class="hl">E<sub>light</sub></span> · max(0, n · l)`, legend: [
       ['albedo', 'the surface colour, three numbers from 0 to 1, e.g. [0.8, 0.12, 0.08] for red paint'],
-      ['⊙', 'multiply channel by channel: [a, b, c] ⊙ [x, y, z] = [ax, by, cz]. In the runtime that is <code>mul(a, b)</code>'],
-      ['E<sub>light</sub>', 'the light colour and strength, also [r, g, b]; a white sun is [1, 1, 1]'],
-      ['max(0, n · L)', 'the cosine factor from Lambert'],
+      ['⊙', 'multiply channel by channel: [a, b, c] ⊙ [x, y, z] = [ax, by, cz]. Not the dot product: the result is still three numbers. In the runtime that is <code>mul(a, b)</code>'],
+      ['E<sub>light</sub>', 'the E<sub>⊥</sub> of the formula above, now one number per channel: the light’s colour and strength as [r, g, b]; a white sun is [1, 1, 1]'],
+      ['max(0, n · l)', 'the cosine factor from Lambert'],
     ], caption: 'Lambert shading: the colour a matte surface sends towards the eye. Values are in [[linear rgb]]; convert to the screen with gamma at the very end.' },
     { type: 'table', head: ['Surface', 'Albedo (roughly)'], rows: [
       ['Fresh snow', '0.8 – 0.9'],
@@ -333,16 +334,16 @@ Course.lesson({
       ['Asphalt', '0.05 – 0.1'],
       ['Charcoal', '0.04'],
     ], caption: 'Averages over visible light. The Moon looks white in the night sky but is as dark as worn asphalt; it only looks bright against black space. Real albedos above 0.9 are rare, so keep your material colours below that.' },
-    { type: 'callout', kind: 'nerd', title: 'Where did the 1/π go?', html: `<p>A physicist would write the light a matte surface sends towards the eye as <code>albedo / π · E</code>: the reflected light is spread over a whole hemisphere of directions, and integrating cos θ over the hemisphere gives π. In this lesson we fold that π into the light's strength (a "white" sun of <code>[1, 1, 1]</code> really means irradiance π). It only rescales every number by the same constant. The physics part of the course puts the π back in its proper place when we learn how light is measured.</p>` },
+    { type: 'callout', kind: 'nerd', title: 'Where did the 1/π go?', html: `<p>A physicist would write the light a matte surface sends towards the eye as <code>albedo / π · E</code>. The reflected light is shared out over the whole half-sphere of directions above the surface, and that sharing costs a factor π. In this lesson we fold the π into the light's strength: a "white" sun of <code>[1, 1, 1]</code> really stands for an irradiance of π. It only rescales every number by the same constant. <a href="?lesson=radiometry">Lesson 10</a> derives the π and puts it back in its proper place.</p>` },
     { type: 'code', id: 'lambert', title: 'Lambert shading under a sun', canvas: [320, 180],
       task: `<p>The scene (four objects on a floor), the camera, <code>intersect</code> and a sun are in the read-only code above. The sun is a [[directional light]]: <code>sun = { dir, color }</code>, where <code>dir</code> is the unit direction <i>towards</i> the sun.</p>
-<p>Write <code>lambert(hit, light)</code> that returns <code>albedo ⊙ light.color · max(0, n · L)</code>, where the albedo is <code>hit.obj.material.color</code>, <code>n</code> is <code>hit.n</code> and <code>L</code> is <code>light.dir</code>. Run it: the flat cut-outs turn into lit, round objects.</p>`,
+<p>Write <code>lambert(hit, light)</code> that returns <code>albedo ⊙ light.color · max(0, n · l)</code>, where the albedo is <code>hit.obj.material.color</code>, <code>n</code> is <code>hit.n</code> and <code>l</code> is <code>light.dir</code>. Run it: the flat cut-outs turn into lit, round objects.</p>`,
       prelude: P7_BASE,
       starter: `// hit   = { t, p, n, obj }   (n is a unit vector, obj.material.color is the albedo)
 // light = { dir, color }     (dir points from the surface TOWARDS the sun)
 function lambert(hit, light) {
   var albedo = hit.obj.material.color;
-  // TODO 1: cosine = n · L, but never below 0
+  // TODO 1: cosine = n · l, but never below 0
   // TODO 2: return albedo ⊙ light.color · cosine   (mul works on arrays and numbers)
   return albedo;
 }
@@ -373,7 +374,7 @@ render(function (x, y) {
         '<code>return mul(mul(albedo, light.color), Math.max(0, dot(hit.n, light.dir)));</code>',
       ],
       slots: [
-        { find: `  // TODO 1: cosine = n · L, but never below 0`, options: ['var cosine = Math.max(0, dot(hit.n, light.dir));', 'var cosine = dot(hit.n, light.dir);', 'var cosine = Math.abs(dot(hit.n, light.dir));', 'var cosine = Math.max(0, -dot(hit.n, light.dir));'] },
+        { find: `  // TODO 1: cosine = n · l, but never below 0`, options: ['var cosine = Math.max(0, dot(hit.n, light.dir));', 'var cosine = dot(hit.n, light.dir);', 'var cosine = Math.abs(dot(hit.n, light.dir));', 'var cosine = Math.max(0, -dot(hit.n, light.dir));'] },
         { find: `  // TODO 2: return albedo ⊙ light.color · cosine   (mul works on arrays and numbers)
   return albedo;`, options: ['return mul(mul(albedo, light.color), cosine);', 'return mul(add(albedo, light.color), cosine);', 'return div(mul(albedo, light.color), cosine);', 'return mul(albedo, cosine);'] },
       ],
@@ -454,15 +455,16 @@ expect(near(lambert(__h([0, 0, 1], [0.8, 0.6, 0.2]), { dir: [0, 0, 1], color: [2
         return hs;
       });
     } },
-    { type: 'text', html: `<p>Twice as high, a quarter of the light. The reason is the soap bubble: at distance <i>d</i> the bulb's light covers a sphere of area <i>4πd²</i>, and twice the radius means four times the area. That is the [[inverse-square law]]. Together with the cosine law it describes a [[point light]] completely. The only new thing compared with a sun: the direction <b>L</b> to the bulb is different for every point, so we compute it per point from the bulb position.</p>` },
-    { type: 'math', formula: `E = <span class="hl">I</span> · max(0, n · L) / <span class="hb">d²</span>        L = (pos − p) / d,   d = |pos − p|`, legend: [
+    { type: 'text', html: `<p>Twice as high, a quarter of the light. The reason is the soap bubble: at distance <i>d</i> the bulb's light covers a sphere of area <i>4πd²</i>, and twice the radius means four times the area. That is the [[inverse-square law]]. Together with the cosine law it describes a [[point light]] completely. The only new thing compared with a sun: the direction <b>l</b> to the bulb is different for every point, so we compute it per point from the bulb position.</p>` },
+    { type: 'math', formula: `E = <span class="hl">I</span> · max(0, n · l) / <span class="hb">d²</span>        l = (pos − p) / d,   d = |pos − p|`, legend: [
       ['E', 'light landing per unit area at the point p ([[irradiance]])'],
-      ['I', 'the bulb\'s strength: how much it gives a surface facing it from 1 unit away. In our code it is <code>light.power</code>, an [r, g, b] colour'],
+      ['I', 'the bulb\'s strength: the E it gives a surface facing it from 1 unit away. In our code it is <code>light.power</code>, an [r, g, b] colour'],
       ['pos', 'the bulb position'],
-      ['d', 'distance from the point to the bulb'],
-      ['L', 'unit direction from the point towards the bulb; it changes from point to point, unlike a sun'],
-    ], caption: 'A point light. Physicists call I the radiant intensity; a bulb of total power Φ that shines equally in all directions has I = Φ / 4π.' },
-    { type: 'callout', kind: 'intuition', title: 'Why photos of a room lit by one lamp look harsh', html: `<p>Halve the distance to a lamp and the light quadruples. A face 1 m from a lamp gets 4× the light of a wall 2 m behind it, so one is blown out while the other is murky. Photographers move lights far away, or bounce them off big white cards, precisely to beat the inverse-square law. And it is why the sun lights a whole landscape evenly: moving 100 m closer to something 150,000,000 km away changes nothing.</p>` },
+      ['d', 'distance from the point to the bulb: a plain number in this lesson, not the ray direction that other lessons call d'],
+      ['|pos − p|', 'the length of the arrow from p to the bulb (lesson 2)'],
+      ['l', 'unit direction from the point towards the bulb; it changes from point to point, unlike a sun'],
+    ], caption: 'A point light. Physicists call I the radiant intensity. A bulb that sends a total power Φ (the Greek letter phi) equally in all directions spreads it over the sphere of area 4πd², so I = Φ / 4π. Our field is named <code>power</code> for short, but the number in it is I.' },
+    { type: 'callout', kind: 'intuition', title: 'Why photos of a room lit by one lamp look harsh', html: `<p>Halve the distance to a lamp and the light quadruples. A face 1 m from a lamp gets 4× the light of a wall 1 m behind it (2 m from the lamp), so one is blown out while the other is murky. Photographers move lights far away, or bounce them off big white cards, precisely to beat the inverse-square law. And it is why the sun lights a whole landscape evenly: moving 100 m closer to something 150,000,000 km away changes nothing.</p>` },
     { type: 'quiz', q: 'A reading lamp is moved from 1 m above a book to 3 m above it. How much light does the page get now?', options: [
       { text: '1/3', why: 'That would be a 1/d law. The light spreads over an area, and area grows as d².' },
       '1/9',
@@ -474,8 +476,8 @@ expect(near(lambert(__h([0, 0, 1], [0.8, 0.6, 0.2]), { dir: [0, 0, 1], color: [2
     { type: 'text', html: `<p>Your first image has no shadows because nobody asked whether the light actually <i>reaches</i> the point. Ray tracing makes this question easy, and you already own the tool: <b>send another ray</b>. From the hit point, shoot a [[shadow ray]] towards the light. If it hits anything closer than the light, the point is in shadow and gets nothing from that light.</p>` },
     { type: 'steps', title: 'One pixel, with shadows', items: [
       { title: '1. Camera ray', html: `<p>Shoot a ray through the pixel. It hits the floor at <code>p</code> with normal <code>n</code>.</p>` },
-      { title: '2. Shadow ray', html: `<p>Start a new ray at <code>p</code> going towards the light: direction <code>L</code>. For a sun, the light is infinitely far; for a bulb it is <code>d = |pos − p|</code> away.</p>` },
-      { title: '3. Anything in between?', html: `<p>Call <code>intersect(scene, p, L)</code>. If it returns a hit with <code>t &lt; d</code>, something blocks the light. A hit <i>beyond</i> the bulb does not count: an object behind the lamp does not shade you.</p>` },
+      { title: '2. Shadow ray', html: `<p>Start a new ray at <code>p</code> going towards the light: direction <code>l</code>. For a sun, the light is infinitely far; for a bulb it is <code>d = |pos − p|</code> away.</p>` },
+      { title: '3. Anything in between?', html: `<p>Call <code>intersect(scene, p, l)</code>. If it returns a hit with <code>t &lt; d</code>, something blocks the light. A hit <i>beyond</i> the bulb does not count: an object behind the lamp does not shade you.</p>` },
       { title: '4. Shade', html: `<p>Blocked: this light adds nothing. Visible: add the Lambert term. With several lights, do this once per light; each light casts its own shadow.</p>` },
     ] },
     { type: 'widget', title: 'Does the blocker count?', caption: 'A floor point p (green), a ball and a bulb. The shadow ray leaves p towards the bulb. Drag the bulb, the ball and p. Put the bulb below the ball: the ray still hits the ball, but only after it has passed the bulb, so p stays lit.', setup(el, api) {
@@ -548,8 +550,9 @@ expect(near(lambert(__h([0, 0, 1], [0.8, 0.6, 0.2]), { dir: [0, 0, 1], color: [2
 <text class="halo" x="51" y="88" text-anchor="end">p</text>
 <text class="halo strong" x="51" y="125" text-anchor="end">p′</text>
 </svg><figcaption>The floor seen edge-on. p is the exact hit; p′ is the point the computer stores, a hair below the floor (the gap is hugely exaggerated). The shadow ray from p′ towards the sun hits the floor at once (red cross), so the point counts as shadowed.</figcaption></figure>
-<p>One detail is still missing: where exactly the shadow ray starts. At <code>p</code>, you would think. But computers store numbers with limited precision. On a GPU a position is usually a [[float32]], which keeps about 7 significant digits: near 400 the closest representable numbers are 0.00003 apart. So the computed hit point is almost never exactly <i>on</i> the surface: half the time it lands a hair <i>under</i> it. The shadow ray then starts inside the surface, immediately hits it, and the point declares itself in <span class="nw">shadow (see <button type="button" class="figref" data-fig="acne-start">the figure</button>).</span> The result is a speckled mess called [[shadow acne]].</p>` },
-    { type: 'widget', title: 'Shadow acne, live', caption: 'A sphere on a floor in a big world (coordinates in the hundreds, like a game level). The widget imitates 32-bit rounding by nudging every hit point by a tiny pseudo-random amount, up to half the float spacing (±0.000015). Slide ε from 0 upwards. Too small: acne. Too large: the shadow detaches near the contact point.', setup(el, api) {
+<p>One detail is still missing: where exactly the shadow ray starts. At <code>p</code>, you would think. But you met this trap in <a href="?lesson=sphere">lesson 5</a> (“Why 1e-4 and not 0”): computers store numbers with limited precision. On a GPU a position is usually a [[float32]], which keeps about 7 significant digits: near 400 the closest representable numbers are 0.00003 apart. So the computed hit point is almost never exactly <i>on</i> the surface: half the time it lands a hair <i>under</i> it. The shadow ray then starts inside the surface, immediately hits it, and the point declares itself in <span class="nw">shadow (see <button type="button" class="figref" data-fig="acne-start">the figure</button>).</span> The result is the speckled mess that lesson 5 called [[shadow acne]].</p>
+<p>Lesson 5’s cure was an [[epsilon]]: ignore hits closer than <code>t = 1e-4</code>. Our hit functions still do that. Shadow rays get a second cure on top, because the first one leaks when a ray leaves at a shallow angle: start the ray a small step ε <i>off</i> the surface, along the normal. Try both below.</p>` },
+    { type: 'widget', title: 'Shadow acne, live', caption: 'A sphere on a floor in a big world (coordinates in the hundreds, like a game level). The widget imitates 32-bit rounding by nudging every hit point by a tiny pseudo-random amount, up to half the float spacing (±0.000015). Slide ε from 0 upwards. Too small: acne. Too large: the shadow detaches near the contact point. Then set ε back to 0 and tick the box (lesson 5’s cure): the floor comes out clean, and the readout still counts about 0.1% wrong points, on the ball where the light only grazes it.', setup(el, api) {
       const V = api.v;
       const RW = 192, RH = 108, ULP = 3.05e-5;
       const epsList = [0, 1e-6, 1e-5, 2e-5, 1e-4, 1e-3, 0.01, 0.05, 0.12, 0.25];
@@ -627,12 +630,13 @@ expect(near(lambert(__h([0, 0, 1], [0.8, 0.6, 0.2]), { dir: [0, 0, 1], color: [2
       paint(); upd();
     } },
     { type: 'text', html: `<p>So the shadow ray does not start at <code>p</code> itself but at <code>p</code> nudged a tiny distance ε along the normal. Put together with the "closer than the light" rule from the previous widget, the whole shadow test is one line:</p>` },
-    { type: 'math', formula: `visible = no hit on the ray  <span class="hb">p + ε·n</span> + t·L   with  0 &lt; t &lt; d`, legend: [
+    { type: 'math', formula: `visible = no hit on the ray  <span class="hb">p + ε·n</span> + t·l   with  0 &lt; t &lt; d`, legend: [
       ['p', 'the surface point we are shading'],
       ['n', 'its [[surface normal]] (pointing to the side the ray came from)'],
-      ['ε', 'a tiny [[epsilon]], e.g. 0.001 for a scene measured in metres'],
-      ['L', 'unit direction towards the light'],
-      ['d', 'distance to the light (∞ for a sun)'],
+      ['ε', 'the Greek letter epsilon: a tiny [[epsilon]], here the length of the step off the surface, e.g. 0.001 for a scene measured in metres'],
+      ['l', 'unit direction towards the light'],
+      ['t', 'distance along the shadow ray, as for every ray'],
+      ['d', 'distance to the light (∞, infinity, for a sun)'],
     ], caption: 'The shadow test. Note the start point: not p itself, but p nudged off the surface.' },
     { type: 'callout', kind: 'warn', title: 'Shadow acne: the most famous bug in rendering', html: `<p>If your floor looks like it has measles, or has moiré stripes, your shadow rays are hitting their own surface. Fixes, usually combined:</p>
 <ul><li><b>Offset the origin</b> along the normal: <code>add(p, mul(n, EPS))</code>.</li>
@@ -775,12 +779,13 @@ expect(inShadow(__sc, [3, -0.0005, 0], [0, 1, 0], [0, 1, 0], Infinity) === false
       paint(); upd();
     } },
     { type: 'text', html: `<p>Each light's contribution is computed on its own, and then they are simply added. A blocked light adds nothing. The ambient term is added everywhere, whatever the normal. In a formula, "add up over all lights" is written with Σ (the Greek capital sigma, "sum"):</p>` },
-    { type: 'math', formula: `colour = albedo ⊙ ( <span class="hv">A</span> + Σ<sub>lights</sub> visible<sub>i</sub> · E<sub>i</sub> · max(0, n · L<sub>i</sub>) )`, legend: [
+    { type: 'math', formula: `colour = albedo ⊙ ( <span class="hv">A</span> + Σ<sub>lights</sub> visible<sub>i</sub> · E<sub>i</sub> · max(0, n · l<sub>i</sub>) )`, legend: [
       ['A', 'the ambient term: a constant colour, e.g. [0.1, 0.12, 0.17] (dim, slightly blue like sky light)'],
-      ['Σ<sub>lights</sub>', 'add up the contribution of every light'],
+      ['Σ<sub>lights</sub>', 'add up what follows, once for every light. In code it is the <code>for</code> loop over <code>lights</code>'],
+      ['i', 'the small i numbers the lights: light 1, light 2, …'],
       ['visible<sub>i</sub>', '1 if the [[shadow ray]] to light i is free, 0 if blocked'],
       ['E<sub>i</sub>', 'light i at this point: <code>color</code> for a sun, <code>power / d²</code> for a bulb'],
-      ['L<sub>i</sub>', 'unit direction to light i'],
+      ['l<sub>i</sub>', 'unit direction to light i'],
     ], caption: 'Light adds up: two lights shining on a point give the sum of what each gives alone. That is why we can treat them one at a time.' },
     { type: 'callout', kind: 'warn', title: 'Ambient is a lie (a useful one)', html: `<p>Ambient light has no direction, so it cannot shade: a sphere lit only by ambient looks like a flat disc. It ignores occlusion: the inside of a cupboard gets as much as an open field. It ignores colour bleeding: a white wall next to a red carpet does not turn pinkish. Games spent decades patching this (ambient occlusion, light maps, light probes). When your renderer becomes a path tracer, you will delete this line and let the light bounce for real, and all three effects will appear on their own.</p>` },
     { type: 'code', id: 'lights', title: 'Several coloured lights', canvas: [320, 180],
@@ -887,7 +892,7 @@ expect(near(illuminate({ ambient: [0.1, 0.2, 0.3], objects: __sc.objects }, { t:
       const v2 = v => `(${f2(v[0])}, ${f2(v[1])})`;
       const upd = () => {
         const c = calc();
-        ro.innerHTML = `L = ${v2(c.L)} · V = ${v2(c.V)} · L + V = ${v2(c.sum)}, length ${f3(c.len)} · h = (L + V) / ${f3(c.len)} = <b>${v2(c.h)}</b><br>` +
+        ro.innerHTML = `to the light l = ${v2(c.L)} · to the eye v = ${v2(c.V)} · l + v = ${v2(c.sum)}, length ${f3(c.len)} · h = (l + v) / ${f3(c.len)} = <b>${v2(c.h)}</b><br>` +
           `n = (0, 1), so n · h = <b>${f3(c.nh)}</b>: h is <b>${c.ang.toFixed(1)}°</b> away from n · highlight (n · h)<sup>s</sup> = ${f3(c.nh)}<sup>${Math.round(st.s)}</sup> = <b>${f3(c.sp)}</b>`;
       };
       const f = api.fig(el, (g, W, H, fig) => {
@@ -928,13 +933,13 @@ expect(near(illuminate({ ambient: [0.1, 0.2, 0.3], objects: __sc.objects }, { t:
       ] : []);
       upd();
     } },
-    { type: 'text', html: `<p>That halfway arrow is called the <b>half vector</b> h. Adding the two unit vectors L and V gives an arrow between them; dividing by its length makes it a unit vector again. The highlight is (n · h) raised to a power s called the <i>shininess</i>: a big s makes the highlight fade fast as h tilts away from n, so the highlight is small and sharp.</p>
+    { type: 'text', html: `<p>That halfway arrow is called the <b>half vector</b> h. Call the unit direction to the light l and the unit direction to the eye v. Adding the two gives an arrow that points between them (they are equally long, so exactly halfway); dividing by its length makes it a unit vector again. The highlight is (n · h) raised to a power s called the <i>shininess</i>: a big s makes the highlight fade fast as h tilts away from n, so the highlight is small and sharp.</p>
 <p>This recipe was invented in the 1970s, long before renderers simulated physics, by Bui Tuong Phong and then Jim Blinn. It is cheap and looks right:</p>` },
-    { type: 'math', formula: `h = normalize(L + V)
+    { type: 'math', formula: `h = normalize(l + v)
 specular = k<sub>s</sub> · E · <span class="hl">max(0, n · h)<sup>s</sup></span>`, legend: [
-      ['L', 'unit direction to the light'],
-      ['V', 'unit direction to the eye (the camera ray direction, flipped: −d)'],
-      ['h', 'the half vector, halfway between L and V'],
+      ['l', 'unit direction to the light'],
+      ['v', 'unit direction to the eye: the camera ray’s direction, flipped (<code>mul(ray.d, -1)</code>)'],
+      ['h', 'the half vector, halfway between l and v'],
       ['s', 'shininess: about 5 for rubber, 50 for plastic, 500+ for polished, nearly mirror-like surfaces'],
       ['k<sub>s</sub>', 'specular strength, 0 to 1'],
       ['E', 'the light reaching the point (as in the diffuse term)'],
@@ -1000,7 +1005,7 @@ specular = k<sub>s</sub> · E · <span class="hl">max(0, n · h)<sup>s</sup></sp
       paint(); upd();
     } },
     { type: 'callout', kind: 'history', title: 'Phong 1975, Blinn 1977', html: `<p>Bui Tuong Phong, a Vietnamese-born PhD student at the University of Utah, published his highlight model in 1975 (he died of leukaemia the same year, aged 32). His version used the angle between the eye and the mirror direction of the light. Jim Blinn, in 1977, switched to the half vector: cheaper, and it behaves better at grazing angles. Blinn–Phong was the fixed-function lighting of OpenGL and Direct3D for two decades; if you played a 3D game before about 2010, you have seen millions of these highlights.</p>` },
-    { type: 'callout', kind: 'nerd', title: 'Why it is not physics', html: `<p>Blinn–Phong is a shape that looks right, not a law of nature. It does not conserve energy: turning up the shininess makes the highlight narrower without making it brighter, so a shiny ball reflects less total light than a dull one, which is backwards. (A common patch multiplies by <code>(s + 8) / (8π)</code>.) It has no Fresnel effect, so shiny surfaces do not get more reflective at grazing angles as they really do (next lesson). Modern renderers use <i>microfacet</i> models built from the physics of tiny mirror-like facets; you will write one (GGX) later in the course.</p>` },
+    { type: 'callout', kind: 'nerd', title: 'Why it is not physics', html: `<p>Blinn–Phong is a shape that looks right, not a law of nature. It does not conserve energy: turning up the shininess makes the highlight narrower without making it brighter, so a shiny ball reflects less total light than a dull one, which is backwards. (A common patch multiplies by <code>(s + 8) / (8π)</code>.) It has no Fresnel effect, so shiny surfaces do not get more reflective at grazing angles as they really do (lesson 9). Modern renderers use <i>microfacet</i> models built from the physics of tiny mirror-like facets; you will write one (GGX) later in the course.</p>` },
     { type: 'code', id: 'blinn', optional: true, title: 'Bonus: shiny highlights', canvas: [320, 180],
       task: `<p>Write <code>blinnPhong(n, toL, toEye, s)</code> that returns <code>max(0, n · h)<sup>s</sup></code> with <code>h = normalize(toL + toEye)</code>, and <code>0</code> if the light is behind the surface (<code>n · toL ≤ 0</code>). The render code adds the highlight for every visible light on objects whose material has a <code>spec</code> strength; the spheres now have <code>spec</code> and <code>shininess</code>.</p>`,
       prelude: P7_BASE + P7_LAMBERT + P7_SHADOW + P7_PARTY + P7_LIGHTS + `
@@ -1064,22 +1069,22 @@ expect(near(blinnPhong([0, 1, 0], [0, -1, 0], [0, 1, 0], 10), 0), 'Light behind 
     },
 
     { type: 'h', text: 'What you built' },
-    { type: 'text', html: `<p>Step back and look at your last image. Each pixel ran one camera ray and one [[shadow ray]] per light, and combined four ingredients. Only some of them are physics:</p>` },
+    { type: 'text', html: `<p>Step back and look at your last image. Each pixel ran one camera ray and one [[shadow ray]] per light, and combined five ingredients. Only some of them are physics:</p>` },
     { type: 'table', head: ['Ingredient', 'Physics or fake?', 'Replaced by'], rows: [
-      ['Cosine law max(0, n · L)', 'Physics (geometry of light landing on a surface)', 'stays forever'],
+      ['Cosine law max(0, n · l)', 'Physics (geometry of light landing on a surface)', 'stays forever'],
       ['Albedo ⊙ light colour', 'Physics (per-wavelength absorption, approximated with 3 channels)', 'spectral rendering, in the GPU part'],
       ['Inverse-square bulbs, shadow rays', 'Physics, for ideal point-sized lights', 'lights with a size, giving soft shadows'],
       ['Ambient term', 'Fake', 'real bounced light: path tracing'],
       ['Blinn–Phong highlight', 'Fake (a pretty curve)', 'microfacet models (GGX)'],
     ], caption: 'Your renderer after lesson 7. The right column is how the rest of the course replaces each fake with physics.' },
     { type: 'recap', items: [
-      'Light hitting a surface at angle θ from its normal is spread over 1 / cos θ more area: brightness × max(0, n · L). That is [[lambert\'s cosine law]].',
+      'Light hitting a surface at angle θ from its normal is spread over 1 / cos θ more area: brightness × max(0, n · l). That is [[lambert\'s cosine law]].',
       'Colours multiply channel by channel: what you see = light colour ⊙ [[albedo]].',
       'A sun is a direction with constant strength; a bulb weakens as 1 / d² (the [[inverse-square law]]).',
       'A [[shadow ray]] from the hit point to the light decides visibility; offset it by an [[epsilon]] along the normal or you get [[shadow acne]].',
       'Lights simply add up. [[ambient light]] fakes the missing sky and bounce light; [[blinn-phong]] fakes shiny highlights.',
     ] },
-    { type: 'text', html: `<p><b>Next: mirrors and glass.</b> So far rays end at the first surface they hit. In the next lesson a ray that hits a mirror bounces and keeps going, and a ray that hits glass bends and splits in two. Add one recursive function call and you get the most famous image in computer graphics history: shiny and glass spheres over a checkerboard, as Turner Whitted rendered it in 1980.</p>` },
+    { type: 'text', html: `<p><b>Next: mirrors and glass.</b> So far rays end at the first surface they hit. In the next lesson a ray that hits a mirror bounces and keeps going, and in lesson 9 a ray that hits glass bends and splits in two. Add one recursive function call and you get the most famous image in computer graphics history: shiny and glass spheres over a checkerboard, as Turner Whitted rendered it in 1980.</p>` },
   ],
 });
 }

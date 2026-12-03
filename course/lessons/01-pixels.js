@@ -7,10 +7,10 @@ Course.glossary({
   'resolution': 'How many pixels an image has, written width × height, e.g. 1920 × 1080.',
   'aspect ratio': 'Width divided by height. 1920 × 1080 has aspect ratio 16 : 9 ≈ 1.78.',
   'srgb': 'The standard way screens and image files encode colour numbers. The stored number is not proportional to light: it is bent by a curve so that equal steps look equally different to the eye.',
-  'gamma': 'The curve between the stored number and the light the screen emits, roughly light = number^2.2. "Gamma correction" means applying the inverse curve before storing.',
+  'gamma': 'The curve between the stored number and the light the screen emits, roughly light = number to the power 2.2. "Gamma correction" means applying the opposite curve before storing.',
   'hdr': 'High dynamic range: light values above 1 (brighter than the screen\'s white). Real scenes have them; a renderer keeps them as floating-point numbers.',
   'tone mapping': 'Squeezing high-dynamic-range light values into the 0..1 range a screen can show, ideally without ugly clipping.',
-  'metamerism': 'Two different spectra of light that look like exactly the same colour, because they excite the three kinds of cones in the eye equally.',
+  'metamerism': 'Two lights made of different mixes of pure colours (different spectra) that look like exactly the same colour, because they excite the three kinds of colour sensors (cones) in the eye equally.',
 });
 
 const enc1 = v => { v = Math.min(1, Math.max(0, v)); return v <= 0.0031308 ? 12.92 * v : 1.055 * Math.pow(v, 1 / 2.4) - 0.055; };
@@ -24,7 +24,7 @@ Course.lesson({
   num: 1,
   part: 'Foundations',
   title: 'Pixels, colour and light',
-  minutes: 55,
+  minutes: 60,
   summary: 'How a colour becomes three numbers, how an image becomes one long array, and why the number 0.5 on your screen is not half the light.',
   goals: [
     'explain why three numbers (red, green, blue) are enough to show almost any colour',
@@ -35,7 +35,7 @@ Course.lesson({
   ],
   blocks: [
     { type: 'h', text: 'Three numbers fool your eye' },
-    { type: 'text', html: `<p>Real light is a mix of many wavelengths, a whole curve of energy from violet to deep red. Your eye does not measure that curve. It has only <b>three kinds of colour sensors</b> (cone cells), roughly tuned to long, medium and short wavelengths. Every colour you have ever seen is just three signals sent to your brain.</p>
+    { type: 'text', html: `<p>Real light is a mix of many pure colours, the ones a rainbow spreads out from violet to deep red. How much of each pure colour is in the mix is the light's <b>spectrum</b>: a whole curve, not one number. Your eye does not measure that curve. It has only <b>three kinds of colour sensors</b> (cone cells): one reacts most to the red end of the rainbow, one to the green middle, one to the blue end. Every colour you have ever seen is just three signals sent to your brain.</p>
 <p>That is a huge shortcut for us. A screen does not need to reproduce the real spectrum of a sunset. It only needs three tiny lamps per [[pixel]], a red, a green and a blue one, and the right brightness for each, so that your three cone types get the same three signals. That is [[rgb|RGB]]: each colour is three numbers, one per [[channel]].</p>` },
     { type: 'widget', title: 'Three lamps on a dark wall', caption: 'Drag the coloured lamps, dim them with the sliders, and drag the small white ring to measure the light at any spot. Where lamps overlap, their light adds up.', setup(el, api) {
       const L = [
@@ -93,16 +93,16 @@ Course.lesson({
       f.redraw();
     } },
     { type: 'callout', kind: 'intuition', title: 'Light adds, paint subtracts', html: `<p>In school you learnt that yellow and blue paint make green. That is mixing by <i>taking light away</i>: each pigment absorbs part of the spectrum. Screens do the opposite, [[additive colour]]: each lamp <i>adds</i> light. Red light plus green light is yellow, and all three at full power is white. A renderer simulates light, so all our mixing will be additive.</p>` },
-    { type: 'callout', kind: 'nerd', title: 'Different light, same colour', html: `<p>Because the eye reduces a whole spectrum to three numbers, many different spectra look identical. Yellow light from a sodium lamp (one narrow wavelength near 589 nm) and "yellow" from your screen (a red lamp plus a green lamp, no 589 nm at all) can look exactly the same. This is called [[metamerism]], and it is the only reason RGB screens work. Near the end of the course you will render with full spectra and see where three numbers are not enough: glass prisms splitting white light into a rainbow.</p>` },
+    { type: 'callout', kind: 'nerd', title: 'Different light, same colour', html: `<p>Because the eye reduces a whole spectrum to three numbers, many different spectra look identical. Yellow light from a sodium street lamp (one single pure yellow) and "yellow" from your screen (a red lamp plus a green lamp, with no pure yellow in it at all) can look exactly the same. This is called [[metamerism]], and it is the only reason RGB screens work. Near the end of the course you will render with full spectra and see where three numbers are not enough: glass prisms splitting white light into a rainbow.</p>` },
     { type: 'quiz', q: 'A screen pixel shows red at full power, green at full power and blue at zero. What colour do you see?', options: [
       { text: 'Brown', why: 'Brown is a dark orange, and comes from mixing paints. Here we add light, and full red plus full green is very bright.' },
       'Yellow',
       { text: 'Dark olive green', why: 'That is what you get from mixing red and green paint (or mixing their numbers wrongly, as you will see later in this lesson).' },
       { text: 'White', why: 'White needs all three lamps; blue is off here.' },
-    ], answer: 1, explain: 'Red light plus green light stimulates the long- and medium-wavelength cones together, exactly like real yellow light does. Look closely at a yellow area of an old screen with a magnifier: you will see only red and green dots.' },
+    ], answer: 1, explain: 'Red light plus green light excites the "red" and the "green" cones together, the same way pure yellow light does. Look closely at a yellow area of an old screen with a magnifier: you will see only red and green dots.' },
 
     { type: 'h', text: 'An image is one long list of numbers' },
-    { type: 'text', html: `<p>Each channel is usually stored as one byte: an integer from 0 (lamp off) to 255 (full power). That gives 256 × 256 × 256 ≈ 16.7 million colours. Most formats add a fourth byte, <b>alpha</b>, for transparency, so one pixel is 4 bytes: <code>R, G, B, A</code>.</p>
+    { type: 'text', html: `<p>In the editor you write a channel as a number from 0 to 1. In a stored image the same range is usually one byte: an integer from 0 (lamp off) to 255 (full power). That gives 256 × 256 × 256 ≈ 16.7 million colours. Many formats add a fourth byte, <b>alpha</b>, for transparency, so one pixel is 4 bytes: <code>R, G, B, A</code>.</p>
 <p>Memory has no rows or columns, only addresses. So the picture is flattened into one long array, the [[framebuffer]]: the first row of pixels from left to right, then the second row, and so on. You met this in lesson 0: the pixel at column <code>x</code>, row <code>y</code> (row 0 is the <b>top</b>) is pixel number <code>y · width + x</code>. The new part is that each pixel now takes 4 bytes. Click pixels below and watch where their bytes sit.</p>` },
     { type: 'widget', title: 'Zoom into an image', caption: 'A 32 × 20 picture of a sunset. Zoom in until you see the numbers, click any pixel (or use the arrow buttons), and watch where it lives in the flat array.', setup(el, api) {
       const IW = 32, IH = 20;
@@ -254,7 +254,7 @@ Course.lesson({
       ro = api.readout(el);
       f.redraw();
     } },
-    { type: 'text', html: `<p>Look at the coloured lines. The red leg goes straight across (dx), the green leg goes straight down (dy), and the blue line is the distance. They form a <b>right triangle</b>, and for right triangles Pythagoras says: the squares of the two short sides add up to the square of the long side, <code>d² = dx² + dy²</code>. Take the square root and you have d. The next lesson shows why it works.</p>
+    { type: 'text', html: `<p>Look at the coloured lines. The red leg goes straight across (dx), the green leg goes straight down (dy), and the blue line is the distance. They form a <b>right triangle</b> (one corner is a square corner), and for right triangles Pythagoras says: the squares of the two short sides add up to the square of the long side, <code>d² = dx² + dy²</code>. Here <code>dx²</code> means dx · dx. The square root <code>√</code> undoes a square (√25 = 5 because 5 · 5 = 25), so <code>d = √(dx² + dy²)</code>. With dx = 3 and dy = 4: d = √(9 + 16) = √25 = 5. The next lesson shows why it works.</p>
 <figure class="tfig" data-fig="pixel-middle"><svg viewBox="8 6 214 180" role="img" aria-label="A piece of the pixel grid: pixel (3, 2) is outlined, a dot marks its middle (3.5, 2.5), and a blue line runs from that dot to the disc's centre.">
 <path class="grid" d="M30 30V174M66 30V174M102 30V174M138 30V174M174 30V174M210 30V174M30 30H210M30 66H210M30 102H210M30 138H210M30 174H210"/>
 <g class="ax">
@@ -432,9 +432,12 @@ expect(near(g(checker(25, 45)), 0.15, 0.01) && near(g(checker(45, 45)), 0.85, 0.
       f.redraw();
     } },
     { type: 'callout', kind: 'warn', title: 'If the lines look grey and blurry', html: `<p>The experiment needs one line per real screen pixel. With browser zoom other than 100%, or some display scaling settings, lines get smeared and the result shifts. Reset zoom (⌘/Ctrl + 0) and try again. On a screen that follows sRGB closely, the match lands near byte 188, far above 128.</p>` },
-    { type: 'text', html: `<p>Most people land near byte 188, not 128. Byte 128 emits only <b>about 21%</b> of white's light, not half.</p>
-<p>Screens and image files use [[srgb|sRGB]] encoding. The stored number is bent by a curve, informally called [[gamma]]: light ≈ number<sup>2.2</sup>. The reason is your eye. You are far more sensitive to differences between dark shades than between bright ones. If bytes were proportional to light, most of the 256 steps would be wasted on bright shades you cannot tell apart, and the dark shades would show visible bands. The curve spends more codes on darks, roughly matching how bright things <i>look</i>.</p>
-<p>So there are two different "brightness numbers": <b>light</b> (physical, [[linear rgb|linear]], what a renderer computes) and the <b>stored number</b> (perceptual, what the screen expects).</p>` },
+    { type: 'text', html: `<p>Most people land near byte 188, not 128. Byte 128 emits only <b>about 22%</b> of white's light, not half.</p>
+<p>Screens and image files use [[srgb|sRGB]] encoding. The stored number is bent by a curve, informally called [[gamma]]: light ≈ number<sup>2.2</sup>, read "the number to the power 2.2" (the box below explains powers). The reason is your eye. You are far more sensitive to differences between dark shades than between bright ones. If bytes were proportional to light, most of the 256 steps would be wasted on bright shades you cannot tell apart, and the dark shades would show visible bands. The curve spends more codes on darks, roughly matching how bright things <i>look</i>.</p>
+<p>So there are two different "brightness numbers": <b>light</b> (physical, [[linear rgb|linear]], what a renderer computes) and the <b>stored number</b> (bent to match what the eye sees, what the screen expects).</p>` },
+    { type: 'callout', kind: 'intuition', title: 'Powers that are not whole numbers', html: `<p>You know squaring: 0.5<sup>2</sup> = 0.5 · 0.5 = 0.25. The small raised number is the <b>power</b>. It does not have to be whole: 0.5<sup>2.2</sup> ≈ 0.22, a little below 0.5<sup>2</sup>. Nobody computes that by hand; in code it is <code>Math.pow(0.5, 2.2)</code>.</p>
+<p>Two facts are all you need. For a number between 0 and 1, a power above 1 pushes it <b>down</b> (0.5<sup>2.2</sup> ≈ 0.22) and a power below 1 pushes it <b>up</b> (0.5<sup>1/2.2</sup> ≈ 0.73), while 0 and 1 stay where they are. And the power 1/2.2 <b>undoes</b> the power 2.2, the way a square root undoes a square: 0.22<sup>1/2.2</sup> ≈ 0.5.</p>
+<p>That is the experiment you just did: the screen turns a stored number into light with the power 2.2, so to get 50% light you must store 0.5<sup>1/2.2</sup> ≈ 0.73, which is byte 186. The exact sRGB formula below moves this to 188.</p>` },
     { type: 'widget', title: 'Two ramps from black to white', caption: 'Top: the stored number goes up in equal steps. Bottom: the light goes up in equal steps. Move the slider: the same grey sits at very different places on the two ramps. The chart is the sRGB curve that links them.', setup(el, api) {
       const st = { L: 0.18, steps: false, zoom: false };
       const KNEE = 0.0031308;
@@ -516,11 +519,11 @@ otherwise:
       ['L', 'linear light, 0 (none) to 1 (the screen\'s white)'],
       ['s', 'the stored sRGB number, 0 to 1 (multiply by 255 for a byte)'],
       ['0.0031308', 'where the straight part ends and the curved part begins'],
-      ['12.92', 'the slope of the straight part, picked so the two parts meet without a jump: at L = 0.0031308 both give s = 0.04045'],
+      ['12.92', 'how steep the straight part is (s grows 12.92 times as fast as L), picked so the two parts meet without a jump: at L = 0.0031308 both give s = 0.04045'],
       ['1.055, 0.055', 'stretch and shift the curve so white stays white: <span class="nw">1.055 · 1 − 0.055 = 1</span>'],
-      ['1/2.4', 'the power; with the stretch and shift the whole curve ends up close to the rough s ≈ L<sup>1/2.2</sup>'],
-    ], caption: 'Example: L = 0.18 (a "middle grey" card reflects 18% of light) gives s = 0.461, byte 118. It looks halfway between black and white. You do not need to remember these numbers: the standard fixes them, and code just copies them.' },
-    { type: 'text', html: `<p>Going back, from stored number to light, is <b>decoding</b>: the same two parts, each solved for L. The switch point is now a stored number, 0.04045, the value where the two parts meet.</p>` },
+      ['1/2.4', 'the power (below 1, so it pushes numbers up); with the stretch and shift the whole curve ends up close to the rough s ≈ L<sup>1/2.2</sup>'],
+    ], caption: 'Example: L = 0.18 (a "middle grey" card reflects 18% of light) is above 0.0031308, so the second line applies: 0.18<sup>1/2.4</sup> ≈ 0.4894, and 1.055 · 0.4894 − 0.055 ≈ 0.461, byte 118. It looks halfway between black and white. You do not need to remember these numbers: the standard fixes them, and code just copies them.' },
+    { type: 'text', html: `<p>Going back, from stored number to light, is <b>decoding</b>: the same two parts, each undone step by step in reverse order. The straight part multiplied by 12.92, so divide by 12.92. The curved part took the power 1/2.4, multiplied by 1.055 and subtracted 0.055; so add 0.055 back, divide by 1.055, and take the power 2.4, which undoes the power 1/2.4. The switch point is now a stored number, 0.04045, the value where the two parts meet.</p>` },
     { type: 'math', formula: `if s ≤ 0.04045:
   L = <span class="hb">s</span> / 12.92
 otherwise:
@@ -528,7 +531,8 @@ otherwise:
       ['s', 'stored sRGB number, 0 to 1 (a byte divided by 255)'],
       ['L', 'linear light, 0 to 1'],
       ['0.04045', 'where the straight part ends: 12.92 · 0.0031308 ≈ 0.04045'],
-    ], caption: 'Example: s = 0.5 gives L = 0.214. Byte 128 really emits only about 21% of the light of byte 255.' },
+      ['12.92, 0.055, 1.055, 2.4', 'the constants of the encoding, each step undone: divide instead of multiply, add instead of subtract, power 2.4 instead of 1/2.4'],
+    ], caption: 'Example: s = 0.5 is above 0.04045, so the second line applies: (0.5 + 0.055) / 1.055 ≈ 0.526, and 0.526<sup>2.4</sup> ≈ 0.214. The stored number 0.5 stands for only about 21% of white\'s light.' },
     { type: 'callout', kind: 'history', title: 'Where gamma came from', html: `<p>Old CRT televisions turned voltage into light with a natural power curve, light ≈ voltage<sup>2.2</sup> to 2.5. Instead of fixing every TV, cameras applied the inverse curve before broadcasting. By luck, that same curve also matches human perception, so it was kept when flat screens arrived. In 1996 HP and Microsoft wrote it down as <b>sRGB</b> (standardised as IEC 61966-2-1 in 1999). It is still the default for the web, JPEG and PNG files, and almost every monitor.</p>` },
     { type: 'code', id: 'ramps', title: 'Encode light for the screen', canvas: [320, 120],
       task: `<p>Write <code>toScreen(v)</code>: the sRGB encoding from the formula above, for one number. The starter then draws two ramps: the <b>top</b> one sends the light value raw, the <b>bottom</b> one through your <code>toScreen</code>. (Do not use the built-in <code>toSRGB</code>; the check compares against it.)</p>
@@ -578,7 +582,7 @@ expect(near(toScreen(0.7), toSRGB(0.7)), 'matches the built-in toSRGB at 0.7');`
     ], answer: 1, explain: 'Decoding 0.25 gives ((0.25 + 0.055) / 1.055)<sup>2.4</sup> ≈ 0.051. The correct byte is 255 · toScreen(0.25) ≈ 137. Forgetting this step is the number one reason beginner renders look too dark and too contrasty.' },
 
     { type: 'h', text: 'Mixing colours: do it in light' },
-    { type: 'text', html: `<p>Physical mixing means <b>adding or averaging light</b>. Blur, anti-aliasing, resizing a photo, motion blur, averaging many random samples in a path tracer: all of them are averages of light. If your colours are stored as sRGB numbers, averaging those numbers directly is wrong, because the numbers are not proportional to light.</p>
+    { type: 'text', html: `<p>Physical mixing means <b>adding or averaging light</b>. Blur, smoothing jagged edges, resizing a photo, motion blur, averaging many random samples in a path tracer: all of them are averages of light. If your colours are stored as sRGB numbers, averaging those numbers directly is wrong, because the numbers are not proportional to light.</p>
 <p>The worst case is a red/green edge. Halfway, you want half of the red light plus half of the green light. Averaging the stored numbers gives (0.5, 0.5, 0) which decodes to only 21% red and 21% green light: a dark muddy band that does not exist in reality. See it below: move the marker into the middle of the blur.</p>` },
     { type: 'widget', title: 'Blur an edge two ways', caption: 'Both strips blur the same hard edge. The top strip averages the stored numbers; the bottom strip averages the light. Drag the white marker to read the values, change the blur width and the colour pair.', setup(el, api) {
       const pairs = { rg: [[1, 0, 0], [0, 1, 0]], by: [[0, 0, 1], [1, 1, 0]], bw: [[0, 0, 0], [1, 1, 1]], mg: [[1, 0, 1], [0, 1, 0]] };
@@ -636,7 +640,7 @@ function toScreen(v) {
   if (v <= 0.0031308) return 12.92 * v;
   return 1.055 * Math.pow(v, 1 / 2.4) - 0.055;
 }`,
-      task: `<p>Write <code>toLinear(s)</code>, the sRGB decoding for one number, and <code>mixLinear(a, b, t)</code>, which mixes two sRGB colours <code>a</code> and <code>b</code> (arrays of three numbers) by amount <code>t</code> the physically correct way: decode each channel, mix, encode back with <code>toScreen</code>. The starter draws a red→green blend: top half naive, bottom half yours.</p>`,
+      task: `<p>Write <code>toLinear(s)</code>, the sRGB decoding for one number, and <code>mixLinear(a, b, t)</code>, which mixes two sRGB colours <code>a</code> and <code>b</code> (arrays of three numbers) by amount <code>t</code> the physically correct way: decode each channel, mix, encode back with <code>toScreen</code>. For the mixing step use the built-in <code>mix(a, b, t)</code>: it computes (1 − t) · a + t · b for every channel of two arrays. The starter draws a red→green blend: the top half mixes the stored numbers directly (wrong), the bottom half uses your function.</p>`,
       starter: `// sRGB number (0..1)  ->  linear light (0..1)
 function toLinear(s) {
   // TODO:  s <= 0.04045  ->  s / 12.92
@@ -693,8 +697,8 @@ expect(near(mixLinear([0.1, 0.2, 0.3], [0.9, 0.8, 0.7], 0), [0.1, 0.2, 0.3], 1e-
     { type: 'callout', kind: 'warn', title: 'The rule, and the classic bug', html: `<p>Every colour you type or load from an image file (colour pickers, PNG and JPEG textures, CSS hex codes) is sRGB. Decode it before using it in lighting. Every value your renderer computes is linear. Encode it only when writing the final image. Mixing up the two gives renders that look "almost right but cheap": too contrasty, with dark fringes around bright edges.</p>` },
 
     { type: 'h', text: 'Light brighter than white' },
-    { type: 'text', html: `<p>A screen's white is the brightest thing it can show, but the real world does not stop there. A sunny day outdoors (up to about 100,000 lux in direct sun) is roughly a thousand times brighter than a living room lit by lamps (around 100 lux), and the sun's disc itself is far brighter still. Your eyes and cameras cope by adjusting exposure.</p>
-<p>A physically based renderer computes real light, so its numbers go far above 1. That is [[hdr]], high dynamic range. Clipping everything above 1 to 1 throws away information: a lamp at 4 and a lamp at 40 both become flat white. Instead we choose an <b>exposure</b> (multiply all light by 2<sup>stops</sup>, like a camera), and then a [[tone mapping]] curve that rolls bright values off gently towards 1.</p>` },
+    { type: 'text', html: `<p>A screen's white is the brightest thing it can show, but the real world does not stop there. A sunny day outdoors (up to about 100,000 lux in direct sun; lux is the unit for how much light falls on a surface) is roughly a thousand times brighter than a living room lit by lamps (around 100 lux), and the sun's disc itself is far brighter still. Your eyes and cameras cope by adjusting <b>exposure</b>: how much of the light they let in.</p>
+<p>A physically based renderer computes real light, so its numbers go far above 1. That is [[hdr]], high dynamic range. Clipping everything above 1 to 1 throws away information: a lamp at 4 and a lamp at 40 both become flat white. Instead we do two things. First we choose an exposure: multiply all light by one number. Photographers count it in <b>stops</b>: +1 stop doubles the light, −1 stop halves it, so +3 stops is 2 · 2 · 2 = 8 times the light (written 2<sup>3</sup>). Then we apply a [[tone mapping]] curve that squeezes bright values gently towards 1 instead of cutting them off.</p>` },
     { type: 'widget', title: 'Exposure and tone mapping', caption: 'Six patches of real scene light, from a shadow to a sun reflection. Change the exposure and the curve that squeezes them into what the screen can show.', setup(el, api) {
       const P = [['shadow', 0.03], ['grey card', 0.18], ['white paper', 0.8], ['blue sky', 3], ['lamp', 20], ['sun glint', 300]];
       const st = { ev: 0, mode: 'clip' };
@@ -717,19 +721,19 @@ expect(near(mixLinear([0.1, 0.2, 0.3], [0.9, 0.8, 0.7], 0), [0.1, 0.2, 0.3], 1e-
         });
         if (ro) ro.innerHTML = st.mode === 'clip'
           ? `exposure ${st.ev >= 0 ? '+' : ''}${st.ev} stops (×${(+Math.pow(2, st.ev).toPrecision(3))}) · <b>${clipped}</b> of 6 patches are clipped to pure white and look identical`
-          : `exposure ${st.ev >= 0 ? '+' : ''}${st.ev} stops (×${(+Math.pow(2, st.ev).toPrecision(3))}) · ${st.mode === 'reinhard' ? 'Reinhard: shown = x / (1 + x), never quite reaches 1' : 'ACES filmic curve: like film, with a soft shoulder and a little extra contrast'}. Bright patches stay different from each other.`;
+          : `exposure ${st.ev >= 0 ? '+' : ''}${st.ev} stops (×${(+Math.pow(2, st.ev).toPrecision(3))}) · ${st.mode === 'reinhard' ? 'Reinhard: shown = x / (1 + x), never quite reaches 1' : 'ACES, a curve from the film industry: bright values level off gently, with a little extra contrast'}. Bright patches stay different from each other.`;
       }, { height: 230 });
       const c = api.controls(el);
       c.slider({ label: 'exposure', min: -6, max: 4, step: 0.5, value: 0, format: v => (v > 0 ? '+' : '') + v + ' stops', onInput: v => { st.ev = v; f.redraw(); } });
-      c.select({ label: 'curve', value: 'clip', options: [['clip', 'clip at 1'], ['reinhard', 'Reinhard'], ['aces', 'ACES filmic']], onChange: v => { st.mode = v; f.redraw(); } });
+      c.select({ label: 'curve', value: 'clip', options: [['clip', 'clip at 1'], ['reinhard', 'Reinhard: x / (1 + x)'], ['aces', 'ACES (film look)']], onChange: v => { st.mode = v; f.redraw(); } });
       ro = api.readout(el);
       f.redraw();
     } },
     { type: 'math', formula: `shown = <span class="hl">x</span> / (1 + <span class="hl">x</span>)`, legend: [
-      ['x', 'linear light after exposure, any value from 0 to ∞'],
+      ['x', 'linear light after exposure: 0 or any positive number, however large'],
       ['shown', 'linear value sent on to the sRGB encoding, always below 1'],
-    ], caption: 'The simplest tone mapping curve (Reinhard et al., 2002). Small x pass almost unchanged (0.1 → 0.09); huge x approach 1 (300 → 0.997). In the editor: <code>render(fn, { tonemap: \'reinhard\' })</code> or <code>\'aces\'</code>.' },
-    { type: 'callout', kind: 'nerd', title: 'Why floats are the natural format', html: `<p>A 32-bit float covers values from about 10<sup>−38</sup> to 10<sup>38</sup> with roughly 7 significant digits everywhere. That fits light, which spans many orders of magnitude, perfectly. HDR file formats such as OpenEXR (created at Industrial Light &amp; Magic) store half- or full-precision floats per channel for exactly this reason. Lesson after lesson, your renderer will keep everything as floats and decide how to show it only at the end.</p>` },
+    ], caption: 'The simplest tone mapping curve (Reinhard et al., 2002). The bottom is always 1 bigger than the top, so the result can never reach 1. Small x pass almost unchanged (0.1 / 1.1 ≈ 0.09); x = 1 lands at 1 / 2 = 0.5; huge x come close to 1 (300 / 301 ≈ 0.997). In the editor: <code>render(fn, { tonemap: \'reinhard\' })</code> or <code>\'aces\'</code>, a curve from the film industry that lesson 19 explains.' },
+    { type: 'callout', kind: 'nerd', title: 'Why floats are the natural format', html: `<p>A 32-bit float covers values from about 10<sup>−38</sup> (a decimal point, 37 zeros, then a 1) to 10<sup>38</sup> (a 1 followed by 38 zeros), with roughly 7 significant digits everywhere. That fits light, which spans many orders of magnitude, perfectly. HDR file formats such as OpenEXR (created at Industrial Light &amp; Magic) store half- or full-precision floats per channel for exactly this reason. Lesson after lesson, your renderer will keep everything as floats and decide how to show it only at the end.</p>` },
     { type: 'quiz', q: 'Why does a physically based renderer keep light values above 1 instead of clamping as it goes?', options: [
       { text: 'Because screens can display values above 1', why: 'Ordinary screens cannot; values above 1 are kept for computing, and squeezed only at the end.' },
       'Because real light really is brighter than "white", and later steps (exposure, tone mapping, reflections, averaging) need the true amounts',

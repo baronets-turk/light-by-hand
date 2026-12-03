@@ -219,7 +219,7 @@ Course.lesson({
 a − b = ( a<sub>x</sub> − b<sub>x</sub>,  a<sub>y</sub> − b<sub>y</sub>,  a<sub>z</sub> − b<sub>z</sub> )
 <span class="hl">s</span> · a  = ( <span class="hl">s</span>·a<sub>x</sub>,  <span class="hl">s</span>·a<sub>y</sub>,  <span class="hl">s</span>·a<sub>z</sub> )`, legend: [
       ['a, b', 'two vectors; a<sub>x</sub> is the x component of a, and so on'],
-      ['s', 'a [[scalar]]: a single number that stretches (|s| > 1), shrinks (|s| < 1) or flips (s < 0) the arrow'],
+      ['s', 'a [[scalar]]: a single number. Above 1 it stretches the arrow, between 0 and 1 it shrinks it, and a negative s also flips it around'],
     ], caption: 'Example: (1, 2, 3) + (4, 5, 6) = (5, 7, 9). And 2 · (1, −2, 3) = (2, −4, 6).' },
     { type: 'callout', kind: 'intuition', title: 'Subtraction is "from here to there"', html: `<p>The single most useful vector habit in rendering: <b>to get the arrow from point A to point B, compute B − A</b> ("target minus start"). From a surface point to the lamp: <code>sub(lamp, p)</code>. From the eye to a pixel on the screen: <code>sub(pixel, eye)</code>. Swap the order and the arrow points backwards; that bug makes surfaces lit from the wrong side.</p>` },
     { type: 'text', html: `<p>Now that you have added, subtracted and stretched arrows, here is which combinations make sense for points and for directions:</p>` },
@@ -233,9 +233,9 @@ a − b = ( a<sub>x</sub> − b<sub>x</sub>,  a<sub>y</sub> − b<sub>y</sub>,  
     { type: 'callout', kind: 'nerd', title: 'How graphics hardware tells them apart', html: `<p>GPUs often use 4 numbers: <code>[x, y, z, w]</code> with <code>w = 1</code> for points and <code>w = 0</code> for directions. Then point − point automatically gives w = 0 (a direction), point + direction gives w = 1 (a point), and point + point gives w = 2, an obvious "this is wrong". These are called homogeneous coordinates; they also make moving objects around (translation) work for points but not for directions, which is exactly right.</p>` },
 
     { type: 'h', text: 'How long is an arrow? Pythagoras' },
-    { type: 'text', html: `<p>The length (or [[magnitude]]) of a vector is written <code>|v|</code>. You already measured one: in lesson 1's "How far is this pixel?" you took the across step dx and the down step dy and got the distance as <code>√(dx² + dy²)</code>. A vector (x, y) is exactly such a pair of steps. Its arrow is the long side of a right triangle whose short sides are x and y.</p>
-<p>The new part is <i>why</i> Pythagoras works (or rather ancient Babylonian surveyors, a thousand years before him). Drag the tip of v below and watch the coloured squares: the areas of the two small squares always add up to the area of the big one.</p>` },
-    { type: 'widget', title: 'The triangle hiding in every arrow', caption: 'Drag the tip of v. The dashed legs are its x and y components; the squares show x² + y² = |v|². The orange arrow is v̂, v shrunk to length 1: it always ends on the dashed unit circle.', setup(el, api) {
+    { type: 'text', html: `<p>The length (or [[magnitude]]) of a vector is written <code>|v|</code>. You already measured one: in lesson 1's "How far is this pixel?" you took the across step dx and the down step dy and got the distance as <code>√(dx² + dy²)</code>. A vector (x, y) is exactly such a pair of steps. Its arrow is the long side (the <i>hypotenuse</i>) of a right triangle, a triangle with one square corner, whose short sides are x and y.</p>
+<p>The rule carries the name of Pythagoras, although Babylonian scribes used it a thousand years before him. As a picture it says: build a square on each side of a right triangle, and the two small squares together have exactly the area of the big one. Drag the tip of v below and watch the numbers inside the coloured squares.</p>` },
+    { type: 'widget', title: 'The triangle hiding in every arrow', caption: 'Drag the tip of v. The dashed legs are its x and y components; the squares show x² + y² = |v|². The orange arrow is v shrunk to length 1 (the next section names it v̂): it always ends on the dashed circle of radius 1.', setup(el, api) {
       const st = { v: [3, 2], sq: true };
       let ro, geo = null;
       const f = api.fig(el, (g, W, H) => {
@@ -334,7 +334,7 @@ a − b = ( a<sub>x</sub> − b<sub>x</sub>,  a<sub>y</sub> − b<sub>y</sub>,  
 
     { type: 'h', text: 'Unit vectors: pure direction' },
     { type: 'text', html: `<p>Very often we care only about <i>which way</i>, not how far: the direction a ray travels, the direction a surface faces, the direction to the sun. For those we use [[unit vector|unit vectors]], vectors of length exactly 1, written with a hat: v̂.</p>
-<p>Any non-zero vector can be turned into one: divide it by its own length. This is called <b>normalizing</b>. In the triangle widget above, the orange arrow was v̂: always on the unit circle, always pointing along v.</p>` },
+<p>Any non-zero vector can be turned into one: divide it by its own length. This is called <b>normalizing</b>. In the triangle widget above, the orange arrow was v̂: always pointing along v, always ending on the circle of radius 1 (the <i>unit circle</i>).</p>` },
     { type: 'math', formula: `v̂ = <span class="hl">v</span> / |<span class="hl">v</span>| = ( x / |v|,  y / |v|,  z / |v| )`, legend: [
       ['v', 'any vector with non-zero length'],
       ['|v|', 'its length'],
@@ -377,8 +377,8 @@ draw((ctx, w, h) => {
   ctx.fillStyle = '#0b0c10'; ctx.fillRect(0, 0, w, h);
   const c = [w / 2, h / 2, 0];
   for (let i = 0; i < 36; i++) {
-    const ang = i / 36 * 2 * Math.PI;
-    const raw = scale([Math.cos(ang), Math.sin(ang), 0], 1 + i % 3);   // three different lengths
+    const ang = i / 36 * 2 * Math.PI;                                   // 36 directions round a circle
+    const raw = scale([Math.cos(ang), Math.sin(ang), 0], 1 + i % 3);   // three different lengths (cos, sin: lesson 3)
     const tip = add(c, scale(normalize(raw), 70));                      // ...all made 70 long
     ctx.strokeStyle = 'hsl(' + i * 10 + ', 90%, 60%)'; ctx.lineWidth = 2;
     ctx.beginPath(); ctx.moveTo(c[0], c[1]); ctx.lineTo(tip[0], tip[1]); ctx.stroke();
@@ -447,7 +447,7 @@ expect(near(keep, [1, 2, 3]), 'the input arrays are not modified');`,
     ], answer: 2, explain: 'The length is √(0 + 9 + 16) = 5, so the unit vector is (0, 3/5, 4/5) = (0, 0.6, 0.8). Check: 0.36 + 0.64 = 1.' },
 
     { type: 'h', text: 'Distances make pictures' },
-    { type: 'text', html: `<p>With <code>length</code> and <code>sub</code> you can measure the distance from any pixel to any point: <code>length(sub(p, c))</code>. Distance alone is enough to paint surprisingly beautiful things. Treat each pixel centre as a 3D point <code>[x + 0.5, y + 0.5, 0]</code> lying on the image plane.</p>
+    { type: 'text', html: `<p>With <code>length</code> and <code>sub</code> you can measure the distance from any pixel to any point: <code>length(sub(p, c))</code>. Distance alone is enough to paint surprisingly beautiful things. Treat each pixel centre as a 3D point <code>[x + 0.5, y + 0.5, 0]</code>: the picture lies flat at z = 0.</p>
 <p>A soft glow is bright at its centre and fades with distance. How fast should it fade? Drag the marker away from the centre and change the glow's radius r.</p>` },
     { type: 'widget', title: 'How a glow fades', caption: 'Top: a slice through the glow, from its centre (left) outwards. Bottom: the same brightness as a curve. Drag the marker to change the distance d; the dashed green line marks d = r.', setup(el, api) {
       const DMAX = 120, COL = [1, 0.55, 0.2];
@@ -493,7 +493,7 @@ expect(near(keep, [1, 2, 3]), 'the input arrays are not modified');`,
     { type: 'math', formula: `brightness = 1 / ( 1 + (<span class="hl">d</span> / r)² )`, legend: [
       ['d', 'distance from the pixel centre to the glow\'s centre, in pixels'],
       ['r', 'the glow radius: at d = r the brightness has dropped to exactly 1/2'],
-    ], caption: 'At d = 0 this is 1. Far away it falls off like 1/d², the same way light from a small lamp fades with distance (a story for lesson 9).' },
+    ], caption: 'At d = 0 this is 1. Far away it falls off like 1/d², the same way light from a small lamp fades with distance (a story for lesson 7).' },
     { type: 'code', id: 'glow', title: 'A soft glow', canvas: [320, 180],
       prelude: VECLIB2,
       task: `<p>Complete <code>glow(x, y)</code>: compute the distance <code>d</code> from the pixel centre <code>[x + 0.5, y + 0.5, 0]</code> to <code>C</code>, the brightness with <code>r = 20</code> using the formula above, and return the colour <code>[1, 0.55, 0.2]</code> scaled by that brightness. The image is shown with <code>gamma: true</code>, so you compute in linear light, as you learnt in lesson 1.</p>`,
@@ -503,7 +503,7 @@ function glow(x, y) {
   const p = [x + 0.5, y + 0.5, 0];
   // TODO: distance from p to C  (use sub and length)
   const d = 0;
-  // TODO: brightness = 1 / (1 + (d / 20)^2)
+  // TODO: brightness = 1 / (1 + (d / 20) squared)
   const b = 1;
   return scale([1, 0.55, 0.2], b);
 }
@@ -523,7 +523,7 @@ render(glow, { gamma: true });`,
       slots: [
         { find: `  // TODO: distance from p to C  (use sub and length)
   const d = 0;`, options: ['const d = length(sub(p, C));', 'const d = sub(p, C);', 'const d = length(p) - length(C);', 'const d = length(sub(p, C)) / width;'] },
-        { find: `  // TODO: brightness = 1 / (1 + (d / 20)^2)
+        { find: `  // TODO: brightness = 1 / (1 + (d / 20) squared)
   const b = 1;`, options: ['const b = 1 / (1 + (d / 20) * (d / 20));', 'const b = 1 / (1 + d / 20);', 'const b = 1 - (d / 20) * (d / 20);', 'const b = (d / 20) * (d / 20);'] },
       ],
       check: `expect(typeof glow === 'function', 'glow(x, y) is defined');
@@ -575,7 +575,7 @@ expect(glow(X + 150, Y)[0] < 0.02, '150 pixels away it is almost dark');`,
       ro = api.readout(el);
       f.redraw();
     } },
-    { type: 'text', html: `<p>That number is a [[signed distance]]: the distance to the <i>edge</i> of a circle, negative inside. For a circle with centre c and radius r it is simply <code>|p − c| − r</code>. This tiny function describes the whole shape: its sign says inside or outside, its size says how far from the edge. The same formula with 3D points describes a sphere, and later in the course you will see sphere tracing and SDF modelling build entire scenes this way.</p>` },
+    { type: 'text', html: `<p>That number is a [[signed distance]]: the distance to the <i>edge</i> of a circle, negative inside. For a circle with centre c and radius r it is simply <code>|p − c| − r</code>. This tiny function describes the whole shape: its sign says inside or outside, its size says how far from the edge. The same formula with 3D points describes a sphere. Whole scenes can be modelled from such functions; this course takes another road (it solves for the exact point where a ray hits a shape), but you will draw shapes from distances again on the GPU in lesson 17.</p>` },
     { type: 'math', formula: `sd(p) = |<span class="hl">p</span> − c| − r`, legend: [
       ['p', 'the point being tested (a pixel centre, or any 3D point)'],
       ['c, r', 'centre and radius of the circle (or sphere)'],
@@ -627,7 +627,7 @@ expect(near(sdCircle([11, 12, 10], [10, 10, 8], 1), 2), 'works in 3D and with an
     { type: 'callout', kind: 'nerd', title: 'Combining shapes is one line', html: `<p>Signed distances compose beautifully. The union of two circles is <code>Math.min(d1, d2)</code>; their intersection is <code>Math.max(d1, d2)</code>; cutting one out of the other is <code>Math.max(d1, -d2)</code>. Try it in the exercise. Inigo Quilez, a co-creator of Shadertoy, has built entire animated landscapes and characters from formulas like these.</p>` },
 
     { type: 'h', text: 'Walking along a ray' },
-    { type: 'text', html: `<p>Now the idea the whole course stands on. A [[ray]] starts at a point <b>o</b> (the origin of the ray) and travels in a unit direction <b>d</b>. Where is it after travelling a distance <b>t</b>? Ride it: slide t and watch the point move one unit per step of t.</p>` },
+    { type: 'text', html: `<p>Now the idea the whole course stands on. A [[ray]] starts at a point <b>o</b> (the ray's own origin, which can be anywhere, not only at the world's (0, 0, 0)) and travels in a unit direction <b>d</b>. Where is it after travelling a distance <b>t</b>? Ride it: slide t and watch the point move one unit per step of t.</p>` },
     { type: 'widget', title: 'Ride the ray', caption: 'Drag the start point o, and drag the small handle to aim d (it is always normalized). Slide t or press play. The dots mark t = 1, 2, 3…, one unit apart. The ray reports where it crosses the wall x = 3.', setup(el, api) {
       const st = { o: [-4, -1.5], d: api.v.normalize([1, 0.45, 0]).slice(0, 2), t: 3, playing: false };
       let ro, geo = null, tsl;
@@ -823,7 +823,7 @@ expect(near(pointAt([0, 0, 0], d, hitFloor([0, 0, 0], d))[1], -1), 'the point at
       'A [[unit vector]] has length 1 and is a pure direction. [[normalize|Normalize]] by dividing by the length; never normalize the zero vector.',
       'A ray is p(t) = o + t·d. Hitting a surface means solving for t, like t = (−1 − o.y) / d.y for the floor.',
     ] },
-    { type: 'text', html: `<p><b>Next:</b> two new ways to multiply vectors. The <b>dot product</b> measures how much two directions agree, which is exactly how much light a surface catches. The <b>cross product</b> builds a direction perpendicular to two others. With them you will shade your first sphere that looks truly round.</p>` },
+    { type: 'text', html: `<p><b>Next:</b> two new ways to multiply vectors. The <b>dot product</b> measures how much two directions agree, which is exactly how much light a surface catches. The <b>cross product</b> builds a direction at a right angle to two others. With them you will shade your first sphere that looks truly round.</p>` },
   ],
 });
 }

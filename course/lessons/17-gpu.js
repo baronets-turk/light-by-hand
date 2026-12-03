@@ -69,7 +69,7 @@ const SHADE_SOLUTION_BODY = `
 
 Course.lesson({
   id: 'gpu',
-  num: 15,
+  num: 17,
   part: 'The GPU',
   title: 'The GPU: a million tiny painters',
   minutes: 60,
@@ -83,7 +83,7 @@ Course.lesson({
   blocks: [
     { type: 'h', text: 'One fast worker or ten thousand slow ones' },
     { type: 'text', html: `<p>Your CPU path tracer from the last lessons computed every [[pixel]] one after another (or on a handful of cores). A 320 × 180 image with 64 samples per pixel took tens of seconds. The demo you built on your own, the one with the glass and gold spheres, renders a full-screen image with a <i>thousand</i> samples per pixel in a few seconds. Same physics. The difference is the chip.</p>
-<p>A CPU core is a brilliant generalist: it runs at 4–5 GHz, predicts branches, reorders instructions, and has large caches. A [[gpu]] gives up all of that cleverness and spends the silicon on <b>thousands of simple arithmetic lanes</b> instead. Each lane is slower than a CPU core, but rendering is the perfect job for them: two million pixels, all running the same function, none waiting for another.</p>` },
+<p>A CPU core is a brilliant generalist: it does several billion steps per second and is full of tricks for running one long, unpredictable program fast (it guesses which way each <code>if</code> will go before it knows, and keeps recently used data close at hand). A [[gpu]] gives up all of that cleverness and spends the chip on <b>thousands of simple arithmetic lanes</b> instead. A lane is one small worker that can do the sums for one pixel at a time: one of the painters in this lesson's title. Each lane is slower than a CPU core, but rendering is the perfect job for them: two million pixels, all running the same function, none waiting for another.</p>` },
     { type: 'widget', title: 'Painting one image: CPU cores vs GPU lanes', caption: 'Each cell is a pixel. A CPU core finishes a pixel in 1 tick; a GPU lane is slower and needs 4 ticks, but there are hundreds of them. Change the counts and press Restart. Notice how the GPU paints in waves: a whole batch of pixels finishes at the same moment.', setup(el, api) {
       const COLS = 48, ROWS = 27, N = COLS * ROWS, CPU_COST = 1, GPU_COST = 4;
       const st = { cores: 1, lanes: 256, t: 0 };
@@ -147,7 +147,7 @@ Course.lesson({
       ['lanes', 'how many pixels are computed at the same moment'],
       ['t₁', 'time to compute one pixel on one lane'],
       ['⌈ ⌉', 'round up: a half-full last wave still costs a full wave'],
-    ], caption: 'A GPU lane has a bigger t₁ than a CPU core, but thousands of lanes win as long as N is huge and the jobs do not depend on each other. Rendering is exactly that.' },
+    ], caption: 'The widget at its starting values: N = 1296 pixels. GPU: ⌈1296 / 256⌉ = ⌈5.06⌉ = 6 waves × 4 ticks = 24 ticks. CPU: ⌈1296 / 1⌉ × 1 = 1296 ticks, 54 times longer. A GPU lane has a bigger t₁ than a CPU core, but thousands of lanes win as long as N is huge and the jobs do not depend on each other. Rendering is exactly that.' },
     { type: 'callout', kind: 'nerd', title: 'Lanes move in lockstep', html: `<p>GPU lanes are not independent: they are grouped into [[warp|warps]] of 32 that execute <i>the same instruction</i> at the same time, each on its own pixel (this is called SIMT, “single instruction, multiple threads”). If half the pixels of a warp take the <code>if</code> branch and half the <code>else</code>, the warp runs both branches one after the other with half its lanes switched off. This is [[divergence]], and it is why a path tracer on the GPU likes paths of similar length. You will see it in the next lesson.</p>` },
     { type: 'quiz', q: 'Which job would a GPU <b>not</b> speed up much?', options: [
       { text: 'Computing the colour of 2 million pixels with the same function', why: 'This is the ideal GPU job: many independent pieces of identical work.' },
@@ -162,10 +162,10 @@ ${pre(`void mainImage(out vec4 fragColor, in vec2 fragCoord) {
   vec2 uv = fragCoord / iResolution.xy;
   fragColor = vec4(uv.x, uv.y, 0.5, 1.0);
 }`)}
-<p><code>fragCoord</code> is the pixel position (the input), <code>fragColor</code> is the colour you write (the output: red, green, blue and alpha, which you can leave at 1). The GPU calls <code>mainImage</code> once for every pixel, all of them at once. There is no loop over pixels anywhere in your code: <b>the loop is the hardware</b>.</p>
+<p><code>fragCoord</code> is the pixel position (the input), <code>fragColor</code> is the colour you write (the output: red, green, blue and alpha, the opacity from lesson 1, which you can leave at 1). Three words are new. <code>void</code> says the function returns nothing. <code>in</code> marks a parameter the function only reads. <code>out</code> marks a parameter the function fills in: whatever you assign to <code>fragColor</code> is what the caller gets back. The GPU calls <code>mainImage</code> once for every pixel, all of them at once. There is no loop over pixels anywhere in your code: <b>the loop is the hardware</b>.</p>
 <p>Two details differ from your JavaScript <code>render</code>, and both cause classic bugs:</p>
 <ul><li><code>fragCoord</code> is the pixel <i>centre</i>: the bottom-left pixel is (0.5, 0.5), not (0, 0).</li>
-<li>The origin is the <b>bottom-left</b> corner and y grows <b>upwards</b>, as in maths. In the CPU lessons y = 0 was the top row.</li></ul>` },
+<li>The origin is the <b>bottom-left</b> corner and y grows <b>upwards</b>, as in maths. In the CPU lessons it was the other way round: y = 0 was the <b>top</b> row and y grew downwards. So <code>uv.y</code> is 0 at the bottom edge here, and a picture ported line by line from a CPU lesson comes out upside down.</li></ul>` },
     { type: 'widget', title: 'Where am I? fragCoord, uv and centred coordinates', caption: 'A tiny 16 × 9 “screen”. Drag over it to pick a pixel. The readout shows the three coordinate systems you will use in every shader. Switch the colouring to see each one as an image.', setup(el, api) {
       let RW = 16, RH = 9;
       const st = { i: 11, j: 6, mode: 'uv', div: 'h' };
@@ -239,17 +239,19 @@ void main() { mainImage(colour, gl_FragCoord.xy); /* then accumulate or show */ 
       ['Numbers', '<code>let x = 1;</code> (all numbers are doubles)', '<code>float x = 1.0;</code> · <code>int i = 1;</code> · <code>uint u = 1u;</code>: three different types'],
       ['Float literal', '<code>1</code> and <code>1.0</code> are the same', '<code>1</code> is an int. <code>float x = 1;</code> is a <b>compile error</b>. Write <code>1.0</code>'],
       ['Mixing types', '<code>2 * 0.5</code> just works', '<code>2 * 0.5</code> is an error (int × float). Write <code>2.0 * 0.5</code> or <code>float(i) * 0.5</code>'],
-      ['Vectors', '<code>[x, y, z]</code> arrays + <code>add</code>, <code>mul</code>, <code>dot</code>', '<code>vec3 v = vec3(x, y, z);</code> with real operators: <code>a + b</code>, <code>2.0 * v</code>, <code>a * b</code> (per component)'],
+      ['Variables', '<code>let</code> / <code>const</code>, any value', 'the type comes first and never changes: <code>float t = 3.0;</code> · <code>const float INF = 1e30;</code>'],
+      ['Vectors', '<code>[x, y, z]</code> arrays + <code>add</code>, <code>mul</code>, <code>dot</code>', '<code>vec2</code>, <code>vec3</code>, <code>vec4</code> types. <code>vec3 v = vec3(x, y, z);</code> with real operators: <code>a + b</code>, <code>2.0 * v</code>, <code>a * b</code> (per component)'],
+      ['Building vectors', '<code>[0.5, 0.5, 0.5]</code>, <code>[...v, 1]</code>', '<code>vec3(0.5)</code> repeats one number: (0.5, 0.5, 0.5). <code>vec4(v, 1.0)</code> glues a <code>vec3</code> and a number into a <code>vec4</code>'],
       ['Components', '<code>v[0]</code>, <code>v[1]</code>, <code>v[2]</code>', '<code>v.x v.y v.z</code> or <code>v.r v.g v.b</code>, and [[swizzling]]: <code>v.zyx</code>, <code>c.rgb</code>, <code>p.xy</code>'],
       ['Functions', '<code>function f(a, b) {…}</code>', '<code>float f(vec3 a, float b) {…}</code>; must be defined above its first use'],
       ['Outputs', 'return an array or object', 'one return value, plus <code>out</code> / <code>inout</code> parameters for more'],
-      ['Objects', '<code>{ t, p, n, obj }</code>', '<code>struct Hit { float t; vec3 p; vec3 n; int mat; };</code>'],
+      ['Objects', '<code>{ t, p, n, obj }</code>', 'a <code>struct</code>, a fixed list of typed fields: <code>struct Hit { float t; vec3 p; vec3 n; int mat; };</code> then <code>Hit h; h.t = 1.0;</code>'],
       ['Recursion', 'allowed', '<b>forbidden</b>. A function may not call itself, even indirectly. Use a loop'],
       ['Arrays', 'grow and shrink freely', 'fixed size known at compile time: <code>vec3 a[4];</code>'],
-      ['Maths', '<code>Math.sqrt</code>, <code>clamp</code>, <code>mix</code>…', 'built in and fast: <code>sqrt</code>, <code>pow</code>, <code>clamp</code>, <code>mix</code>, <code>smoothstep</code>, <code>dot</code>, <code>cross</code>, <code>normalize</code>, <code>reflect</code>, <code>refract</code>'],
+      ['Maths', '<code>Math.sqrt</code>, <code>clamp</code>, <code>mix</code>…', 'built in and fast, with no <code>Math.</code> prefix: <code>sqrt</code>, <code>pow</code>, <code>abs</code>, <code>floor</code>, <code>sin</code>, <code>cos</code>, <code>clamp</code>, <code>mix</code>, <code>smoothstep</code>, <code>length</code>, <code>dot</code>, <code>cross</code>, <code>normalize</code>, <code>reflect</code>, <code>refract</code>'],
       ['Printing', '<code>log(x)</code>', 'none. You debug by <b>outputting values as colours</b>'],
     ], caption: 'The two errors every beginner hits in the first hour: writing <code>1</code> where a float is needed, and multiplying an int by a float.' },
-    { type: 'widget', title: 'The swizzle machine', caption: 'Set a vector with the sliders, pick a swizzle, and see what comes out. The swatches show the vectors as colours (x = red, y = green, z = blue). Swizzles cost nothing on the GPU: they only choose which register lanes to read.', setup(el, api) {
+    { type: 'widget', title: 'The swizzle machine', caption: 'Set a vector with the sliders, pick a swizzle, and see what comes out. The swatches show the vectors as colours (x = red, y = green, z = blue). Swizzles cost nothing on the GPU: they only choose which components to read.', setup(el, api) {
       const st = { v: [0.9, 0.5, 0.1], mask: 'zyx' };
       const f = api.fig(el, (g, W, H) => {
         g.clearRect(0, 0, W, H);
@@ -308,7 +310,7 @@ void main() { mainImage(colour, gl_FragCoord.xy); /* then accumulate or show */ 
 
     { type: 'h', text: 'Shapes from distances' },
     { type: 'text', html: `<p>A shader cannot “draw a circle” the way a canvas API does. It can only answer, for one pixel, “what colour am I?”. So a shape is a <b>test</b>: a pixel belongs to a disc of radius r if its distance from the centre is less than r. In centred coordinates that is <code>length(p) &lt; r</code>.</p>
-<p>A hard test gives a jagged edge, because each pixel is either fully in or fully out. The fix is to make the edge a ramp about one pixel wide with [[smoothstep]]. One pixel in <code>p</code> units is <code>2.0 / iResolution.y</code> (p spans 2 units over the image height).</p>` },
+<p>A hard test gives a jagged edge, because each pixel is either fully in or fully out. The fix is to make the edge a short ramp, one pixel to each side of the true edge, with [[smoothstep]]. One pixel in <code>p</code> units is <code>2.0 / iResolution.y</code> (p spans 2 units over the image height).</p>` },
     { type: 'widget', title: 'Hard edge vs smoothstep edge', caption: 'Top: the ramp that decides “how much inside” as a function of distance. Bottom: a low-resolution disc rendered with it, magnified so you can see the pixels. Drag the width to 0 to get a hard step and its staircase. The distance slider moves the probe along the ramp.', setup(el, api) {
       const st = { w: 1.0, r: 0.62, d: 0.6 };
       const RW = 64, RH = 36;
@@ -420,10 +422,10 @@ void main() { mainImage(colour, gl_FragCoord.xy); /* then accumulate or show */ 
         { at: [0.75, 0.5], rgb: [0.05, 0.07, 0.15], tol: 0.05, msg: 'a point outside the radius is background' },
         { at: [0.5, 0.95], rgb: [0.05, 0.07, 0.15], tol: 0.05, msg: 'the top edge is background' },
       ] },
-    { type: 'callout', kind: 'try', title: 'Play with it', html: `<p>Replace <code>length(p)</code> with <code>max(abs(p.x), abs(p.y))</code>: you get a square. With <code>abs(p.x) + abs(p.y)</code> a diamond. Add <code>0.05 * sin(atan(p.y, p.x) * 8.0)</code> to <code>r</code> for a flower. Every shape is just a distance function; this idea grows into “signed distance fields”, a whole art form on Shadertoy.</p>` },
-    { type: 'quiz', q: 'You write <code>float half = 1 / 2;</code> in GLSL. What happens?', options: [
-      { text: 'half is 0.5', why: 'That is what JavaScript would do, but GLSL is typed.' },
-      { text: 'half is 0, because 1 / 2 is integer division', why: 'Integer division would give 0, but GLSL ES does not even let you store an int in a float without a conversion.' },
+    { type: 'callout', kind: 'try', title: 'Play with it', html: `<p>Replace <code>length(p)</code> with <code>max(abs(p.x), abs(p.y))</code>: you get a square. With <code>abs(p.x) + abs(p.y)</code> a diamond. Add <code>0.05 * sin(atan(p.y, p.x) * 8.0)</code> to <code>r</code> for a flower (<code>atan(p.y, p.x)</code> is the angle of <code>p</code> around the centre, like <code>Math.atan2</code>). Every shape is just a distance function; this idea grows into “signed distance fields”, a whole art form on Shadertoy.</p>` },
+    { type: 'quiz', q: 'You write <code>float x = 1 / 2;</code> in GLSL. What happens?', options: [
+      { text: 'x is 0.5', why: 'That is what JavaScript would do, but GLSL is typed.' },
+      { text: 'x is 0, because 1 / 2 is integer division', why: 'Integer division would give 0, but GLSL ES does not even let you store an int in a float without a conversion.' },
       'It does not compile: 1 / 2 is an int and GLSL ES never converts int to float implicitly',
     ], answer: 2, explain: '<code>1 / 2</code> is an int expression (value 0), and assigning it to a <code>float</code> is a type error in GLSL ES 3.00. Write <code>1.0 / 2.0</code>, or <code>float(i) / 2.0</code> when you start from an int variable.' },
 
@@ -459,7 +461,7 @@ vec3 d = normalize(forward + tanHalf * (p.x * right + p.y * up));`)}` },
 
 // Nearest t > 1e-4 where the ray o + t*d hits the sphere, or INF on a miss. d has length 1.
 float hitSphere(vec3 o, vec3 d, vec3 center, float radius) {
-  // TODO: oc = o - center, b = dot(oc, d), c = dot(oc, oc) - radius^2, h = b*b - c
+  // TODO: oc = o - center, b = dot(oc, d), c = dot(oc, oc) - radius * radius, h = b * b - c
   //       miss if h < 0; else try t = -b - sqrt(h), then t = -b + sqrt(h)
   return INF;
 }
@@ -505,7 +507,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
 ` + SHADE_SOLUTION_BODY,
       hints: ['The body of <code>hitSphere</code> is lesson 5 line by line: <code>vec3 oc = o - center; float b = dot(oc, d); float c = dot(oc, oc) - radius * radius; float h = b * b - c;</code>', 'Then <code>if (h &lt; 0.0) return INF; h = sqrt(h); float t = -b - h; if (t &gt; 1e-4) return t; t = -b + h; return t &gt; 1e-4 ? t : INF;</code>', 'Normal: <code>vec3 n = (p - center) / 1.0;</code> (radius 1). Lambert: <code>float diffuse = max(dot(n, sunDir), 0.0);</code>'],
       slots: [
-        { find: `  // TODO: oc = o - center, b = dot(oc, d), c = dot(oc, oc) - radius^2, h = b*b - c
+        { find: `  // TODO: oc = o - center, b = dot(oc, d), c = dot(oc, oc) - radius * radius, h = b * b - c
   //       miss if h < 0; else try t = -b - sqrt(h), then t = -b + sqrt(h)
   return INF;`, options: [
           'vec3 oc = o - center;\nfloat b = dot(oc, d);\nfloat c = dot(oc, oc) - radius * radius;\nfloat h = b * b - c;\nif (h < 0.0) return INF;\nh = sqrt(h);\nfloat t = -b - h;\nif (t > 1e-4) return t;\nt = -b + h;\nreturn t > 1e-4 ? t : INF;',
@@ -642,20 +644,20 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
         ] },
       ],
       probes: [
-        { at: [0.85, 0.15], rgb: [0.85, 0.84, 0.8], tol: 0.1, msg: 'open floor in front-right is in sunlight' },
-        { at: [0.62, 0.37], rgb: [0.17, 0.24, 0.32], tol: 0.08, msg: 'the floor right behind the sphere lies in its shadow (only bluish sky light)' },
+        { at: [0.85, 0.15], rgb: [0.77, 0.77, 0.79], tol: 0.08, msg: 'open floor in front-right is in sunlight' },
+        { at: [0.62, 0.37], rgb: [0.19, 0.26, 0.36], tol: 0.08, msg: 'the floor right behind the sphere lies in its shadow (only bluish sky light)' },
         { at: [0.5, 0.95], rgb: [0.9, 0.89, 0.91], tol: 0.06, msg: 'the top of the image is sky' },
       ] },
     { type: 'callout', kind: 'intuition', title: 'Why the shadow is bluish', html: `<p>In the shadow only the ambient term <code>0.2 · sky(n)</code> remains, and for the floor <code>sky(n)</code> is the blue of the zenith. Real shadows on a sunny day are bluish for exactly this reason: they are lit by the blue sky and not by the yellowish sun. Our ambient term is a crude guess at that light. In the next lesson the sky light will be computed for real, by path tracing, and the shadows will get soft edges and darkening where the sphere touches the floor.</p>` },
-    { type: 'quiz', q: 'Your shadow test is <code>intersect(h.p, SUN_DIR)</code>, without the <code>1e-3 * h.n</code> offset. The lit floor is covered in random dark speckles. Why?', options: [
+    { type: 'quiz', q: 'A friend’s shader starts its shadow rays exactly at the hit point, <code>intersect(h.p, SUN_DIR)</code>, and its hit functions accept any <code>t &gt; 0.0</code>. The sunlit side of the sphere is covered in random dark speckles. Why?', options: [
       { text: 'The sun direction is not normalised', why: 'SUN_DIR is a unit vector; normalisation does not create speckles.' },
-      'Rounding puts some hit points slightly below the surface, so the shadow ray hits the floor itself at a tiny t',
-      { text: 'The GPU computes in low precision and the sphere is too far away', why: 'The sphere is not involved: the speckles appear on open floor too.' },
-    ], answer: 1, explain: 'Floating-point rounding scatters hit points a hair above or below the surface. Those below “see” the surface they stand on and call themselves shadowed. Lifting the start point along the normal (and ignoring t &lt; 1e-4) removes this shadow acne.' },
+      'Rounding puts some hit points slightly below the surface, so the shadow ray hits the very surface it starts on at a tiny t',
+      { text: 'The GPU computes in low precision and the floor is too far away', why: 'The floor is not involved: the speckles are where the sphere shadows itself, at distances near zero.' },
+    ], answer: 1, explain: 'Floating-point rounding scatters hit points a hair above or below the surface. Those below “see” the surface they stand on and call themselves shadowed. This is the shadow acne of lesson 7. Your shader has two guards against it: the hit functions ignore <code>t</code> below 1e-4, and the shadow ray starts 1e-3 above the surface.' },
 
     { type: 'h', text: 'What changed, and what comes next' },
-    { type: 'text', html: `<p>Run the shadow exercise and look at the status line: the GPU traced two rays for each of 129,600 pixels in a fraction of a millisecond. Your CPU version of the same image took about a second. That speed is what makes real [[path tracing]] practical: instead of one shadow ray per pixel, we can afford hundreds of random bounces per pixel per second.</p>
-<p>But the GPU has rules the CPU did not: no <code>Math.random()</code>, no recursion, and no memory of the previous frame unless you build it. The next lesson solves all three.</p>` },
+    { type: 'text', html: `<p>Run the shadow exercise again and watch how fast the image appears: the GPU traces two rays for each of 129,600 pixels in less time than the screen takes to show one frame. (To see a number, run “Make the sun move”: its status line shows the frames per second.) Your CPU version of the same image took about a second. That speed is what makes real [[path tracing]] practical: instead of one shadow ray per pixel, we can afford hundreds of random bounces per pixel per second.</p>
+<p>But the GPU has rules the CPU did not: no built-in random numbers (the engine's <code>random()</code> is something you will build yourself), no recursion, and no memory of the previous frame unless you build it. The next lesson solves all three.</p>` },
     { type: 'recap', items: [
       'A [[gpu]] trades per-core cleverness for thousands of lanes running the same program on different pixels; rendering is ideal work for it.',
       'A [[fragment shader]] is your <code>render</code> callback: <code>mainImage(out vec4 fragColor, in vec2 fragCoord)</code>, called for every pixel at once.',

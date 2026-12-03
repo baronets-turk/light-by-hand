@@ -4,12 +4,6 @@ Course.glossary({
   'pcg': 'Permuted Congruential Generator: a tiny random number generator (multiply, add, then shuffle the bits by a data-dependent shift). Its one-step version is a fast, high-quality GPU hash.',
   'ping-pong buffers': 'Two textures used alternately: one frame reads A and writes B, the next reads B and writes A. Needed because a GPU pass cannot read the texture it is writing.',
   'progressive rendering': 'Adding one more sample per pixel every frame and showing the running average, so the image starts noisy and keeps getting cleaner.',
-  'throughput': 'In an iterative path tracer, the product of all the surface weights (colour × cosine ÷ probability) collected along the path so far. It says how much of the light found later reaches the camera.',
-  'russian roulette': 'Ending a path at random with probability 1 − q, and dividing the surviving path’s throughput by q. Saves work on paths that carry little light without biasing the average.',
-  'next event estimation': 'At each bounce, also sending a shadow ray straight towards a light and adding its contribution. Finds small bright lights that random bounces would almost never hit.',
-  'multiple importance sampling': 'Combining two sampling strategies that can find the same light (e.g. aiming at the sun vs. bouncing into it) with weights that sum to one, so each one is trusted where it has low noise.',
-  'fresnel': 'The fraction of light a surface reflects depends on the angle: at grazing angles every surface becomes a mirror. Fresnel’s equations give the exact amount; Schlick’s formula approximates it.',
-  'microfacet': 'A model of a rough surface as countless tiny perfect mirrors with randomly tilted normals. GGX is the distribution of those tilts most renderers use.',
 });
 
 const pre = s => '<pre style="background:var(--code);padding:10px 12px;border-radius:8px;overflow-x:auto;font-size:13px;line-height:1.5;margin:8px 0">' + s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') + '</pre>';
@@ -111,7 +105,7 @@ Material getMaterial(int id, vec3 p) {
   return m;
 }
 
-// GGX microfacet helpers (lesson 13). alpha = roughness^2.
+// GGX microfacet helpers (lessons 14 and 15). alpha = roughness^2.
 vec3 sampleGGX(vec3 n, float alpha) {           // a microfacet normal h, pdf(h) = D(h) * (n.h)
   float a2 = alpha * alpha;
   float u1 = random(), u2 = random();
@@ -448,7 +442,7 @@ const RAD_SUN_STARTER = `vec3 radiance(vec3 o, vec3 d) {
 
 Course.lesson({
   id: 'gpu-path-tracer',
-  num: 16,
+  num: 18,
   part: 'The GPU',
   title: 'A path tracer on the GPU',
   minutes: 70,
@@ -469,7 +463,7 @@ Course.lesson({
 
     { type: 'h', text: 'Random numbers from a hash' },
     { type: 'text', html: `<p>The trick: we do not need a <i>sequence</i> of random numbers so much as a function that turns <b>(pixel x, pixel y, frame number)</b> into a number that <i>looks</i> random. That is a [[hash function]]. Feed it neighbouring pixels and it must give unrelated outputs; feed it the next frame and it must give a fresh value.</p>
-<p>Before any code, look at what “good” means. Below are four ways to give each pixel its random numbers. A good one shows no pattern in the image, a flat histogram, and a square filled evenly with dots.</p>` },
+<p>Before any code, look at what “good” means. Below are four ways to give each pixel its random numbers. Two of them use the oldest recipe there is, a <b>linear congruential generator</b> (LCG): next = a · previous + c, keeping only the lowest bits of the result. A good generator shows no pattern in the image, a flat histogram, and a square filled evenly with dots.</p>` },
     { type: 'widget', title: 'Good and bad random numbers', caption: 'Left: the first random() value of each pixel, as grey. Middle: histogram of all values (a good generator is flat). Right: each pixel’s first value against its second (a good generator fills the square evenly). Change the generator and the frame.', setup(el, api) {
       const RW = 96, RH = 54, u32 = v => v >>> 0;
       const pcg = v => { const s = u32(Math.imul(v, 747796405) + 2891336453); const w = u32(Math.imul(u32((s >>> ((s >>> 28) + 4)) ^ s), 277803737)); return u32((w >>> 22) ^ w); };
@@ -534,14 +528,16 @@ uint _pcg(uint v) {
   uint w = ((s >> ((s >> 28u) + 4u)) ^ s) * 277803737u;  // shuffle: shift by an amount read from the top bits
   return (w >> 22u) ^ w;
 }
-float random() { _seed = _pcg(_seed); return float(_seed) * (1.0 / 4294967296.0); }
+float random() { _seed = _pcg(_seed); return float(_seed >> 8u) * (1.0 / 16777216.0); }
 
 // in main(), once per pixel per frame:
 _seed = _pcg(uint(gl_FragCoord.x) * 1973u + _pcg(uint(gl_FragCoord.y) * 9277u + _pcg(uint(iFrame) * 26699u)));`)}
-<p>This is the [[pcg|PCG]] hash. <code>uint</code> arithmetic on the GPU wraps around at 2³², exactly like the C code it came from, so the multiplications “overflow” on purpose: that is where the scrambling happens.</p>` },
-    { type: 'callout', kind: 'nerd', title: 'The PCG hash, symbol by symbol', html: `<p>You never have to write this; the engine does. If you want to read it anyway:</p>${pre(`s   = v · 747796405 + 2891336453          (mod 2^32)
-w   = ((s >> ((s >> 28) + 4)) XOR s) · 277803737   (mod 2^32)
-out = (w >> 22) XOR w          u = out / 2^32, in [0, 1)`)}<ul><li><b>v</b>: the input, a seed or the previous output, a 32-bit unsigned integer.</li><li><b>mod 2³²</b>: keep only the lowest 32 bits; <code>uint</code> arithmetic does this for free.</li><li><b>&gt;&gt;</b>: shift right, moving bits towards the low end and dropping the lowest ones.</li><li><b>XOR</b>: bit by bit, 1 where the two inputs differ.</li><li><b>(s &gt;&gt; 28) + 4</b>: the “permutation”. The shift amount depends on the top 4 bits of s, which breaks the regular patterns of the plain LCG step (the lattice you saw in the widget).</li></ul><p>Jarzynski and Olano (2020) compared dozens of GPU hashes; this one-step PCG was the best trade-off between speed and quality.</p>` },
+<p>This is the [[pcg|PCG]] hash. You never have to write it, but you should be able to read it. It uses three things everyday JavaScript rarely needs. Here they are on 8-bit numbers (0 to 255); the real code does the same with 32 bits:</p>
+<ul><li><b><code>uint</code>, an unsigned integer that wraps around.</b> A whole number stored in exactly 32 bits, so it holds 0 to 4,294,967,295 (2³² − 1). The <code>u</code> in <code>1973u</code> marks such a number. A result that is too big loses the bits that do not fit. With 8 bits: 200 × 3 = 600; two full rounds of 256 are dropped and 88 remains. This “overflow” is on purpose: it is where most of the scrambling happens.</li>
+<li><b><code>&gt;&gt;</code>, shift right.</b> Slide all bits to the right and drop the ones that fall off the end: <code>11010110 &gt;&gt; 3</code> is <code>00011010</code>. It carries the high bits down to the low end.</li>
+<li><b><code>^</code>, XOR.</b> Compare two numbers bit by bit and write a 1 wherever they differ: <code>11010110 ^ 00011010</code> is <code>11001100</code>. It mixes one bit pattern into another.</li></ul>
+<p>So one call to <code>_pcg</code> is: multiply and add with overflow, mix the high bits into the low ones with a shift and an XOR, multiply again, mix again.</p>` },
+    { type: 'callout', kind: 'nerd', title: 'The PCG hash, line by line', html: `<ul><li><b>Line 1</b> is one step of the LCG recipe from the widget (multiply, add, keep the lowest 32 bits), with constants chosen so that it visits all 2³² values. On its own it has the weakness you saw: its low bits follow a pattern.</li><li><b>Line 2</b> repairs that. <code>(s &gt;&gt; 28u) + 4u</code> reads the top 4 bits of s (a number from 0 to 15) and makes a shift amount from 4 to 19 out of them, so the number itself decides how far it is shifted. This shuffle is the “permuted” in Permuted Congruential Generator. The XOR folds the shifted copy back into s, and a second overflowing multiplication mixes again.</li><li><b>Line 3</b> is one more shift and XOR, so that the low bits of the result depend on the high ones too.</li><li><b><code>random()</code></b> keeps the top 24 bits (<code>&gt;&gt; 8u</code>) and divides by 2²⁴ = 16,777,216 to get a float from 0 up to, but never reaching, 1. Why not divide all 32 bits by 2³²? A 32-bit float holds only 24 bits exactly, so the very largest results would round up to exactly 1.0, about once in 30 million calls.</li></ul><p>PCG is Melissa O’Neill’s family of generators (2014). Jarzynski and Olano (“Hash Functions for GPU Rendering”, 2020) compared dozens of GPU hashes; this one-step PCG was the best trade-off between speed and quality.</p>` },
     { type: 'callout', kind: 'history', title: 'The famous sine hash', html: `<p>Many shaders online use <code>fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453)</code>. It looks random at first, but it relies on how precisely the GPU computes <code>sin</code> of large numbers, which differs between vendors, and its quality collapses for large inputs in 32-bit floats. Integer hashes like PCG give identical bits on every GPU and need no transcendental functions. Your demo still uses a cheap float hash (Dave Hoskins’ “hash without sine”) for the floor’s texture pattern, where quality hardly matters, and PCG for everything Monte Carlo.</p>` },
     { type: 'quiz', q: 'You forget the frame number and seed each pixel with its coordinates only. You accumulate 1,000 frames. What do you see?', options: [
       { text: 'A clean image, just slower to converge', why: 'Every frame repeats exactly the same random numbers per pixel, so there is nothing new to average.' },
@@ -551,8 +547,8 @@ out = (w >> 22) XOR w          u = out / 2^32, in [0, 1)`)}<ul><li><b>v</b>: the
 
     { type: 'h', text: 'Remembering: two float textures' },
     { type: 'text', html: `<p>A Monte Carlo pixel value is the average of many samples. The GPU computes one sample per pixel per frame, so we keep a running <b>sum</b> in a texture: a 2D array of RGBA values in GPU memory. Each frame, the shader reads the old sum for its pixel, adds the new sample, and writes the new sum. To display, divide the sum by the number of samples. That is [[progressive rendering]].</p>
-<p>One catch: a GPU pass may not read from the texture it is writing to. Thousands of pixels run in an unpredictable order and caches would serve stale data, so WebGL forbids that “feedback loop”. The fix is [[ping-pong buffers]]: two textures A and B. Frame 0 reads A, writes B. Frame 1 reads B, writes A. And so on, swapping each time.</p>
-<p>The textures must be <b>32-bit float</b> (<code>RGBA32F</code>), not the usual 8 bits per channel. After 4,000 samples a sum may reach thousands, and one more sample must still change it by a tiny amount. Eight-bit storage would round every new sample away.</p>` },
+<p>One catch: a GPU pass (one run of the shader over all pixels) may not read from the texture it is writing to. Thousands of pixels run in an unpredictable order and caches would serve stale data, so WebGL forbids that “feedback loop”. The fix is [[ping-pong buffers]]: two textures A and B. Frame 0 reads A, writes B. Frame 1 reads B, writes A. And so on, swapping each time.</p>
+<p>The textures must hold <b>32-bit floats</b> (<code>RGBA32F</code>), not the usual 8 bits per channel. An 8-bit channel has only 256 steps between 0 and 1: it cannot hold a sum of 3,000, nor a single sample of 800 from a path that found the sun. A float holds both, and still notices when one more small sample is added.</p>` },
     { type: 'widget', title: 'Ping-pong accumulation, frame by frame', caption: 'Each frame, every pixel adds one random sample (here: 1 if the path found the light, 0 if not) to its sum. Left: the shown average. Middle: which texture is read and which is written this frame. Right: the average error against the number of samples, on log–log axes; the dashed line is σ/√n.', setup(el, api) {
       const RW = 64, RH = 36, N = RW * RH;
       const truth = new Float32Array(N);
@@ -604,7 +600,7 @@ out = (w >> 22) XOR w          u = out / 2^32, in [0, 1)`)}<ul><li><b>v</b>: the
         api.text(g, 'error', px + 4, py + 8, mute, 'left', 11);
       }, { height: 240 });
       const ro = api.readout(el);
-      const upd = () => { const e = errs.length ? errs[errs.length - 1][1] : 0; ro.innerHTML = `frame ${n} · RMS error ${e.toFixed(4)} · σ/√n = ${(n ? sigma / Math.sqrt(n) : 0).toFixed(4)} · this frame reads <b>${n % 2 === 0 ? 'A' : 'B'}</b>, writes <b>${n % 2 === 0 ? 'B' : 'A'}</b>`; f.redraw(); };
+      const upd = () => { const e = errs.length ? errs[errs.length - 1][1] : 0; ro.innerHTML = `samples so far: n = ${n} · average error ${e.toFixed(4)} · σ/√n = ${(n ? sigma / Math.sqrt(n) : 0).toFixed(4)} · the sum is now in <b>${n % 2 === 0 ? 'A' : 'B'}</b>; the next frame reads it and writes <b>${n % 2 === 0 ? 'B' : 'A'}</b>`; f.redraw(); };
       const st = { play: false };
       const c = api.controls(el);
       c.button({ label: '+1 frame', primary: true, onClick: () => { if (n < 1000) step(1); upd(); } });
@@ -614,22 +610,22 @@ out = (w >> 22) XOR w          u = out / 2^32, in [0, 1)`)}<ul><li><b>v</b>: the
       const lp = api.loop(() => { if (!st.play || n >= 1000) return false; step(n < 50 ? 1 : 5); upd(); });
       step(1); upd();
     } },
-    { type: 'text', html: `<p>What you just clicked through, written down: one sum per pixel that grows by one sample per frame, and a display that divides by the count. The error line on the right followed σ/√n, the rule from lesson 10.</p>` },
+    { type: 'text', html: `<p>What you just clicked through, written down: one sum per pixel that grows by one sample per frame, and a display that divides by the count. The error line on the right followed σ/√n, the rule from lesson 11.</p>` },
     { type: 'math', formula: 'S₀ = 0,     S<span class="hb">ₙ</span> = S<span class="hb">ₙ₋₁</span> + x<span class="hb">ₙ</span>          (stored in the texture, frame by frame)\nshown = S<span class="hb">ₙ</span> / n          error ≈ <span class="hl">σ / √n</span>', legend: [
       ['xₙ', 'the colour of sample number n for this pixel (one random light path)'],
       ['Sₙ', 'running sum of the first n samples; the alpha channel counts n by adding 1 each frame'],
       ['shown', 'what reaches the screen: the average'],
       ['σ', 'the spread (standard deviation) of single samples: large for paths that rarely find light'],
-      ['σ / √n', 'typical error of the average: 4× the samples halve the noise (lesson 10)'],
+      ['σ / √n', 'typical error of the average: 4× the samples halve the noise (lesson 11)'],
     ] },
     { type: 'callout', kind: 'nerd', title: 'How the course engine does it', html: `<p>When an exercise has <code>accumulate</code> on, the engine wraps your <code>mainImage</code> like this, and a second tiny shader divides by the count and applies the display curve:</p>${pre(`vec4 prev = iFrame == 0 ? vec4(0.0) : texelFetch(_prev, ivec2(gl_FragCoord.xy), 0);
-_out = prev + vec4(col, 1.0);       // rgb = running sum, a = number of samples`)}<p>Your demo has the same three lines at the end of its <code>main()</code>, and also resets <code>frame</code> to 0 whenever you move the camera, because samples from the old view must not be mixed into the new one.</p>` },
+_out = prev + vec4(col, 1.0);       // rgb = running sum, a = number of samples`)}<p>Your demo has the same two lines at the end of its <code>main()</code>, and also resets <code>frame</code> to 0 whenever you move the camera, because samples from the old view must not be mixed into the new one.</p>` },
 
     { type: 'h', text: 'Bounces as a loop: throughput' },
     { type: 'text', html: `<p>The recursive CPU version said: radiance along a ray = light emitted where it lands + (surface weight) × radiance of the next ray. GLSL cannot do that, so we need another way to get the same number. Follow one path by hand first.</p>
-<p>A camera ray hits a blue ball, then snow, then flies off into the sky. For diffuse surfaces sampled with <code>sampleCosine</code>, the surface weight is simply the albedo (lesson 12). Step along the path and watch two running values: the light collected so far, and how much of any light found later will still reach the camera.</p>` },
+<p>A camera ray hits a blue ball, then snow, then flies off into the sky. For diffuse surfaces sampled with <code>sampleCosine</code>, the surface weight is simply the albedo (lesson 13). Step along the path and watch two running values: the light collected so far, and how much of any light found later will still reach the camera.</p>` },
     { type: 'widget', title: 'One path, bounce by bounce', caption: 'Press Step to walk the path one hit at a time. Under each hit: T, the share of later light that still reaches the camera. Change the surfaces, the number of hits, the sky brightness, or make one surface glow.', setup(el, api) {
-      const SURF = { red: ['red wall', [0.8, 0.1, 0.1]], white: ['white floor', [0.5, 0.5, 0.5]], blue: ['blue ball', [0.1, 0.2, 0.7]], snow: ['snow', [0.9, 0.9, 0.9]], soot: ['soot', [0.05, 0.05, 0.05]] };
+      const SURF = { red: ['red wall', [0.8, 0.1, 0.1]], white: ['grey floor', [0.5, 0.5, 0.5]], blue: ['blue ball', [0.1, 0.2, 0.7]], snow: ['snow', [0.9, 0.9, 0.9]], soot: ['soot', [0.05, 0.05, 0.05]] };
       const st = { s: ['blue', 'snow', 'red'], n: 2, lamp: -1, sky: 1.5, step: 3 };
       const css = c => `rgb(${c.map(v => Math.round(255 * Math.pow(Math.min(1, Math.max(0, v)), 1 / 2.2))).join(',')})`;
       const fmt = c => '(' + c.map(v => String(+v.toFixed(3))).join(', ') + ')';
@@ -713,7 +709,7 @@ _out = prev + vec4(col, 1.0);       // rgb = running sum, a = number of samples`
     { type: 'callout', kind: 'try', html: '<p>Press Restart, then Step three times and read each line. The last two lines give the same number: the loop and the recursion agree. Set hit 1 to soot: almost nothing gets through, whatever comes later. Make hit 2 glow: its light is added with the T that arrived <i>before</i> it, not after.</p>' },
     { type: 'text', html: `<p>That walk is the whole trick. Every bit of light found at hit k is multiplied by <b>all</b> the weights picked up before it. So we can walk the path forwards with two variables: <code>L</code>, the light collected so far, and <code>T</code>, the [[throughput]], the product of the weights so far. Here is why it gives exactly the recursive answer.</p>` },
     { type: 'steps', title: 'From recursion to a loop', items: [
-      { title: 'The recursive form', html: `<p>Lesson 11’s estimator, written for one sample path:</p>${pre(`radiance(x) = Le(x) + w₁ · radiance(next ray)     with w = f · cos θ / pdf`)}<p>Each call needs the result of the deeper call before it can finish: that is what a call stack stores.</p>` },
+      { title: 'The recursive form', html: `<p>Lesson 12’s estimator, written for one sample path:</p>${pre(`radiance(x) = Le(x) + w₁ · radiance(next ray)     with w = f · cos θ / pdf`)}<p>Each call needs the result of the deeper call before it can finish: that is what a call stack stores.</p>` },
       { title: 'Expand it', html: `<p>Substitute the definition into itself:</p>${pre(`radiance = Le₀ + w₁ · (Le₁ + w₂ · (Le₂ + w₃ · (…)))
          = Le₀ + w₁·Le₁ + w₁·w₂·Le₂ + w₁·w₂·w₃·Le₃ + …`)}<p>Each term is a light source found at bounce k, multiplied by all weights before it.</p>` },
       { title: 'Two running variables', html: `<p>Keep <code>T = w₁·w₂·…·wₖ</code> and <code>L = sum so far</code>. At each bounce: add <code>T · Le</code> to <code>L</code>, then multiply <code>T</code> by the new weight. No call stack needed.</p>${pre(`vec3 L = vec3(0.0), T = vec3(1.0);
@@ -724,7 +720,7 @@ for (int bounce = 0; bounce < MAX; bounce++) {
   T *= weight;                                 // f cos / pdf of the bounce we choose
   o = h.p + EPS * n;  d = newDirection;
 }`)}` },
-      { title: 'Why it is exact', html: `<p>This is not an approximation of the recursion. It computes exactly the same sum, in the same order, just walking forwards. The only thing lost is the ability to <i>branch</i> (follow two rays from one point and add them). That is why the glass material picks reflection <b>or</b> refraction at random instead of following both.</p>` },
+      { title: 'Why it is exact', html: `<p>This is not an approximation of the recursion. It computes exactly the same sum, term for term; it only starts from the camera end instead of the far end. The only thing lost is the ability to <i>branch</i> (follow two rays from one point and add them). That is why the glass material picks reflection <b>or</b> refraction at random instead of following both.</p>` },
     ] },
     { type: 'math', formula: 'L = Le₀ + T₁·Le₁ + T₂·Le₂ + …,     T<span class="hb">ₖ</span> = T<span class="hb">ₖ₋₁</span> · <span class="hl">f · cos θ / pdf</span>,   T₀ = 1', legend: [
       ['L', 'radiance arriving at the camera along this path (the sample value)'],
@@ -734,7 +730,8 @@ for (int bounce = 0; bounce < MAX; bounce++) {
       ['cos θ', 'cosine between the normal and the new direction'],
       ['pdf', 'probability density of having chosen that direction'],
     ], caption: 'For a diffuse surface sampled with sampleCosine: f = albedo/π and pdf = cos θ/π, so the weight is simply the albedo.' },
-    { type: 'callout', kind: 'tip', title: 'Russian roulette', html: `<p>A path whose throughput has dropped to 0.01 can only add a little light, yet costs as much per bounce as any other. [[russian roulette|Russian roulette]] ends such paths at random: after a few bounces, continue with probability q (e.g. the largest component of T, at most 0.95), and divide T by q if the path survives. On average the result is unchanged, because the survivors make up for the paths that were killed. Your demo does exactly this from bounce 3 on.</p>` },
+    { type: 'callout', kind: 'tip', title: 'Russian roulette', html: `<p>A path whose throughput has dropped to 0.01 can only add a little light, yet costs as much per bounce as any other. [[russian roulette|Russian roulette]] (lesson 13) ends such paths at random: after a few bounces, continue with probability q (e.g. the largest component of T, at most 0.95), and divide T by q if the path survives. On average the result is unchanged, because the survivors make up for the paths that were killed. Your demo does exactly this from bounce 3 on. The exercises below keep it simpler: they stop after a fixed 8 or 10 bounces.</p>` },
+    { type: 'text', html: `<p>Paths end after different numbers of bounces, and on the GPU that has a price. Its lanes run in [[warp|warps]] of pixels that move in lockstep (lesson 17), so a lane whose path ended early has to wait for its neighbours. Deal a few warps and watch.</p>` },
     { type: 'widget', title: 'Divergence: a warp waits for its longest path', caption: 'One warp of 8 lanes (real ones have 32). Each lane traces one path; it ends when the path escapes or is absorbed. Lanes that finish early sit idle (grey) until the longest path in the warp is done. Change the survival chance per bounce and deal new warps.', setup(el, api) {
       const LANES = 8, MAXB = 16;
       const st = { q: 0.7, lens: [] };
@@ -765,8 +762,8 @@ for (int bounce = 0; bounce < MAX; bounce++) {
       c.button({ label: 'Deal a new warp', primary: true, onClick: () => { deal(); upd(); } });
       deal(); upd();
     } },
-    { type: 'text', html: `<p>That idle grey is the price of SIMT hardware: a warp’s time is set by its slowest lane. Neighbouring pixels usually see similar things (sky next to sky, floor next to floor), so their paths have similar lengths and the waste is moderate. Production GPU renderers go further and regroup paths between bounces (“wavefront path tracing”) to keep lanes busy.</p>` },
-    { type: 'quiz', q: 'A path leaves the camera, hits a red wall (albedo 0.8, 0.1, 0.1, sampled with sampleCosine), then a white floor (albedo 0.5), then escapes to a sky of radiance (2, 2, 2). What does it add to the pixel sum?', options: [
+    { type: 'text', html: `<p>That idle grey is [[divergence]]: a warp’s time is set by its slowest lane. Neighbouring pixels usually see similar things (sky next to sky, floor next to floor), so their paths have similar lengths and the waste is moderate. Production GPU renderers go further and regroup paths between bounces (“wavefront path tracing”) to keep lanes busy.</p>` },
+    { type: 'quiz', q: 'A path leaves the camera, hits a red wall (albedo 0.8, 0.1, 0.1, sampled with sampleCosine), then a grey floor (albedo 0.5), then escapes to a sky of radiance (2, 2, 2). What does it add to the pixel sum?', options: [
       { text: '(2, 2, 2)', why: 'The sky light is attenuated by both surfaces on the way to the camera.' },
       '(0.8, 0.1, 0.1)',
       { text: '(1.3, 0.6, 0.6)', why: 'Weights multiply, they do not add.' },
@@ -775,21 +772,22 @@ for (int bounce = 0; bounce < MAX; bounce++) {
 
     { type: 'h', text: 'Porting the scene' },
     { type: 'text', html: `<p>The CPU scene was a list of objects in an array. GLSL has no dynamic lists, so the scene becomes a constant array of spheres plus the floor, and materials become a function from material id to a <code>Material</code> struct. Here is how the pieces map:</p>` },
-    { type: 'table', head: ['CPU (lessons 4–14)', 'GPU (this lesson)'], rows: [
+    { type: 'table', head: ['CPU (lessons 4–16)', 'GPU (this lesson)'], rows: [
       ['<code>scene = { objects: [...] }</code>', '<code>const vec4 SPHERES[4]</code> (centre, radius) + the floor y = 0, hard-coded'],
       ['<code>intersect(scene, o, d)</code> → <code>{ t, p, n, obj }</code> or <code>null</code>', '<code>Hit intersect(vec3 o, vec3 d)</code> → <code>{ t, p, n, mat }</code>, <code>mat = -1</code> on a miss'],
       ['<code>n</code> faces against <code>d</code>', '<code>n</code> is the <b>outward</b> normal; you flip it: <code>front = dot(d, h.n) &lt; 0.0</code>. Glass needs to know whether it is entering or leaving'],
       ['<code>obj.material</code> objects', '<code>Material getMaterial(int id, vec3 p)</code>: colour, type, roughness, index of refraction'],
+      ['<code>onb(n)</code> → <code>[t, b]</code>', '<code>void onb(vec3 n, out vec3 t, out vec3 b)</code>: two <code>out</code> parameters instead of a returned array, and a shorter formula (Duff et al., 2017) that gives the same kind of frame'],
       ['<code>random()</code>', '<code>random()</code> (the PCG stream of this pixel and frame)'],
       ['<code>radiance(scene, o, d, depth)</code> recursive', '<code>vec3 radiance(vec3 o, vec3 d)</code> with a <code>for</code> loop'],
       ['<code>progressive(fn)</code>', '<code>accumulate: true</code>: the engine keeps the sum in float textures'],
-    ] },
+    ], caption: 'New GLSL you will see in the code: <code>for (int bounce = 0; bounce &lt; 8; bounce++)</code> and <code>break</code> work as in JavaScript, except that the counter is declared as an <code>int</code>; <code>bool</code> is the type of true/false values.' },
     { type: 'callout', kind: 'warn', title: 'Ray offsets on the GPU', html: `<p>GPU floats are 32-bit, so they carry about 7 significant digits instead of JavaScript’s 16. An offset of <code>1e-4</code> that was plenty on the CPU can be too small here, and shadow acne returns. We use <code>EPS = 1e-3</code> for every new ray origin, and offset <i>against</i> the normal when a ray refracts into glass.</p>` },
     { type: 'code', id: 'diffuse-pt', lang: 'glsl', title: 'Your first GPU path tracer', canvas: [480, 270], accumulate: true, samplesPerFrame: 2, probeFrame: 32,
       glslPrelude: BASE + SKY_SOFT + MAT_DIFFUSE,
       task: `<p>The scene, <code>intersect</code>, <code>sampleCosine</code> and the camera are written for you (open the read-only code above). The only light is the sky. Complete <code>radiance(o, d)</code> as a loop:</p>
 <ol><li>If the ray escaped (<code>h.mat &lt; 0</code>), add <code>T * sky(d)</code> to <code>L</code> and stop.</li>
-<li>Otherwise multiply <code>T</code> by the albedo <code>m.color</code>, choose the new direction <code>d = sampleCosine(n)</code>, and move the origin to <code>h.p + EPS * n</code>.</li></ol>
+<li>Otherwise multiply <code>T</code> by the albedo <code>m.color</code>, choose the new direction <code>d = sampleCosine(n)</code>, and move the origin to <code>h.p + EPS * n</code>. Delete the placeholder <code>break;</code> under that TODO, so the loop goes on to the next bounce.</li></ol>
 <p>Run it and watch the samples add up. You should see soft contact shadows under every sphere and colour bleeding from the red ball onto the floor. The checks look at the sky and at open floor.</p>`,
       starter: `vec3 radiance(vec3 o, vec3 d) {
   vec3 L = vec3(0.0);   // light collected so far
@@ -824,10 +822,10 @@ for (int bounce = 0; bounce < MAX; bounce++) {
         { at: [0.5, 0.93], rgb: [0.74, 0.75, 0.79], tol: 0.08, msg: 'the top of the image is bright sky' },
         { at: [0.12, 0.12], rgb: [0.53, 0.6, 0.73], tol: 0.1, msg: 'open floor in the front-left corner is lit by the (bluish) sky' },
       ] },
-    { type: 'callout', kind: 'try', title: 'Experiments', html: `<p>Set the loop to <code>bounce &lt; 1</code>: only paths that reach the sky after one bounce count, and the space between the spheres goes darker. Make the floor albedo <code>vec3(0.95)</code> and watch everything brighten as light bounces more. Change the sky to <code>vec3(1.0)</code> everywhere: you get a pure “ambient occlusion” render.</p>` },
+    { type: 'callout', kind: 'try', title: 'Experiments', html: `<p>Set the loop to <code>bounce &lt; 2</code>: only paths that reach the sky after one bounce count, and the space between the spheres goes darker. (With <code>bounce &lt; 1</code> the bounced ray is never traced, so every surface is black.) Replace <code>m.color</code> by <code>vec3(0.95)</code> and watch everything brighten, because light now survives many bounces. Replace <code>sky(d)</code> by <code>vec3(1.0)</code>: each point is now lit in proportion to how much open sky it can reach, a look artists call “ambient occlusion”.</p>` },
 
     { type: 'h', text: 'Materials: gold and glass' },
-    { type: 'text', html: `<p>Now give the spheres real materials. The big sphere becomes clear glass, the left one gold (roughness 0.25), the small one a polished silver mirror. Both use tools from lessons 8 and 13, already in GLSL in the read-only code. One material at a time: metal first.</p>
+    { type: 'text', html: `<p>Now give the spheres real materials. The big sphere becomes clear glass, the left one gold (roughness 0.25), the small one a polished silver mirror. Metal and glass use tools from lessons 14, 15 and 9, already translated to GLSL in the read-only code. One material at a time: metal first.</p>
 <p><b>Metal</b> uses the GGX [[microfacet]] model: a rough metal is made of tiny tilted mirrors. <code>sampleGGX(n, alpha)</code> picks the tilt of one tiny mirror, its normal <code>h</code>, and the ray reflects about it: <code>wi = reflect(d, h)</code>. Play with one such reflection and watch the numbers the weight is made of.</p>` },
     { type: 'widget', title: 'One microfacet, one reflection', caption: 'Side view of a rough gold surface. The violet lobe shows how likely each microfacet tilt is (wider for rougher metal). Tilt the microfacet h by hand or sample one. The readout computes f, the pdf and their ratio separately: D appears in both and cancels.', setup(el, api) {
       const st = { rough: 0.25, view: 35, tilt: 12 };
@@ -894,18 +892,19 @@ for (int bounce = 0; bounce < MAX; bounce++) {
     { type: 'text', html: `<p>The same thing as a formula. The weight is the BRDF f times the cosine, divided by the pdf of the direction we picked; D sits in both f and the pdf, so it cancels:</p>` },
     { type: 'math', formula: 'weight = f · cos θᵢ / pdf = <span class="hl">F(v·h) · G₁(n·l) · G₁(n·v) · (v·h) / ((n·v)(n·h))</span>\n\nwith  f = F·D·G / (4 (n·l)(n·v)),   pdf(l) = D · (n·h) / (4 (v·h))', legend: [
       ['n, v, l, h', 'normal, direction back to the viewer (wo), new direction (wi), microfacet normal'],
-      ['F', '[[fresnel|Fresnel]] (Schlick): the metal’s colour at normal incidence, rising to white at grazing angles'],
+      ['cos θᵢ', 'cosine between the normal and the new direction: n·l'],
+      ['F', '[[fresnel effect|Fresnel]] (Schlick): the metal’s colour seen head-on, rising to white at grazing angles'],
       ['D', 'GGX distribution of microfacet normals; cancels between f and pdf'],
-      ['G₁', 'Smith masking: the share of microfacets not hidden by their neighbours, one factor per direction'],
-      ['4 (v·h)', 'the Jacobian from sampling h to sampling l = reflect(−v, h)'],
-    ] },
+      ['G₁, G', 'Smith masking: the share of microfacets not hidden by their neighbours, one factor per direction; G = G₁(n·l) · G₁(n·v)'],
+      ['4 (v·h)', 'turns the density of h into the density of l = reflect(−v, h): a mirror’s reflection turns twice as far as the mirror tilts (lesson 15)'],
+    ], caption: 'The same weight you derived and coded in lesson 15 as ggxWeight; only the language changes.' },
     { type: 'code', id: 'materials-pt', lang: 'glsl', title: 'Rough gold and a silver mirror', canvas: [480, 270], accumulate: true, samplesPerFrame: 2, probeFrame: 48,
       glslPrelude: BASE + SKY_SOFT + MAT_FULL + GGX_TEST,
-      task: `<p>The loop already samples a microfacet normal <code>hv</code> for metal and reflects about it. What is missing is the weight. Write <code>ggxWeight(n, wo, hv, alpha, f0)</code>, the number the widget above called “short form”:</p>
+      task: `<p>The loop already samples a microfacet normal <code>hv</code> for metal and reflects about it. What is missing is the weight. Write <code>ggxWeight(n, wo, hv, alpha, f0)</code>, the number the widget above called “short form”. It is the GLSL twin of the <code>ggxWeight</code> you wrote in lesson 15:</p>
 <ol><li>The new direction is <code>l = reflect(-wo, hv)</code>. Compute <code>n·l</code>, <code>n·v</code>, <code>n·h</code> and <code>v·h</code> (v is <code>wo</code>, h is <code>hv</code>).</li>
 <li>If <code>n·l &lt;= 0</code> or <code>v·h &lt;= 0</code>, return <code>vec3(0.0)</code>: the light is lost and the loop stops.</li>
 <li>Otherwise return <code>F_schlick(f0, v·h) · G1(n·l, alpha) · G1(n·v, alpha) · (v·h) / ((n·v)(n·h))</code>.</li></ol>
-<p>The starter returns the plain metal colour: a tinted mirror. The strip in the bottom-left corner shows your function for one fixed case (camera 60° from the normal, microfacet tilted 10°, gold); the checks read it, and the sky.</p>`,
+<p>The starter returns the plain metal colour for every microfacet: no Fresnel, no masking, and it does not notice reflections that point into the surface. The small strip in the bottom-left corner of the image is not part of the scene: it shows the value of your function for one fixed case (camera 60° from the normal, microfacet tilted 10° the other way, gold). The checks read that strip, the gold sphere and the sky.</p>`,
       starter: GGX_FN_STARTER + RAD_METAL_CALL,
       solution: GGX_FN + RAD_METAL_CALL,
       hints: ['<code>vec3 l = reflect(-wo, hv); float NoL = dot(n, l), NoV = dot(n, wo), NoH = dot(n, hv), VoH = dot(wo, hv);</code>', '<code>if (NoL &lt;= 0.0 || VoH &lt;= 0.0) return vec3(0.0);</code>', '<code>return F_schlick(f0, VoH) * G1(NoL, alpha) * G1(NoV, alpha) * VoH / (NoV * NoH);</code>'],
@@ -923,10 +922,10 @@ vec3 ggxWeight(vec3 n, vec3 wo, vec3 hv, float alpha, vec3 f0) {
       ],
       probes: [
         { at: [0.5, 0.93], rgb: [0.74, 0.75, 0.79], tol: 0.08, msg: 'the sky is still bright at the top' },
-        { at: [0.0510417, 0.0314815], rgb: [0.742, 0.691, 0.538], tol: 0.03, msg: 'test strip: the weight is F·G₁·G₁·(v·h)/((n·v)(n·h)) = (0.44, 0.35, 0.19), shown as (0.74, 0.69, 0.54); a tinted mirror would show (0.89, 0.86, 0.72)' },
+        { at: [0.0510417, 0.0314815], rgb: [0.742, 0.691, 0.538], tol: 0.03, msg: 'test strip: the weight is F·G₁·G₁·(v·h)/((n·v)(n·h)) = (0.44, 0.35, 0.19), shown as (0.74, 0.69, 0.54); the starter’s plain metal colour shows as (0.89, 0.86, 0.72)' },
         { at: [0.205, 0.5], rgb: [0.71, 0.67, 0.52], tol: 0.1, msg: 'the gold sphere shows a warm, blurred reflection' },
       ] },
-    { type: 'text', html: `<p><b>Glass</b> splits light into a reflected part and a refracted part. The reflected share F comes from the exact Fresnel equations (lesson 8). A loop cannot follow both rays, so it flips a weighted coin. Try it before reading the rule.</p>` },
+    { type: 'text', html: `<p><b>Glass</b> splits light into a reflected part and a refracted part. The reflected share F comes from the exact Fresnel equations (lesson 9). A loop cannot follow both rays, so it flips a weighted coin. Try it before reading the rule.</p>` },
     { type: 'widget', title: 'Reflect or refract: a weighted coin', caption: 'A ray hits a flat piece of glass. The thickness of each outgoing ray shows its share of the light. Fire paths: each one picks one side at random, with the Fresnel share as its probability. Change the angle and whether the ray enters or leaves the glass.', setup(el, api) {
       const st = { ang: 40, side: 'enter', ior: 1.5, r: 0, t: 0 };
       const R = Math.PI / 180;
@@ -973,7 +972,7 @@ vec3 ggxWeight(vec3 n, vec3 wo, vec3 hv, float alpha, vec3 f0) {
       c.button({ label: 'Reset', onClick: () => { reset(); upd(); } });
       upd();
     } },
-    { type: 'text', html: `<p>So the rule is: reflect with probability F, refract with probability 1 − F. Since the probability of each choice equals its share of the light, the weight is 1 and <code>T</code> does not change. The index ratio <code>eta</code> is 1/1.5 entering the glass and 1.5 leaving it. When a ray leaves glass at a steep angle, nothing refracts at all (you saw F = 1): GLSL’s built-in <code>refract</code> then returns <code>vec3(0.0)</code>, and you treat that as a reflection.</p>` },
+    { type: 'text', html: `<p>So the rule is: reflect with probability F, refract with probability 1 − F. Since the probability of each choice equals its share of the light, the weight is 1 and <code>T</code> does not change. The index ratio <code>eta</code> is 1/1.5 entering the glass and 1.5 leaving it. When a ray inside the glass meets the surface more than about 42° away from the normal (the [[critical angle]] of lesson 9), nothing refracts at all (you saw F = 1): GLSL’s built-in <code>refract</code> then returns <code>vec3(0.0)</code>, and you treat that as a reflection.</p>` },
     { type: 'code', id: 'glass-pt', lang: 'glsl', title: 'A glass ball', canvas: [480, 270], accumulate: true, samplesPerFrame: 2, probeFrame: 48,
       glslPrelude: BASE + SKY_SOFT + MAT_FULL,
       task: `<p>Your metal is in place. Replace the glass branch (the last <code>else</code>), which is still a tinted mirror:</p>
@@ -999,9 +998,9 @@ vec3 ggxWeight(vec3 n, vec3 wo, vec3 hv, float alpha, vec3 f0) {
       probes: [
         { at: [0.5, 0.93], rgb: [0.74, 0.75, 0.79], tol: 0.08, msg: 'the sky is still bright at the top' },
         { at: [0.205, 0.5], rgb: [0.71, 0.67, 0.52], tol: 0.1, msg: 'the gold sphere still shows a warm reflection' },
-        { at: [0.5, 0.49], rgb: [0.8, 0.8, 0.8], tol: 0.1, msg: 'the lower half of the glass ball refracts the bright sky (a lens flips the image), instead of mirroring the floor' },
+        { at: [0.5, 0.49], rgb: [0.74, 0.75, 0.78], tol: 0.1, msg: 'the lower half of the glass ball refracts the bright sky (a lens flips the image), instead of mirroring the floor' },
       ] },
-    { type: 'callout', kind: 'intuition', title: 'What to look for', html: `<p>The glass ball turns the world upside down (it is a strong lens) and throws a bright <b>caustic</b> onto the floor: light focused by refraction. It is noisy, because a diffuse floor point only finds that focused light by bouncing exactly through the glass towards the bright sky. The silver ball is a crisp mirror; the gold one blurs, because roughness 0.25 spreads the microfacets. Notice the Fresnel effect on the glass: its edges reflect much more than its centre.</p>` },
+    { type: 'callout', kind: 'intuition', title: 'What to look for', html: `<p>The glass ball turns the world upside down (it is a strong lens) and casts almost no shadow: the sky’s light passes through it and lands on the floor behind. Under this soft sky that light is spread out; once the sun arrives in the last exercise, the ball will focus it into a small bright [[caustic]]. The silver ball is a crisp mirror; the gold one blurs, because roughness 0.25 spreads the microfacets. Notice the Fresnel effect on the glass: its edges reflect much more than its centre.</p>` },
 
     { type: 'h', text: 'Steering the camera with iMouse' },
     { type: 'text', html: `<p>A still image is nice; flying around it is better. <code>iMouse.xy</code> holds the position of the pointer while you drag on the image (in pixels, origin bottom-left), and it stays (0, 0) until the first drag. We map it to two angles of an <b>orbit camera</b>: yaw (around the vertical axis) and pitch (up and down), always looking at the same target point. Drag on the small image below as if it were the render, and watch where the camera goes.</p>` },
@@ -1062,8 +1061,8 @@ vec3 ggxWeight(vec3 n, vec3 wo, vec3 hv, float alpha, vec3 f0) {
       ['yaw', 'angle around the y axis: 0 puts the camera on the +z side'],
       ['pitch', 'angle above the floor plane (radians)'],
       ['W, H', 'image width and height, iResolution.xy'],
-    ], caption: 'These are spherical coordinates: the camera lives on a sphere of radius dist around the target. Your demo uses exactly this formula in its camBasis() function, in JavaScript.' },
-    { type: 'code', id: 'orbit', lang: 'glsl', title: 'An orbit camera', canvas: [480, 270], accumulate: true, samplesPerFrame: 2, probeFrame: 24,
+    ], caption: 'Read it in two steps. Pitch splits the distance: sin(pitch) of it goes up (y) and cos(pitch) of it stays along the floor. Yaw then turns the floor part around the vertical axis: sin(yaw) of it goes to x, cos(yaw) of it to z. So the camera lives on a sphere of radius dist around the target (“spherical coordinates”). Your demo uses exactly this formula in its camBasis() function, in JavaScript.' },
+    { type: 'code', id: 'orbit', lang: 'glsl', title: 'An orbit camera', canvas: [480, 270], accumulate: true, samplesPerFrame: 2, probeFrame: 64,
       glslPrelude: BASE + SKY_SOFT + MAT_FULL + '\n\n' + RAD_MATERIALS,
       task: `<p>Your material path tracer is now in the read-only code. Write <code>mainImage</code> with an orbit camera:</p>
 <ol><li>Start with the default view <code>yaw = 0.5</code>, <code>pitch = 0.25</code>.</li>
@@ -1096,12 +1095,13 @@ vec3 ggxWeight(vec3 n, vec3 wo, vec3 hv, float alpha, vec3 f0) {
       ],
       probes: [
         { at: [0.5, 0.93], rgb: [0.78, 0.78, 0.79], tol: 0.08, msg: 'sky at the top of the default view' },
-        { at: [0.7, 0.3], rgb: [0.35, 0.07, 0.12], tol: 0.1, msg: 'from yaw 0.5, pitch 0.25 the red ball covers this spot (lower right)' },
+        { at: [0.7, 0.3], rgb: [0.38, 0.08, 0.11], tol: 0.12, msg: 'from yaw 0.5, pitch 0.25 the red ball covers this spot (lower right)' },
+        { at: [0.62, 0.34], rgb: [0.32, 0.37, 0.51], tol: 0.1, msg: 'just left of the red ball you see a dark floor square (with sin and cos of yaw swapped, the red ball would sit here)' },
       ] },
 
     { type: 'h', text: 'The sun: next event estimation and MIS' },
-    { type: 'text', html: `<p>So far the sky was big and gentle, so random bounces found it easily. Now add the sun: a disc only 0.035 radians across, but hundreds of times brighter than the sky. A cosine-sampled bounce hits it with a chance of about 1 in 800. Most samples of a sunlit floor would miss it entirely and a few would hit it with enormous values: the image would be a field of fireflies.</p>
-<p>Lesson 14’s cure works unchanged on the GPU. At every diffuse hit, [[next event estimation]] sends one shadow ray towards a random point on the sun disc (<code>sampleCone</code>) and, if nothing blocks it, adds the sun’s contribution directly. When a bounced ray happens to fly into the sun anyway, [[multiple importance sampling]] decides how much each of the two strategies is trusted, so the sun is never counted twice.</p>
+    { type: 'text', html: `<p>So far the sky was big and gentle, so random bounces found it easily. Now add the sun: a disc of angular radius 0.035 radians (4° across; the real sun is 0.53°), but thousands of times brighter than the sky. From the floor, a cosine-sampled bounce flies into it about once in 1,400 tries (lesson 16’s sin²δ · cos θ, with δ = 0.035 and the sun 35° above the horizon). Most samples of a sunlit floor would miss it entirely and a few would hit it with enormous values: the image would be a field of [[firefly|fireflies]].</p>
+<p>Lesson 16’s cure works unchanged on the GPU. At every diffuse hit, [[next event estimation]] sends one shadow ray towards a random point on the sun disc (<code>sampleCone</code>) and, if nothing blocks it, adds the sun’s contribution directly. When a bounced ray happens to fly into the sun anyway, [[multiple importance sampling]] decides how much each of the two strategies is trusted, so the sun is never counted twice.</p>
 <p>The trust is decided by comparing two probability densities for the same direction: how likely the shadow-ray sampler (aiming at the sun) is to pick it, and how likely the cosine bounce is to pick it. Change the size of the sun and its height and watch the split.</p>` },
     { type: 'widget', title: 'Who gets credit for the sun?', caption: 'A diffuse floor point, its cosine bounce lobe (blue) and the sun (orange cone, drawn wider than it is when it is tiny). The bar splits the sun’s light between the two strategies with the power heuristic. The two parts always add up to 1.', setup(el, api) {
       const st = { r: 0.035, ang: 40, mirror: false };
@@ -1109,7 +1109,7 @@ vec3 ggxWeight(vec3 n, vec3 wo, vec3 hv, float alpha, vec3 f0) {
         const th = st.ang * Math.PI / 180, cmax = Math.cos(st.r);
         const pSun = 1 / (2 * Math.PI * (1 - cmax)), pB = Math.cos(th) / Math.PI;
         const wS = pSun * pSun / (pSun * pSun + pB * pB);
-        return { th, pSun, pB, wS, wB: 1 - wS, hit: Math.cos(th) * 2 * (1 - cmax) };
+        return { th, pSun, pB, wS, wB: 1 - wS, hit: Math.cos(th) * Math.sin(st.r) * Math.sin(st.r) };
       };
       const f = api.fig(el, (g, W, H) => {
         g.clearRect(0, 0, W, H);
@@ -1149,6 +1149,8 @@ vec3 ggxWeight(vec3 n, vec3 wo, vec3 hv, float alpha, vec3 f0) {
     } },
     { type: 'callout', kind: 'try', html: '<p>At the real size (0.035) NEE takes almost all the credit. Grow the sun to 1.2 rad, a huge soft lamp that fills much of the sky: now the bounce finds it often, and the two strategies share the credit about equally. MIS moves the trust automatically to whichever strategy is less noisy for that light.</p>' },
     { type: 'math', formula: 'NEE:  L += T · (albedo/π) · L<sub>sun</sub> · cos θ<sub>l</sub> / p<sub>sun</sub> · <span class="hl">w<sub>sun</sub></span>\nhit:  L += T · L<sub>sun</sub> · <span class="hl">w<sub>bsdf</sub></span>        (only if the ray flies into the disc)\nw<sub>sun</sub> = p<sub>sun</sub>² / (p<sub>sun</sub>² + p<sub>bsdf</sub>²),   w<sub>bsdf</sub> = p<sub>bsdf</sub>² / (p<sub>bsdf</sub>² + p<sub>sun</sub>²)', legend: [
+      ['T', 'the throughput that arrives at this surface, before its own albedo is multiplied in'],
+      ['albedo/π', 'the diffuse BRDF of the surface (m.color / PI)'],
       ['L<sub>sun</sub>', 'radiance of the sun disc (SUN_RAD)'],
       ['p<sub>sun</sub>', 'pdf of sampleCone: 1 / (2π(1 − cos θ<sub>max</sub>)) ≈ 260 per steradian'],
       ['p<sub>bsdf</sub>', 'pdf of the diffuse bounce for that direction: cos θ / π ≤ 0.32'],
@@ -1159,8 +1161,8 @@ vec3 ggxWeight(vec3 n, vec3 wo, vec3 hv, float alpha, vec3 f0) {
       glslPrelude: SUN_PRELUDE,
       task: `<p>The scene now has a clear sky and a sun (<code>SUN_DIR</code>, <code>SUN_COS</code>, <code>SUN_RAD</code>, <code>sampleCone</code> in the read-only code). The starter already adds the sun when a ray flies into it, with weight 1. Without NEE the floor stays dark and speckled. Fix it in two places:</p>
 <ol><li><b>NEE</b> in the diffuse branch: <code>l = sampleCone(SUN_DIR, SUN_COS)</code>; if <code>NoL = dot(n, l) &gt; 0</code> and <code>intersect(h.p + EPS * n, l).mat &lt; 0</code> (nothing in the way), add <code>T * (m.color / PI) * SUN_RAD * NoL / sunPdf * w</code> with <code>w = sunPdf² / (sunPdf² + bsdfPdf²)</code> and <code>bsdfPdf = NoL / PI</code>.</li>
-<li><b>MIS</b> when a ray hits the sun: <code>w = lastPdf² / (lastPdf² + sunPdf²)</code>, or 1 when <code>lastPdf == 0.0</code> (camera ray, metal or glass bounce).</li></ol>
-<p>The checks compare a sunlit floor spot with the shadow of the glass ball after only 48 samples.</p>`,
+<li><b>MIS</b> when a ray hits the sun: <code>w = lastPdf² / (lastPdf² + sunPdf²)</code>, or 1 when <code>lastPdf == 0.0</code> (camera ray, metal or glass bounce). Without this weight the rare diffuse bounces that fly into the sun are counted a second time, and stay in the image as bright speckles.</li></ol>
+<p>The checks compare a sunlit floor spot with the shadow of the red ball after only 24 samples.</p>`,
       starter: RAD_SUN_STARTER + '\n' + SUN_MAIN,
       solution: RAD_SUN + '\n' + SUN_MAIN,
       hints: ['NEE goes before <code>T *= m.color;</code> (it must use the throughput that arrives at this surface): <code>vec3 l = sampleCone(SUN_DIR, SUN_COS); float NoL = dot(n, l);</code>', '<code>if (NoL &gt; 0.0 &amp;&amp; intersect(h.p + EPS * n, l).mat &lt; 0) { float bsdfPdf = NoL / PI; float w = sunPdf * sunPdf / (sunPdf * sunPdf + bsdfPdf * bsdfPdf); L += T * (m.color / PI) * SUN_RAD * NoL / sunPdf * w; }</code>', 'At the sun hit: <code>float w = lastPdf &gt; 0.0 ? lastPdf * lastPdf / (lastPdf * lastPdf + sunPdf * sunPdf) : 1.0;</code>'],
@@ -1178,7 +1180,7 @@ vec3 ggxWeight(vec3 n, vec3 wo, vec3 hv, float alpha, vec3 f0) {
         ] },
       ],
       probes: [
-        { at: [0.85, 0.12], rgb: [0.77, 0.77, 0.8], tol: 0.1, msg: 'sunlit floor in the front-right is bright' },
+        { at: [0.85, 0.12], rgb: [0.72, 0.72, 0.75], tol: 0.1, msg: 'sunlit floor in the front-right is bright' },
         { at: [0.5, 0.93], rgb: [0.51, 0.57, 0.67], tol: 0.08, msg: 'the sky at the top is blue-grey haze near the horizon' },
         { at: [0.87, 0.3], rgb: [0.17, 0.28, 0.48], tol: 0.1, msg: 'the shadow of the red ball is dark and bluish (lit by the sky only)' },
       ] },

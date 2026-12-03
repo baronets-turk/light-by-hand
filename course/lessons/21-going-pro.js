@@ -6,7 +6,7 @@ Course.glossary({
   'moller-trumbore': 'The standard ray–triangle intersection algorithm (Tomas Möller and Ben Trumbore, 1997). It solves for the distance t and the barycentric u, v at once with two cross products, four dot products and one division.',
   'smooth shading': 'Blending the normals stored at the vertices across each triangle, so a faceted mesh looks curved. Also called Phong interpolation, after Bui Tuong Phong (1975).',
   'acceleration structure': 'A data structure that lets a ray skip most of the scene instead of testing every object. The common one is the BVH.',
-  'bvh': 'Bounding Volume Hierarchy: a tree of boxes. Each node’s box encloses everything below it, so a ray that misses a box can skip the whole subtree. Turns a cost proportional to N into one proportional to log N.',
+  'bvh': 'Bounding Volume Hierarchy: a tree of boxes around groups of objects. Each node’s box encloses everything below it, so a ray that misses a box skips the whole subtree. A ray then tests about log₂(N) levels of boxes (the depth of the tree) instead of all N objects.',
   'aabb': 'Axis-Aligned Bounding Box: a box whose edges are parallel to the x, y and z axes, stored as two corners min and max. The cheapest shape to test a ray against.',
   'sah': 'Surface Area Heuristic: a smarter way to choose where to split a BVH node. It estimates the cost of a split from the surface area of the child boxes, since a random ray hits a box with probability proportional to its surface area.',
   'uv mapping': 'Assigning each surface point two numbers (u, v) between 0 and 1 that say where to read a flat 2D image (a texture) for that point.',
@@ -17,16 +17,16 @@ Course.glossary({
   'auxiliary buffers': 'Extra images a renderer writes next to the noisy colour: albedo, normal, depth. They are nearly noise-free, so a denoiser can use them to find edges and texture.',
   'restir': 'Reservoir-based SpatioTemporal Importance Resampling (Bitterli et al. 2020). Each pixel keeps one good light sample and shares it with its neighbours and with the next frame, so a few rays per pixel behave like hundreds.',
   'rt cores': 'Dedicated hardware in modern GPUs (NVIDIA since 2018, AMD and Intel since 2020–2022, Apple since 2023) that walks a BVH and tests ray–triangle hits much faster than shader code.',
-  'webgpu': 'The modern graphics and compute API of the web, the successor of WebGL. It has compute shaders, so a browser can run a full path tracer with its own BVH.',
-  'gltf': 'GL Transmission Format (Khronos, 2017): the standard file format for 3D models on the web. It stores meshes, PBR materials, textures and scenes, often called the JPEG of 3D.',
+  'webgpu': 'The modern graphics API of the web, the successor of WebGL. Besides drawing, it can run general programs on the GPU (compute shaders), so a browser can run a full path tracer with its own BVH.',
+  'gltf': 'GL Transmission Format (Khronos; version 2.0, the one in use today, is from 2017): the standard file format for 3D models on the web. It stores meshes, PBR materials, textures and scenes, and is often called the JPEG of 3D.',
 });
 
 Course.lesson({
   id: 'going-pro',
-  num: 19,
+  num: 21,
   part: 'Going pro',
   title: 'Going pro: triangles, BVHs, textures and denoising',
-  minutes: 65,
+  minutes: 80,
   summary: 'The tools that turn your path tracer into a real one: triangle meshes, an acceleration structure that makes a million triangles cheap, textures, denoising, and where research and industry are today.',
   goals: [
     'describe any point of a triangle with [[barycentric coordinates]] and intersect a ray with a triangle ([[moller-trumbore|Möller–Trumbore]])',
@@ -38,6 +38,7 @@ Course.lesson({
   blocks: [
     { type: 'h', text: 'Triangles: the shape of everything' },
     { type: 'text', html: `<p>Your renderer knows spheres, planes and boxes. Real models (a car, a face, a teapot) are not built from those. They are a [[triangle mesh]]: tens of thousands to billions of small flat triangles glued along their edges. Triangles win because any surface can be approximated by them, they are always flat (three points define exactly one plane), and the GPU hardware is built around them.</p>
+<p>The first half of this lesson is hands-on: triangles, a tree that makes millions of them cheap, textures. The second half is a tour with nothing to code.</p>
 <p>To hit a triangle with a [[ray]], we first need a way to name every point inside it. Take the corners A, B, C. Any point of the triangle's plane is a weighted blend of the three corners, with weights that add up to 1. Those weights are the [[barycentric coordinates]]. Drag the point P around and watch its three weights before reading any formula.</p>` },
     { type: 'widget', title: 'Barycentric coordinates by hand', caption: 'Drag the point P and the three corners. The three tinted pieces are the sub-triangles; each weight is the area of the piece opposite its corner. Drag P outside the triangle and watch one weight go negative.', setup(el, api) {
       const st = { A: [0.16, 0.86], B: [0.84, 0.8], C: [0.46, 0.1], P: [0.47, 0.58], pieces: true };
@@ -148,7 +149,7 @@ u = area(P, C, A) / area(A, B, C)     v = area(P, A, B) / area(A, B, C)`,
       sl.v = c.slider({ label: 'v (along E₂)', min: -0.5, max: 1.5, step: 0.01, value: st.v, onInput: v => { st.v = v; f.redraw(); } });
       c.button({ label: 'Show the solution', onClick: () => { const r = solve(rays[st.ray]); ['t', 'u', 'v'].forEach(k => { st[k] = +r[k].toFixed(2); sl[k].set(st[k]); }); f.redraw(); } });
     } },
-    { type: 'text', html: `<p>By hand that is a search in three numbers at once. Each axis (x, y, z) gives one equation, so there are three equations and three unknowns. Tomas Möller and Ben Trumbore found, in 1997, a short recipe that solves them with only cross and dot products. It is still the default in most renderers. You do not need to derive it to use it; the derivation is in the box after the next widget.</p>` },
+    { type: 'text', html: `<p>By hand that is a search in three numbers at once. Each axis (x, y, z) gives one equation, so there are three equations and three unknowns. Tomas Möller and Ben Trumbore found, in 1997, a short recipe that solves them with only cross and dot products (both from <a href="?lesson=dot-cross">lesson 3</a>). It is still the first ray–triangle test most renderers reach for. You do not need to derive it to use it; the derivation is in the box after the next widget.</p>` },
     { type: 'math', formula: `E₁ = B − A     E₂ = C − A     T = O − A
 pv = D × E₂     qv = T × E₁     det = E₁ · pv
 
@@ -156,12 +157,12 @@ u = (T · pv) / det      v = (D · qv) / det      t = (E₂ · qv) / det
 
 hit  ⇔  |det| > ε,  u ≥ 0,  v ≥ 0,  u + v ≤ 1,  t > ε`,
       legend: [
-        ['O, D', 'ray origin and direction'],
+        ['O, D', 'ray origin and direction (<code>o</code> and <code>d</code> in code)'],
         ['A, B, C', 'triangle corners'],
         ['E₁, E₂', 'the two triangle edges that start at A'],
         ['T', 'the arrow from corner A to the ray origin'],
         ['pv, qv', 'helper vectors (two cross products), reused for several results'],
-        ['det', 'the determinant. Its sign says which side the ray comes from; near 0 means the ray is parallel to the triangle'],
+        ['det', 'a number (the “determinant”) that says how squarely the ray faces the triangle. Near 0 means the ray is parallel to it; its sign says which side the ray comes from'],
         ['ε', 'a tiny number such as 1e-9 (for det) or 1e-4 (for t, against self-hits)'],
       ] },
     { type: 'widget', title: 'Möller–Trumbore, step by step', caption: 'Drag the aim point (orange) over the triangle’s plane, and change how steeply the ray falls towards it. The readout runs the recipe with the real numbers, in order, and stops at the first test that fails, just like your code will. Lines after the stop are never computed.', setup(el, api) {
@@ -209,10 +210,10 @@ hit  ⇔  |det| > ε,  u ≥ 0,  v ≥ 0,  u + v ≤ 1,  t > ε`,
       api.drag(f, () => geo ? [{ x: geo.cx + geo.s * st.aim[0], y: geo.cy - geo.s * st.aim[1], set: (x, y) => { st.aim = [Math.max(-3, Math.min(3, (x - geo.cx) / geo.s)), Math.max(-2, Math.min(2, (geo.cy - y) / geo.s))]; } }] : [], { radius: 24 });
       api.controls(el).slider({ label: 'how steeply the ray falls towards the plane', min: -1, max: 3.2, step: 0.01, value: st.k, onInput: v => { st.k = v; f.redraw(); } });
     } },
-    { type: 'callout', kind: 'try', html: '<p>Drag the aim point off the left edge: the recipe stops at u. Off the top-right edge: it stops at v. Slide the steepness to 0: the ray runs parallel to the triangle and det becomes 0. Slide it below 0: the ray points away, and only the last test, t, catches that. Most rays miss most triangles, so in a real scene they usually leave after the first or second test.</p>' },
+    { type: 'callout', kind: 'try', html: '<p>Drag the aim point off the left edge: the recipe stops at u. Off the top-right edge: it stops at v. Slide the steepness to 0: the ray runs parallel to the triangle and det becomes 0. Slide it below 0: the ray points away. Its line still crosses the plane behind the origin, usually far outside the triangle, so u fails; if that point happens to lie inside, only the last test, t, catches it. Most rays miss most triangles, so in a real scene they usually leave after the first or second test.</p>' },
     { type: 'callout', kind: 'nerd', title: 'Where the recipe comes from', html: `<p>Set the two descriptions equal and move the known parts to the right: <code>−t·D + u·E₁ + v·E₂ = O − A = T</code>. Some amount of each of three arrows (−D, E₁, E₂) must add up to the arrow T: three linear equations in t, u, v.</p>
-<p>School algebra solves such a system with <b>Cramer’s rule</b>: each unknown is det(the matrix with that column replaced by T) ÷ det(the matrix). The determinant of three column vectors is the <b>scalar triple product</b> <code>det[a b c] = a · (b × c)</code>, the signed volume of the box spanned by a, b and c. That is why det → 0 for a parallel ray: the three arrows lie flat and the box has no volume.</p>
-<p>The triple product can be rotated (<code>a·(b×c) = b·(c×a)</code>) and a sign moved. Written that way, the four determinants share two cross products, <code>pv = D × E₂</code> and <code>qv = T × E₁</code>, which gives exactly the recipe above.</p>` },
+<p><b>Cramer’s rule</b> solves such a system with the <b>determinant</b> of three arrows, <code>det[a b c] = a · (b × c)</code>: the signed volume of the slanted box they span. Each unknown is a ratio of two determinants: below the line <code>det[−D E₁ E₂]</code>, above it the same with the unknown’s own arrow replaced by T (for u: <code>det[−D T E₂]</code>). That is why det → 0 for a parallel ray: the three arrows lie flat and the box has no volume.</p>
+<p>In <code>a · (b × c)</code> the arrows may be rotated (<code>a·(b×c) = b·(c×a)</code>), and swapping two flips the sign. Written that way, the four determinants share two cross products, <code>pv = D × E₂</code> and <code>qv = T × E₁</code>, which gives exactly the recipe above.</p>` },
     { type: 'callout', kind: 'history', title: 'Why it was a big deal', html: `<p>Older methods first intersected the triangle's plane, then tested whether the point was inside, and stored a precomputed plane equation per triangle. Möller–Trumbore needs nothing but the three corners (the paper is titled <i>Fast, Minimum Storage Ray/Triangle Intersection</i>), and it hands you u and v for free, which you will need for smooth normals and textures.</p>` },
     { type: 'code', id: 'hit-triangle', title: 'A ray meets a triangle', canvas: [320, 180],
       task: `<p>Write <code>hitTriangle(o, d, a, b, c)</code> using Möller–Trumbore. Return <code>{ t, u, v }</code> for a hit with <code>t &gt; 1e-4</code>, or <code>null</code> for a miss. Accept hits from both sides (do not reject a negative det, only a tiny one).</p>
@@ -354,7 +355,7 @@ expect(h2 && near(h2.t, 5) && near(h2.u, 0.5) && near(h2.v, 0.25), 'With the cor
     ], answer: 1, explain: 'Inside means all three weights are ≥ 0. With u + v = 1.1, w = −0.1: the point is on the far side of the edge between B and C.' },
 
     { type: 'h', text: 'Meshes and smooth normals' },
-    { type: 'text', html: `<p>A mesh file stores two lists. A list of [[vertex|vertices]] (positions, plus optional normals and texture coordinates) and a list of triangles, each just three indices into the vertex list. Sharing vertices saves memory: a closed mesh has about twice as many triangles as vertices. Common formats are OBJ (1990s, plain text, easy to parse) and [[gltf|glTF]] (the modern standard, with PBR materials).</p>
+    { type: 'text', html: `<p>A mesh file stores two lists. A list of [[vertex|vertices]] (positions, plus optional normals and texture coordinates) and a list of triangles, each just three indices into the vertex list. Sharing vertices saves memory: a closed mesh has about twice as many triangles as vertices. Common formats are OBJ (from around 1990, plain text, easy to parse) and [[gltf|glTF]] (the modern standard, with the materials of <a href="?lesson=microfacets">lesson 14</a>).</p>
 <p>A sphere made of 200 triangles looks faceted if every triangle uses its own flat normal. The fix is to store a normal at each vertex (the average of the surrounding face normals, or the exact normal of the original surface) and blend them across the triangle with the barycentric weights you just computed. This is [[smooth shading]]. Here is the idea in 2D, where a “triangle” is a straight segment with two ends.</p>` },
     { type: 'widget', title: 'Flat versus smooth normals', caption: 'A circle approximated by straight segments (a 2D “mesh”). The thick outline is shaded by how much each point faces the light. Drag the light. With flat normals every segment has one brightness; with smooth normals the brightness flows continuously. The outline itself stays a polygon either way. The violet dot is a point on the first segment: its blended normal is in the readout.', setup(el, api) {
       const st = { n: 7, smooth: false, L: [0.82, 0.14], s: 0.3 };
@@ -410,7 +411,7 @@ expect(h2 && near(h2.t, 5) && near(h2.u, 0.5) && near(h2.v, 0.25), 'With the cor
         api.circle(g, Pm, 5, api.css('--panel'), vio, 2);
         const f2 = p => `(${p[0].toFixed(3)}, ${-p[1] === 0 ? '0.000' : (-p[1]).toFixed(3)})`;
         ro.innerHTML = `violet point: weights ${(1 - st.s).toFixed(2)} for the left vertex, ${st.s.toFixed(2)} for the right one<br>` +
-          `blend = ${(1 - st.s).toFixed(2)}·${f2(N0)} + ${st.s.toFixed(2)}·${f2(N1)} = ${f2(bl)}, length <b>${len.toFixed(3)}</b> (shorter than 1) → normalize → <b>${f2(nn)}</b><br>` +
+          `blend = ${(1 - st.s).toFixed(2)}·${f2(N0)} + ${st.s.toFixed(2)}·${f2(N1)} = ${f2(bl)}, length <b>${len.toFixed(3)}</b> ${len < 0.9995 ? '(shorter than 1)' : '(exactly 1 only at a vertex)'} → normalize → <b>${f2(nn)}</b><br>` +
           `flat normal of the whole segment: ${f2(NF)} ${st.smooth ? '(not used now)' : '(used now)'}`;
       }, { height: 340 });
       api.drag(f, () => [{ x: st.L[0] * f.W, y: st.L[1] * f.H, set: (x, y) => { st.L = [Math.min(0.98, Math.max(0.02, x / f.W)), Math.min(0.98, Math.max(0.02, y / f.H))]; } }]);
@@ -422,13 +423,13 @@ expect(h2 && near(h2.t, 5) && near(h2.u, 0.5) && near(h2.v, 0.25), 'With the cor
         ['w, u, v', 'the barycentric weights of the hit point, straight from Möller–Trumbore'],
         ['normalize', 'a blend of unit vectors is shorter than 1 (you saw it in the readout), so it must be made unit length again'],
       ],
-      caption: 'The same formula blends any per-vertex data: colours, texture coordinates, tangents.' },
+      caption: 'The same formula blends any data stored per vertex, such as colours and texture coordinates.' },
     { type: 'callout', kind: 'warn', title: 'Two normals, two jobs', html: `<p>Keep both normals. Use the <b>smooth (shading) normal</b> for the BRDF and the cosine. Use the <b>geometric normal</b> (from <code>cross(e1, e2)</code>) to offset the next ray origin and to decide which side of the surface you are on. If you offset along the shading normal, rays near the silhouette can start below the real triangle and produce black spots or light leaks. Production renderers spend real effort on this “shading normal problem”.</p>` },
-    { type: 'callout', kind: 'history', title: 'Gouraud and Phong', html: `<p>Henri Gouraud (1971) computed lighting at the vertices and blended the resulting <i>colours</i>, which smears highlights. Bui Tuong Phong (1975) blended the <i>normals</i> instead and lit every pixel, which keeps highlights round. Phong also gave his name to a reflection model; both ideas come from the same University of Utah lab that produced texture mapping, the Utah teapot and the founders of Pixar and Adobe.</p>` },
+    { type: 'callout', kind: 'history', title: 'Gouraud and Phong', html: `<p>Henri Gouraud (1971) computed lighting at the vertices and blended the resulting <i>colours</i>, which smears highlights. Bui Tuong Phong (1975) blended the <i>normals</i> instead and lit every pixel, which keeps highlights round. It is the same Phong as in the Blinn–Phong highlight of <a href="?lesson=shading">lesson 7</a>.</p>` },
 
     { type: 'h', text: 'Acceleration structures: the BVH' },
-    { type: 'text', html: `<p>Your <code>intersect</code> tests every object for every ray. That is fine for 7 spheres. A film asset has millions of triangles, and a 1920×1080 image at 256 samples with 5 bounces needs about 2.6 billion rays. Testing every triangle for every ray would take months.</p>
-<p>The fix is an [[acceleration structure]]. The winner today is the [[bvh]]: wrap the whole scene in a box, split the objects into two groups, wrap each group in its own box, and repeat until each box holds one or two objects. To trace a ray, test the top box; if the ray misses a box, it cannot hit anything inside, so the whole branch is skipped. Each level halves the candidates, so the work grows with the <b>depth</b> of the tree, which is log₂ N.</p>` },
+    { type: 'text', html: `<p>Your <code>intersect</code> tests every object for every ray. That is fine for 7 spheres. A film asset has millions of triangles, and a 1920×1080 image at 256 samples with 5 bounces needs about 2.7 billion rays. Testing a million triangles for each of them would take a month, even at a billion tests per second.</p>
+<p>The fix is an [[acceleration structure]], promised at the end of <a href="?lesson=shapes">lesson 6</a>. The winner today is the [[bvh]]: wrap the whole scene in a box, split the objects into two groups, wrap each group in its own box, and repeat until each box holds one or two objects. To trace a ray, test the top box; if the ray misses a box, it cannot hit anything inside, so the whole branch is skipped. Each level halves the candidates, so the work grows with the <b>depth</b> of the tree: the number of times N can be halved, written log₂ N.</p>` },
     { type: 'math', formula: `brute force:   cost ≈ N tests per ray
 BVH:           cost ≈ c · log₂ N tests per ray
 
@@ -438,9 +439,9 @@ N = 1 000 000 000  log₂ N ≈ 30`,
       legend: [
         ['N', 'number of objects (triangles) in the scene'],
         ['log₂ N', 'how many times you can halve N before reaching 1: the depth of a balanced tree'],
-        ['c', 'a small constant: a ray usually visits a few branches, not exactly one path'],
+        ['c', 'a small constant: each level costs two box tests, and a ray usually looks into a few branches, not exactly one'],
       ],
-      caption: 'A thousand times more triangles costs only about ten more box tests. This is why a path tracer can render a billion-triangle scene at all.' },
+      caption: 'A thousand times more triangles adds only about ten levels to the tree. This is why a path tracer can render a billion-triangle scene at all.' },
     { type: 'widget', title: 'Build a BVH and count the tests', caption: 'Each circle is an object. The tree splits the objects in half along the longer side of each box, until a box holds at most two. Drag the orange origin and the blue aim point. Orange boxes were entered by the ray, dashed red boxes were tested and missed (everything inside them was skipped). Outlined circles are the only objects actually tested.', setup(el, api) {
       const st = { lg: 6, seed: 3, O: [0.04, 0.9], T: [0.96, 0.25], show: 'tested', level: 2 };
       const rng = s => () => { s = (s + 0x6D2B79F5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
@@ -520,48 +521,15 @@ N = 1 000 000 000  log₂ N ≈ 30`,
         avg /= K;
         const tot = res.box + res.prim, same = (bt === Infinity && res.best === Infinity) || Math.abs(bt - res.best) < 1e-6;
         ro.innerHTML = `<b>This ray.</b> Without a BVH: ${n} circle tests. With the BVH: ${res.box} box tests + ${res.prim} circle tests = <b>${tot}</b>${tot < n ? ` (${(n / tot).toFixed(1)}× less work)` : ''}. ${same ? 'Same nearest hit as brute force.' : 'Different hit from brute force (should not happen).'}<br>` +
-          `<b>Average over ${K} random rays:</b> ${avg.toFixed(1)} tests instead of ${n}. Tree depth ${maxDepth}, log₂ ${n} = ${Math.log2(n)}. Double the objects and the depth grows by one.`;
+          `<b>Average over ${K} random rays:</b> ${avg.toFixed(1)} tests instead of ${n}. Tree depth ${maxDepth}; log₂ ${n} = ${Math.log2(n)} (the tree is one level shorter because a leaf holds two objects). Double the objects and the depth grows by one.`;
       }, { height: 380 });
       ro = api.readout(el);
       const cl = x => Math.min(0.99, Math.max(0.01, x));
       api.drag(f, () => [{ x: st.O[0] * f.W, y: st.O[1] * f.H, set: (x, y) => { st.O = [cl(x / f.W), cl(y / f.H)]; } }, { x: st.T[0] * f.W, y: st.T[1] * f.H, set: (x, y) => { st.T = [cl(x / f.W), cl(y / f.H)]; } }], { radius: 24 });
     } },
-    { type: 'text', html: `<p>Every node of a BVH is an [[aabb]]: a box with edges along the axes, stored as two corners <code>min</code> and <code>max</code>. Testing a ray against it is the <b>slab test</b> from lesson 6’s <code>hitBox</code>: a box is the overlap of three “slabs” (the region between two parallel planes), and the ray is inside the box exactly while it is inside all three slabs at once. Here is a quick 2D refresher with two slabs; in 3D there is one more.</p>` },
-    { type: 'widget', title: 'Slabs, one axis at a time', caption: 'The blue band is the x-slab, the violet band the y-slab; the box is where they overlap. Drag the ray’s origin and aim point. The marks on the ray show where it enters and leaves each slab; the green piece is where it is inside both.', setup(el, api) {
-      const MN = [-1, -0.6], MX = [1.2, 0.8];
-      const st = { O: [-2.4, -1.3], T: [0.4, 0.3] };
-      let geo = null;
-      const f = api.fig(el, (g, W, H) => {
-        g.clearRect(0, 0, W, H);
-        const ink = api.css('--ink'), mute = api.css('--mute'), nrm = api.css('--nrm'), vio = api.css('--vio'), ok = api.css('--ok'), ray = api.css('--ray');
-        const s = Math.min(W / 6.4, H / 3.8), cx = W / 2, cy = H / 2;
-        const P = p => [cx + s * p[0], cy - s * p[1]];
-        geo = { s, cx, cy };
-        g.fillStyle = nrm; g.globalAlpha = 0.12; g.fillRect(P(MN)[0], 0, s * (MX[0] - MN[0]), H); g.globalAlpha = 1;
-        g.fillStyle = vio; g.globalAlpha = 0.12; g.fillRect(0, P(MX)[1], W, s * (MX[1] - MN[1])); g.globalAlpha = 1;
-        g.strokeStyle = ink; g.lineWidth = 2; g.strokeRect(P(MN)[0], P(MX)[1], s * (MX[0] - MN[0]), s * (MX[1] - MN[1]));
-        api.text(g, 'x-slab', P(MN)[0] + 6, 12, nrm, 'left', 11, 600);
-        api.text(g, 'y-slab', 8, P(MX)[1] - 9, vio, 'left', 11, 600);
-        const dl = Math.hypot(st.T[0] - st.O[0], st.T[1] - st.O[1]) || 1, D = [(st.T[0] - st.O[0]) / dl, (st.T[1] - st.O[1]) / dl];
-        const ts = [0, 1].map(i => { const inv = 1 / D[i]; let a = (MN[i] - st.O[i]) * inv, b = (MX[i] - st.O[i]) * inv; if (a > b) [a, b] = [b, a]; return [a, b]; });
-        const tE = Math.max(ts[0][0], ts[1][0]), tX = Math.min(ts[0][1], ts[1][1]), hit = tE <= tX && tX >= 0;
-        const at = t => P([st.O[0] + D[0] * t, st.O[1] + D[1] * t]);
-        api.line(g, P(st.O), at(12), ray, 1.5);
-        if (hit) api.line(g, at(Math.max(tE, 0)), at(tX), ok, 5);
-        [[ts[0], nrm], [ts[1], vio]].forEach(([[a, b], col]) => [a, b].forEach(t => { if (isFinite(t) && t > -20 && t < 20) api.circle(g, at(t), 5, api.css('--panel'), col, 2); }));
-        api.knob(g, P(st.O), ink); api.knob(g, P(st.T), ray);
-        api.text(g, 'O', P(st.O)[0] - 12, P(st.O)[1], ink, 'right', 12, 700);
-        const n2 = x => isFinite(x) ? x.toFixed(2) : (x > 0 ? '+∞' : '−∞');
-        ro.innerHTML = `x-slab: the ray is inside for t from <b style="color:${nrm}">${n2(ts[0][0])}</b> to <b style="color:${nrm}">${n2(ts[0][1])}</b> · y-slab: from <b style="color:${vio}">${n2(ts[1][0])}</b> to <b style="color:${vio}">${n2(ts[1][1])}</b><br>` +
-          `t_enter = the later entry = max(${n2(ts[0][0])}, ${n2(ts[1][0])}) = <b>${n2(tE)}</b> · t_exit = the earlier exit = min(${n2(ts[0][1])}, ${n2(ts[1][1])}) = <b>${n2(tX)}</b><br>` +
-          (hit ? `t_enter ≤ t_exit and t_exit ≥ 0: <b style="color:${ok}">hit</b>, entering at t = ${n2(Math.max(tE, 0))}${tE < 0 ? ' (the origin is already inside)' : ''}` : tE > tX ? `t_enter > t_exit: the ray leaves one slab before it enters the other. <b>Miss.</b>` : `t_exit < 0: the box is behind the origin. <b>Miss.</b>`);
-      }, { height: 300 });
-      const ro = api.readout(el);
-      const inv = (x, y) => [(x - geo.cx) / geo.s, (geo.cy - y) / geo.s];
-      api.drag(f, () => geo ? [{ x: geo.cx + geo.s * st.O[0], y: geo.cy - geo.s * st.O[1], set: (x, y) => { st.O = inv(x, y); } }, { x: geo.cx + geo.s * st.T[0], y: geo.cy - geo.s * st.T[1], set: (x, y) => { const q = inv(x, y); if (Math.hypot(q[0] - st.O[0], q[1] - st.O[1]) > 0.05) st.T = q; } }] : [], { radius: 24 });
-    } },
-    { type: 'callout', kind: 'try', html: '<p>Aim the ray so it passes just above the box: it enters the x-slab but leaves the y-slab first, so t_enter &gt; t_exit. Drag the origin inside the box: t_enter becomes negative and the hit is at 0. Make the ray almost horizontal, inside the y-slab: its y interval stretches towards −∞ … +∞ (inside almost forever), and the x-slab alone decides.</p>' },
-    { type: 'math', formula: `for each axis i ∈ {x, y, z}:
+    { type: 'text', html: `<p>Every node of a BVH is an [[aabb]]: a box with edges along the axes, stored as two corners <code>min</code> and <code>max</code>. Testing a ray against it is nothing new: it is the <b>slab test</b> you wrote as <code>hitBox</code> in <a href="?lesson=shapes">lesson 6</a>. The box is the overlap of three “slabs” (the space between two parallel planes, one slab per axis), and the ray is inside the box from its latest slab entry to its earliest slab exit. The “Slabs in 2D” widget of lesson 6 is the picture to revisit if that sounds hazy.</p>
+<p>One thing changes. A BVH never draws its boxes; it only asks how far away a box starts, so that boxes beyond the nearest hit so far can be skipped. So this version, <code>hitAABB</code>, returns the entry distance, and 0 when the ray starts inside.</p>` },
+    { type: 'math', formula: `for each axis i = x, y, z:
     t₁ = (min_i − O_i) / D_i       t₂ = (max_i − O_i) / D_i
 
 t_enter = max over the axes of  min(t₁, t₂)
@@ -575,9 +543,9 @@ hit  ⇔  t_enter ≤ t_exit  and  t_exit ≥ 0`,
         ['t_enter', 'the ray is inside every slab only after the last entry'],
         ['t_exit', '…and only until the first exit'],
       ],
-      caption: 'When D_i = 0, 1 / D_i is ±Infinity in JavaScript and GLSL, and the formulas still give the right answer (the ray is either always or never inside that slab). That is why renderers precompute 1 / D once per ray.' },
+      caption: 'Lesson 6 handled a ray parallel to a slab (D_i = 0) separately. Here the division just happens: 1 / 0 is ±Infinity in JavaScript, and the formulas still say “always inside” or “never inside” that slab. (An origin exactly on a face plane gives 0 · Infinity = NaN; BVH code lives with that rare case.)' },
     { type: 'code', id: 'hit-aabb', title: 'The slab test', canvas: [320, 180],
-      task: `<p>Write <code>hitAABB(o, d, box)</code> for <code>box = { min, max }</code>. Return the distance where the ray <b>enters</b> the box, <code>0</code> if the origin is already inside, or <code>Infinity</code> if the ray misses (or the box is entirely behind the origin).</p>
+      task: `<p>Write <code>hitAABB(o, d, box)</code> for <code>box = { min, max }</code>. Return the distance where the ray <b>enters</b> the box, <code>0</code> if the origin is already inside, or <code>Infinity</code> if the ray misses (or the box is entirely behind the origin). It is lesson 6’s <code>hitBox</code> with no special case for <code>d[i] = 0</code> and a different return value.</p>
 <p>The render code draws a small city of 37 boxes using only your function: the nearest box per pixel, and a shadow ray toward the sun.</p>`,
       prelude: `function makeCamera(pos, lookAt, fovDeg) {
   var forward = normalize(sub(lookAt, pos));
@@ -704,7 +672,8 @@ expect(near(hitAABB([0, 0, -5], [0, 0, -1], box), 0), 'A ray starting inside the
       task: `<p>Write <code>buildBVH(prims)</code>. Each primitive is a sphere item <code>{ center, radius, min, max, color }</code> (min and max are its bounding box). Return a tree of nodes:</p>
 <ul><li>a <b>leaf</b> <code>{ min, max, prims }</code> when there are 2 or fewer primitives;</li>
 <li>otherwise an <b>inner node</b> <code>{ min, max, left, right }</code>: split along the longest axis of the box at the median of the centres.</li></ul>
-<p><code>boundsOf(prims)</code> (the box around a list) and the traversal <code>traceBVH(node, o, d)</code> are already written. The render below draws 400 spheres with sun shadows and logs how many tests each ray needed. Run the starter first: it puts all 400 in one leaf, which is brute force. Notice the time, then make it fast.</p>`,
+<p><code>boundsOf(prims)</code> (the box around a list) and the traversal <code>traceBVH(node, o, d)</code> are already written. <code>traceBVH</code> keeps a to-do list of nodes: take one, skip it if the ray misses its box or the box starts beyond the nearest hit so far; otherwise test its spheres (a leaf) or add its two children.</p>
+<p>The render draws 400 spheres with sun shadows and logs the average number of tests per ray. Run the starter first: all 400 sit in one leaf, which is brute force (the log says about 197, not 400, because half the rays miss that one box). Notice the time, then build the tree: about 11 tests per ray.</p>`,
       prelude: `function makeCamera(pos, lookAt, fovDeg) {
   var forward = normalize(sub(lookAt, pos));
   var right = normalize(cross(forward, [0, 1, 0]));
@@ -892,7 +861,7 @@ const r3 = buildBVH([5, 1, 6, 2, 7, 0, 4, 3].map(i => line[i]));
 const a3 = xs(r3.left), b3 = xs(r3.right);
 expect(a3.length === 4 && b3.length === 4 && (Math.max(...a3) < Math.min(...b3) || Math.max(...b3) < Math.min(...a3)), 'The same eight spheres in shuffled order are still split 4 | 4 by position along x (the prims really get sorted)');`,
     },
-    { type: 'callout', kind: 'nerd', title: 'Better trees: SAH, near-first traversal, flattening', html: `<p>The median split is balanced but not optimal: it may cut right through a cluster and create big overlapping boxes. Production builders use the [[sah|Surface Area Heuristic]] (Goldsmith and Salmon 1987, MacDonald and Booth 1990): try many split positions and pick the one with the lowest expected cost <code>C = C_box + (A_left/A)·N_left·C_prim + (A_right/A)·N_right·C_prim</code>, where A is surface area, because a random ray hits a box with probability proportional to its surface area. Traversal visits the nearer child first, so the far child can often be skipped. And the tree is “flattened” into one array with child indices, which is how you get a BVH onto the GPU. Jacco Bikker's <i>How to build a BVH</i> series walks through all of it.</p>` },
+    { type: 'callout', kind: 'nerd', title: 'Better trees: SAH, near-first traversal, flattening', html: `<p>The median split is balanced but not optimal: it may cut right through a cluster and create big overlapping boxes. Production builders use the [[sah|Surface Area Heuristic]] (Goldsmith and Salmon 1987, MacDonald and Booth 1990): try many split positions and pick the one with the lowest expected cost <code>C = C_box + (A_left/A)·N_left·C_prim + (A_right/A)·N_right·C_prim</code>: one box test, plus for each child the chance that the ray enters it (its surface area A over the parent’s) times the cost of testing its N objects. Traversal visits the nearer child first, so the far child can often be skipped. And the tree is “flattened” into one array in which nodes refer to their children by position, which is how a BVH gets onto the GPU. Jacco Bikker's <i>How to build a BVH</i> series walks through all of it.</p>` },
     { type: 'quiz', q: 'Your scene grows from 1,000 to 1,000,000 triangles (1000× more). With a good BVH, roughly how does the cost of tracing one ray change?', options: [
       { text: 'It becomes 1000× slower', why: 'That is brute force, where every ray tests every triangle.' },
       { text: 'It does not change at all', why: 'The tree gets deeper, so there are more levels to walk through.' },
@@ -901,8 +870,8 @@ expect(a3.length === 4 && b3.length === 4 && (Math.max(...a3) < Math.min(...b3) 
     ], answer: 2, explain: 'A balanced BVH has depth ≈ log₂ N: about 10 for a thousand triangles and 20 for a million. In practice memory (cache misses) becomes the real cost before the number of tests does.' },
 
     { type: 'h', text: 'Textures, UVs and normal maps' },
-    { type: 'text', html: `<p>Real materials vary across the surface: wood grain, printed labels, rust in the corners. A [[texture]] supplies a material value per surface point. There are two kinds. <b>Image textures</b> are photos or paintings, looked up with [[uv mapping|UV coordinates]]: every surface point gets a pair (u, v) between 0 and 1, which says where to read the image. <b>Procedural textures</b> compute the value from a formula, like the checker floor you have been rendering.</p>
-<p>A mesh stores UVs per vertex and blends them with barycentric weights. For a sphere we can compute them directly from the normal, the same way latitude and longitude work on a globe: u goes around (longitude), v goes from pole to pole (latitude). Hover the ball below.</p>` },
+    { type: 'text', html: `<p>Real materials vary across the surface: wood grain, printed labels, rust in the corners. A [[texture]] supplies a material value per surface point. There are two kinds. <b>Image textures</b> are photos or paintings, looked up with [[uv mapping|UV coordinates]]: every surface point gets a pair (u, v) between 0 and 1, which says where to read the image (a pixel of a texture is called a <b>texel</b>). <b>Procedural textures</b> compute the value from a formula, like the checker floor you have been rendering.</p>
+<p>These (u, v) are not the barycentric u, v: same letters by tradition, different job. A mesh stores a texture (u, v) per vertex and blends them with the barycentric weights. For a sphere we can compute them directly from the normal, the same way latitude and longitude work on a globe: u goes around (longitude), v goes from pole to pole (latitude). Hover the ball below.</p>` },
     { type: 'widget', title: 'Wrap a texture around a sphere', caption: 'Left: the sphere, lit from the upper left. Right: the flat texture in (u, v) space. Hover the sphere to see which texel each point reads. Turn on the seam to see where u wraps from 1 to 0, and look at the poles. The last mode uses no UVs at all: a 3D noise function evaluated at the surface point, so there is no seam and no pole.', setup(el, api) {
       const st = { mode: 'checker', k: 8, spin: 25, tilt: 20, seam: false, hover: null };
       const N = 150, TW = 160, TH = 80;
@@ -1019,11 +988,11 @@ v = 0.5 + asin(n_y) / π                  latitude, 0 at the bottom, 1 at the to
       legend: [
         ['p', 'the hit point on the sphere'],
         ['n', 'the unit normal; for a sphere it is also the direction from the centre'],
-        ['atan2(y, x)', 'the angle of the point (x, y), between −π and π; it knows the quadrant, unlike atan(y / x)'],
-        ['asin(n_y)', 'the angle above the equator, between −π/2 and π/2'],
+        ['atan2(y, x)', 'new: the angle, in radians, of the direction from the origin to the point (x, y), between −π and π. Here the point is (n_x, n_z), the normal seen from above'],
+        ['asin(n_y)', 'the inverse of the sine (<a href="?lesson=dot-cross">lesson 3</a>): the angle whose sine is n_y. That is the angle above the equator, between −π/2 and π/2'],
         ['u, v', 'texture coordinates: column and row of the image to read'],
       ],
-      caption: 'This is the equirectangular mapping, also used for panoramic HDR sky images. Its weak spots: a seam where u jumps from 1 back to 0, and the poles where a whole row of the image shrinks to one point.' },
+      caption: 'This is the equirectangular mapping, also used for panoramic sky photos. Its weak spots: a seam where u jumps from 1 back to 0, and the poles where a whole row of the image shrinks to one point. Seen from outside, u grows to the left, so a photo with writing would come out mirrored (use 1 − u); a checker does not care.' },
     { type: 'code', id: 'sphere-texture', title: 'A checkered ball', canvas: [320, 180],
       task: `<p>Write two functions:</p>
 <ul><li><code>sphereUV(n)</code>: given the unit normal of a sphere point, return <code>[u, v]</code> with the formula above.</li>
@@ -1185,11 +1154,11 @@ expect(near(checker(0.07, 0.13), CREAM), 'One square along u and one along v (su
       api.drag(f, () => [{ x: st.L[0] * f.W, y: st.L[1] * f.H, set: (x, y) => { st.L = [Math.min(0.98, Math.max(0.02, x / f.W)), Math.min(0.5, Math.max(0.03, y / f.H))]; } }]);
     } },
     { type: 'callout', kind: 'history', title: 'From Catmull to Blinn', html: `<p>Ed Catmull invented texture mapping in his 1974 PhD thesis at Utah (he later co-founded Pixar). Jim Blinn added bump mapping in 1978 (<i>Simulation of Wrinkled Surfaces</i>): perturb the normal from a height texture. Storing the perturbed normals directly (normal mapping) became standard in games in the early 2000s. Ken Perlin's noise (1985, a technical Oscar in 1997) made procedural textures like the 3D noise above practical.</p>` },
-    { type: 'callout', kind: 'nerd', title: 'Filtering and mipmaps', html: `<p>When a textured floor recedes into the distance, one pixel covers many texels. Point sampling picks one at random and the checker turns into shimmering moiré. Rasterizers fix this with <b>mipmaps</b> (Lance Williams, 1983): the texture prefiltered at 1/2, 1/4, 1/8… size, and a lookup at the level matching the pixel footprint. A path tracer can simply rely on many jittered samples per pixel (that is anti-aliasing by Monte Carlo), but production renderers still use ray differentials to pick a mip level, mainly to save memory bandwidth.</p>` },
+    { type: 'callout', kind: 'nerd', title: 'Filtering and mipmaps', html: `<p>When a textured floor recedes into the distance, one pixel covers many texels. Point sampling picks one at random and the checker turns into shimmering moiré. Rasterizers fix this with <b>mipmaps</b> (Lance Williams, 1983): the texture prefiltered at 1/2, 1/4, 1/8… size, and a lookup at the level matching the pixel footprint. A path tracer can lean on its many jittered samples per pixel (<a href="?lesson=camera-effects">lesson 19</a>); production renderers still pick a mip level per ray, mainly to keep texture memory small.</p>` },
 
     { type: 'h', text: 'Denoising: cheating, honestly' },
     { type: 'text', html: `<p>Monte Carlo noise falls as 1/√N: to halve the noise you need 4× the samples. Films render hundreds or thousands of samples per pixel; games get one or two. The gap is closed by a [[denoiser]]: a filter that averages neighbouring pixels to remove noise, while keeping edges and texture sharp.</p>
-<p>The trick is that a renderer knows more than the noisy colour. It can write [[auxiliary buffers]]: the albedo (surface colour), the normal, and the depth of the first hit. These are nearly noise-free, because they do not depend on random light paths. A pixel's neighbours that have a similar normal and depth are probably the same surface, so averaging them is safe. Neighbours across an edge are not, so they get no weight. That is a cross [[bilateral filter]]. Compare it with simpler filters, then hover a pixel to see which neighbours it trusts.</p>` },
+<p>The trick is that a renderer knows more than the noisy colour. It can write [[auxiliary buffers]]: the albedo (surface colour), the normal, and the depth of the first hit. These are nearly noise-free, because they do not depend on random light paths. A pixel's neighbours that have a similar normal and depth are probably the same surface, so averaging them is safe. Neighbours across an edge are not, so they get no weight. That is a cross [[bilateral filter]]; the widget calls it “guided”, because the clean buffers guide it. Compare it with simpler filters, then hover a pixel to see which neighbours it trusts.</p>` },
     { type: 'widget', title: 'A tiny denoiser', caption: 'A scene with a soft area-light shadow and sky light, rendered with real Monte Carlo noise at a few samples per pixel. Compare filters. A plain box blur kills noise and detail alike. A bilateral filter on colour alone cannot tell noise from edges. The guided filter uses normals, depth and albedo, like real denoisers. The number under each image is the error against the 256-sample reference. Hover any image: the grid underneath shows how much each neighbour counts for that pixel (bright = trusted).', setup(el, api) {
       const RW = 160, RH = 90;
       const st = { spp: 4, filt: 'guided', rad: 3, third: 'ref', seed: 0, k: 32, sz: 0.03, hov: null };
@@ -1372,16 +1341,17 @@ w_ij = exp(−|x_i − x_j|² / 2σ_s²) · <span class="hb">max(0, n_i · n_j)^
 
 c_j = colour_j / albedo_j        (filter the lighting, not the texture)`,
       legend: [
-        ['i, j', 'the pixel being filtered and one of its neighbours'],
-        ['c_j', 'the noisy value of the neighbour; here the colour divided by the albedo ("demodulated")'],
-        ['x', 'pixel position; the first factor is an ordinary Gaussian blur'],
+        ['i, j', 'the pixel being filtered and one of its neighbours; out_i is a weighted average over all neighbours j'],
+        ['c_j', 'the noisy value of the neighbour; here the colour divided by the albedo'],
+        ['exp(−a)', 'e to the power −a, as in Beer–Lambert (<a href="?lesson=glass">lesson 9</a>): 1 at a = 0, falling towards 0 as a grows'],
+        ['x', 'pixel position; the first factor makes near neighbours count more than far ones, as in an ordinary soft blur'],
         ['n, z', 'normal and depth from the auxiliary buffers: different normal or depth means a different surface, weight near 0'],
         ['σ_s, σ_z, k', 'how wide the blur is and how strict the edge tests are (in the widget, σ_z is relative to the depth)'],
       ],
       caption: 'Dividing by albedo first means texture detail (a checker floor, printed text) is never blurred: it is multiplied back in after filtering.' },
     { type: 'text', html: `<p>Real denoisers go further in two directions:</p>
-<ul><li><b>Neural denoisers.</b> Intel's <b>Open Image Denoise</b> (OIDN, 2019, open source) and NVIDIA's <b>OptiX denoiser</b> (2017) are convolutional neural networks (U-Net shaped) trained on thousands of pairs of noisy and converged renders. They take the same inputs as our guided filter (colour, albedo, normal) and learn what is noise and what is detail. Blender, Arnold, RenderMan and most other renderers ship one of them.</li>
-<li><b>Spatiotemporal filters.</b> <b>SVGF</b> (Schied et al., 2017) is built for games with 1 sample per pixel. It reprojects the previous frames onto the current one (so effectively it accumulates samples over time), estimates the noise level (variance) per pixel, and runs a few passes of an edge-aware à-trous wavelet filter whose strength follows that variance. NVIDIA's DLSS Ray Reconstruction (2023) replaces such hand-tuned filters with a network that also upscales.</li></ul>` },
+<ul><li><b>Neural denoisers.</b> Intel's <b>Open Image Denoise</b> (OIDN, 2019, open source) and NVIDIA's <b>OptiX denoiser</b> (2017) are neural networks trained on thousands of pairs of images: a noisy render and the same view rendered until clean. They take the same inputs as our guided filter (colour, albedo, normal) and learn what is noise and what is detail. Blender, Arnold, V-Ray and many other renderers ship one or both.</li>
+<li><b>Filters across space and time.</b> <b>SVGF</b> (Schied et al., 2017) is built for games with 1 sample per pixel. It reuses the previous frames (it finds where each surface point was a frame ago, so samples pile up over time), measures how noisy each pixel still is (its [[variance]]), and runs an edge-aware filter like the one above a few times, stronger where the variance is high. NVIDIA's DLSS Ray Reconstruction (2023) replaces such hand-tuned filters with a neural network that also enlarges the image.</li></ul>` },
     { type: 'callout', kind: 'warn', title: 'A denoiser is not free', html: `<p>Denoisers guess. At very low sample counts they invent smooth, plausible lighting that may be wrong: blotchy shadows, missing caustics, details that “boil” over time in animation. Use them for previews and final frames with a reasonable sample count, but judge your physics on the raw converged image.</p>` },
     { type: 'quiz', q: 'Why do denoisers such as OIDN take albedo and normal images in addition to the noisy colour?', options: [
       { text: 'To make the final image more colourful', why: 'They are inputs that guide the filter; the output colour still comes from the noisy render.' },
@@ -1391,7 +1361,7 @@ c_j = colour_j / albedo_j        (filter the lighting, not the texture)`,
     ], answer: 1, explain: 'Albedo, normal and depth depend only on the first hit, not on random light paths. They tell the filter which neighbours belong to the same surface and which detail is texture rather than noise.' },
 
     { type: 'h', text: 'Real-time path tracing today' },
-    { type: 'text', html: `<p>Until 2018, ray tracing in games was a demo. Then NVIDIA's Turing GPUs added [[rt cores|RT cores]]: hardware that walks a BVH and tests ray–triangle hits (exactly your <code>hitAABB</code> and <code>hitTriangle</code>, in silicon). DirectX Raytracing (2018) and Vulkan Ray Tracing (2020) exposed them, AMD (2020), Intel (2022) and Apple (2023) followed. You hand the driver triangles; it builds the BVH and gives you <code>traceRay()</code>.</p>
+    { type: 'text', html: `<p>Until 2018, ray tracing in games was a demo. Then NVIDIA's RTX graphics cards added [[rt cores|RT cores]]: hardware that walks a BVH and tests ray–triangle hits (exactly your <code>hitAABB</code> and <code>hitTriangle</code>, in silicon). The graphics interfaces games use gained ray tracing calls (DirectX in 2018, Vulkan in 2020), and AMD (2020), Intel (2022) and Apple (2023) followed. A game hands over its triangles; the system builds the BVH and offers <code>traceRay()</code>.</p>
 <p>Hardware alone gives a few rays per pixel per frame at 60 fps. Full path tracing in games (Quake II RTX in 2019, Portal with RTX in 2022, Cyberpunk 2077's “Overdrive” mode in 2023) became possible because of three software ideas stacked together: smart sampling (ReSTIR), denoising (SVGF-style or neural), and upscaling (render at lower resolution, reconstruct the rest).</p>` },
     { type: 'text', html: `<p>The core trick of the first of those ideas fits in a toy. A pixel sees 16 lights; some matter a lot (bright and near), most hardly at all. Tracing a shadow ray is expensive, so the pixel may trace only one. Which light should it pick? Look at a few random candidates cheaply, then keep one of them, favouring the promising ones.</p>` },
     { type: 'widget', title: 'Pick one light out of many', caption: 'Grey outlines: how much each light would really contribute (the ideal share of picks). Orange bars: how often each light was actually picked. Each pick draws M random candidates and keeps one with probability proportional to its estimated contribution, using a running “reservoir”. Increase M and watch the bars fit the outlines.', setup(el, api) {
@@ -1439,26 +1409,15 @@ c_j = colour_j / albedo_j        (filter the lighting, not the texture)`,
       run(2000);
     } },
     { type: 'callout', kind: 'try', html: '<p>With M = 1 every light is picked equally often, so most shadow rays go to useless lights. At M = 8 the bars already lean towards the bright lights; at M = 64 they almost match the outlines. ReSTIR’s second trick is to get a large M cheaply, by borrowing candidates from neighbouring pixels and from the previous frame.</p>' },
-    { type: 'steps', title: 'ReSTIR in five steps', items: [
-      { title: 'The problem', html: `<p>A night city has 10,000 lights. Next event estimation picks one light per pixel, usually a useless one (far away or hidden). The image is mostly noise.</p>` },
-      { title: 'Resampled importance sampling', html: `<p>Draw M cheap candidate lights (say 32) from an easy distribution p. Give each a weight: how much it <i>would</i> contribute ignoring shadows (cheap to compute: no ray) divided by p. Keep one candidate, picked with probability proportional to its weight. Only that one gets a shadow ray. This is RIS (Talbot, Cline and Egbert, 2005): the chosen sample is distributed almost as if you could sample by actual contribution.</p>` },
-      { title: 'A reservoir holds the choice', html: `<p>Weighted <b>reservoir sampling</b> picks one item from a stream with probability proportional to its weight, keeping only the current pick and the running sum of weights. So each pixel stores a tiny “reservoir”: one light sample, a weight sum and a count. Two reservoirs can be merged in constant time, as if all their candidates had been seen together.</p>` },
-      { title: 'Reuse in space and time', html: `<p>The key insight of [[restir|ReSTIR]] (Bitterli, Wyman, Pharr, Shirley, Lefohn and Jarosz, 2020): neighbouring pixels and the previous frame have already found good lights. Merge your reservoir with the reprojected one from the last frame and with a few random neighbours. After a few frames, each pixel effectively chose from thousands of candidates, for the price of a handful of rays.</p>` },
-      { title: 'Beyond direct light', html: `<p>ReSTIR GI (Ouyang et al., 2021) reuses whole indirect bounces the same way, and ReSTIR PT (Lin et al., 2022) generalises it to full paths. The care is in the details: reused samples come from other pixels with other surfaces, so their weights must be corrected (with a form of MIS) or the image becomes biased.</p>` },
+    { type: 'steps', title: 'ReSTIR in three steps', items: [
+      { title: 'Resampled importance sampling', html: `<p>A night city has 10,000 lights, and [[next event estimation]] (<a href="?lesson=nee-mis">lesson 16</a>) can afford one shadow ray per pixel. So draw M cheap candidate lights (say 32) from an easy distribution p. Give each a weight: how much it <i>would</i> contribute ignoring shadows (cheap to compute: no ray) divided by p. Keep one candidate, picked with probability proportional to its weight. Only that one gets a shadow ray. This is RIS (Talbot, Cline and Egbert, 2005): the chosen sample is distributed almost as if you could sample by actual contribution.</p>` },
+      { title: 'A reservoir holds the choice', html: `<p>The M candidates need not be stored. Go through them one at a time, keeping only the current pick and the sum of the weights so far: add each new weight to the sum, then let the newcomer replace the pick with probability weight / sum. (Sum 3, a candidate of weight 1 arrives: the sum becomes 4 and it takes over with probability 1/4.) In the end each candidate is the pick with probability proportional to its weight. This is weighted <b>reservoir sampling</b>; a pixel’s “reservoir” is the pick, the sum and a count. Two reservoirs merge in one such step, as if all their candidates had been seen together.</p>` },
+      { title: 'Reuse in space and time', html: `<p>The key insight of [[restir|ReSTIR]] (Bitterli, Wyman, Pharr, Shirley, Lefohn and Jarosz, 2020): neighbouring pixels and the previous frame have already found good lights. Merge your reservoir with the one the same surface point had in the last frame, and with those of a few random neighbours. After a few frames, each pixel effectively chose from thousands of candidates, for the price of a handful of rays. The care is in the details: a borrowed sample was chosen for another surface, so its weight must be corrected or the image becomes biased. Later versions reuse whole bounces and paths the same way (ReSTIR GI, 2021; ReSTIR PT, 2022).</p>` },
     ] },
-    { type: 'math', formula: `candidates  x₁ … x_M  drawn from a cheap pdf p
-weights     w_i = p̂(x_i) / p(x_i)
-choose y = x_i with probability  w_i / Σ w
-
-estimate    ⟨L⟩ = f(y) / p̂(y) · (1/M) · Σ_i w_i`,
-      legend: [
-        ['p', 'an easy distribution to draw from, for example “every light equally likely”'],
-        ['p̂', 'the target: roughly the contribution of a sample without the shadow ray (light power × BRDF × cosine / distance²)'],
-        ['f(y)', 'the full contribution of the chosen sample, including visibility (the one shadow ray)'],
-        ['M', 'number of candidates; with spatial and temporal reuse it effectively becomes thousands'],
-      ],
-      caption: 'Read it as importance sampling where the “pdf” is p̂ itself, corrected by the average weight. It is unbiased as long as p̂ > 0 wherever f > 0.' },
-    { type: 'text', html: `<p>On the web, [[webgpu|WebGPU]] (in Chrome since 2023 and in the other major browsers since) has compute shaders, storage buffers and float textures, which is everything a path tracer needs. The core API exposes no hardware ray tracing, so WebGPU path tracers build their own BVH on the CPU, flatten it into a buffer and traverse it in a shader: exactly the structure of your <code>buildBVH</code> and <code>traceBVH</code>.</p>` },
+    { type: 'callout', kind: 'nerd', title: 'The same in symbols', html: `<p>Draw candidates x₁ … x_M from an easy [[pdf]] p (say “every light equally likely”). Weight each one: <code>w_i = p̂(x_i) / p(x_i)</code>, where p̂ (“p-hat”, the target) is roughly its contribution without the shadow ray: light power × BRDF × cosine / distance². Keep y = x_i with probability w_i / Σ w. Then</p>
+<p><code>L ≈ f(y) / p̂(y) · (1/M) · Σ w_i</code></p>
+<p>where f(y) is the full contribution of the kept sample, shadow ray included. Read it as importance sampling, f / pdf, with p̂ in the role of the pdf; the average weight (1/M) · Σ w makes up for p̂ not adding up to 1. It is unbiased as long as p and p̂ are above 0 wherever f is.</p>` },
+    { type: 'text', html: `<p>On the web, [[webgpu|WebGPU]] (the successor of WebGL; in Chrome since 2023 and in the other major browsers since) adds compute shaders: GPU programs that are not tied to drawing pixels and can read large arrays. That is everything a path tracer needs. It gives no access to RT cores, so WebGPU path tracers build their own BVH in JavaScript, flatten it into an array and walk it in a shader: exactly your <code>buildBVH</code> and <code>traceBVH</code>.</p>` },
     { type: 'quiz', q: 'What is the central idea that makes ReSTIR work with only a few rays per pixel?', options: [
       { text: 'It traces rays at lower resolution and upscales', why: 'That is upscaling, a separate technique often used alongside it.' },
       { text: 'It skips shadow rays entirely', why: 'Each pixel still traces a shadow ray for its chosen sample; visibility is what makes the result correct.' },
@@ -1469,22 +1428,22 @@ estimate    ⟨L⟩ = f(y) / p̂(y) · (1/M) · Σ_i w_i`,
     { type: 'h', text: 'How production renderers differ from yours' },
     { type: 'text', html: `<p>The core of every renderer below is the loop you wrote: trace, hit, sample the BSDF, next event estimation with MIS, Russian roulette, accumulate. The differences are in scale and engineering.</p>` },
     { type: 'table', head: ['Renderer', 'Who and where', 'What is special'], rows: [
-      ['Cycles', 'Blender (open source, since 2011)', 'Unidirectional path tracer on CPU and every GPU vendor (CUDA/OptiX, HIP, Metal, oneAPI). OIDN and OptiX denoising, light trees for many lights, Principled BSDF. The best one to read source code of.'],
-      ['Arnold', 'Solid Angle, now Autodesk', 'Marcos Fajardo’s brute-force Monte Carlo path tracer, built to scale to huge film scenes with little tuning. Used on <i>Gravity</i> and countless VFX shots.'],
-      ['RenderMan', 'Pixar', 'Ran on the REYES micropolygon rasterizer for decades (Cook, Carpenter, Catmull, 1987). Switched to path tracing (RIS) in 2014; <i>Finding Dory</i> (2016) was Pixar’s first fully path-traced feature. XPU renders on CPU and GPU together.'],
-      ['Hyperion, Manuka', 'Disney, Weta FX', 'In-house film renderers. Hyperion sorts huge batches of rays for coherent memory access (since <i>Big Hero 6</i>, 2014). Manuka is a spectral path tracer, like your lesson 18.'],
-      ['PBRT-v4, Mitsuba 3', 'Research', 'PBRT is the textbook renderer (4th edition, 2023, GPU path via OptiX). Mitsuba 3 is differentiable: it computes how the image changes when you change the scene, used for inverse rendering.'],
-      ['Game engines', 'Unreal (Lumen), Cyberpunk RT Overdrive…', 'Mostly hybrid: rasterize the first hit, trace rays for shadows, reflections and global illumination at 1–2 samples per pixel, then ReSTIR + denoising + upscaling.'],
+      ['Cycles', 'Blender (open source, since 2011)', 'A path tracer like yours, on the CPU and on every vendor’s GPUs. OIDN and OptiX denoising, and a tree over the lights for scenes with thousands of lamps. The best one to read the source code of.'],
+      ['Arnold', 'Solid Angle, now Autodesk', 'Marcos Fajardo’s brute-force Monte Carlo path tracer, built to scale to huge film scenes with little tuning. Used on <i>Gravity</i> and countless visual-effects shots.'],
+      ['RenderMan', 'Pixar', 'For decades its core was REYES (Cook, Carpenter, Catmull, 1987): dice surfaces into pieces smaller than a pixel and rasterize them. It switched to path tracing in 2014; <i>Finding Dory</i> (2016) was Pixar’s first feature rendered that way.'],
+      ['Hyperion, Manuka', 'Disney, Weta FX', 'In-house film renderers. Hyperion traces rays in huge sorted batches, so rays that visit the same part of a scene are handled together (since <i>Big Hero 6</i>, 2014). Manuka is a spectral path tracer, like yours from lesson 20.'],
+      ['PBRT-v4, Mitsuba 3', 'Research', 'PBRT is the renderer of the textbook listed below (4th edition, 2023; it also runs on the GPU). Mitsuba 3 can also work backwards: from a photo to the materials and lights that would produce it.'],
+      ['Game engines', 'Unreal (Lumen), Cyberpunk 2077…', 'Mostly hybrid: rasterize what the camera sees directly, trace rays for shadows, reflections and indirect light at 1–2 samples per pixel, then ReSTIR + denoising + upscaling.'],
     ], caption: 'Your renderer has the same physics. What it lacks is the list below.' },
     { type: 'table', head: ['Production feature', 'Why it matters'], rows: [
-      ['Meshes, instancing, subdivision surfaces', 'Billions of triangles; a forest is one tree copied 10,000 times with a transform each.'],
-      ['Two-level BVH, SAH builds, compressed nodes', 'Fast builds for animation and BVHs that fit in memory.'],
-      ['Layered materials (OpenPBR, Autodesk Standard Surface)', 'Coat over metal over base, sheen for fabric, thin film, subsurface scattering for skin.'],
-      ['Many-light sampling (light trees, ReSTIR)', 'Thousands of lamps without noise.'],
+      ['Meshes and instancing', 'Billions of triangles; a forest is one tree stored once and placed 10,000 times.'],
+      ['Better BVHs', 'SAH builds, fast rebuilds when objects move, nodes packed so the tree fits in memory.'],
+      ['Layered materials', 'A clear coat over metal, a sheen for fabric, light that travels under the surface of skin.'],
+      ['Many-light sampling', 'Thousands of lamps without noise (a tree over the lights, or ReSTIR).'],
       ['Volumes', 'Fog, smoke, clouds, fire: light scattering inside a medium.'],
       ['Motion blur and depth of field', 'Rays get a random time and lens position (you did the lens part).'],
-      ['Colour management (OpenColorIO, ACES)', 'Consistent colour from camera plates to cinema projector.'],
-      ['Adaptive sampling and denoising', 'Stop sampling pixels that are already converged; denoise the rest.'],
+      ['Colour management', 'The same colours from the film camera to the cinema projector.'],
+      ['Adaptive sampling and denoising', 'Stop sampling pixels that are already clean; denoise the rest.'],
     ] },
     { type: 'callout', kind: 'intuition', title: 'Rasterization did not lose', html: `<p>Games still rasterize most pixels, because for the first hit from the camera, rasterization is simply faster. Ray tracing takes over for everything rasterization fakes: shadows, reflections, indirect light. And film renderers that “switched to path tracing” did it once computers got fast enough that artist time cost more than render time: physically based light needs far fewer manual cheats.</p>` },
 
@@ -1493,30 +1452,30 @@ estimate    ⟨L⟩ = f(y) / p̂(y) · (1/M) · Σ_i w_i`,
       ['<i>Ray Tracing in One Weekend</i> series (Shirley, Black, Hollasch)', '<a href="https://raytracing.github.io" target="_blank" rel="noopener">raytracing.github.io</a>', 'Three short free books. A second, gentle pass over everything here, plus BVHs, textures, motion blur, and a rigorous Monte Carlo book. Great to port to your own language.'],
       ['<i>Physically Based Rendering</i>, 4th ed. (Pharr, Jakob, Humphreys)', '<a href="https://pbr-book.org" target="_blank" rel="noopener">pbr-book.org</a>', 'The bible, free online. Every algorithm with complete code and derivations: BVH/SAH, sampling, microfacets, volumes, spectral rendering, GPU. Read the chapter for whatever you are building.'],
       ['Scratchapixel', '<a href="https://www.scratchapixel.com" target="_blank" rel="noopener">scratchapixel.com</a>', 'Beginner-friendly long articles on the maths: matrices, ray–triangle, rasterization, Monte Carlo. Good when a formula feels like magic.'],
-      ['3Blue1Brown, <i>Essence of Linear Algebra</i>', '<a href="https://www.3blue1brown.com/topics/linear-algebra" target="_blank" rel="noopener">3blue1brown.com</a>', 'Short animated videos that make vectors, matrices, determinants and cross products visual. Watch before diving into transforms.'],
-      ['LearnOpenGL, PBR theory', '<a href="https://learnopengl.com/PBR/Theory" target="_blank" rel="noopener">learnopengl.com/PBR/Theory</a>', 'The microfacet BRDF (D, G, F) explained for real-time rendering, and how games approximate image-based lighting.'],
-      ['Inigo Quilez’s articles', '<a href="https://iquilezles.org/articles" target="_blank" rel="noopener">iquilezles.org/articles</a>', 'Ray–shape intersectors for every shape, signed distance functions, noise, fog, colour palettes. The master of Shadertoy.'],
+      ['3Blue1Brown, <i>Essence of Linear Algebra</i>', '<a href="https://www.3blue1brown.com/topics/linear-algebra" target="_blank" rel="noopener">3blue1brown.com</a>', 'Short animated videos that make vectors, matrices, determinants and cross products visual. Watch before you learn transforms (moving and turning objects with matrices), the one big topic this course skipped.'],
+      ['LearnOpenGL, PBR theory', '<a href="https://learnopengl.com/PBR/Theory" target="_blank" rel="noopener">learnopengl.com/PBR/Theory</a>', 'The microfacet BRDF (D, G, F) explained for real-time rendering, and how games approximate lighting from a sky image.'],
+      ['Inigo Quilez’s articles', '<a href="https://iquilezles.org/articles" target="_blank" rel="noopener">iquilezles.org/articles</a>', 'Ray–shape intersection code for every shape, signed distance functions, noise, fog, colour palettes. He co-created <a href="https://www.shadertoy.com" target="_blank" rel="noopener">Shadertoy</a>, the home of the <code>mainImage</code> style you used.'],
       ['<i>The Book of Shaders</i> (Gonzalez Vivo, Lowe)', '<a href="https://thebookofshaders.com" target="_blank" rel="noopener">thebookofshaders.com</a>', 'Fragment shaders from zero: shaping functions, patterns, noise. Ideal for procedural textures.'],
       ['WebGL2 Fundamentals', '<a href="https://webgl2fundamentals.org" target="_blank" rel="noopener">webgl2fundamentals.org</a>', 'How the GPU plumbing this course hides from you works: buffers, textures, framebuffers, ping-pong accumulation.'],
-      ['WebGPU Fundamentals', '<a href="https://webgpufundamentals.org" target="_blank" rel="noopener">webgpufundamentals.org</a>', 'The same author for WebGPU: compute shaders and storage buffers, the route to a fast browser path tracer with a BVH.'],
-      ['Eric Veach’s PhD thesis (1997)', '<a href="https://graphics.stanford.edu/papers/veach_thesis/" target="_blank" rel="noopener">graphics.stanford.edu/papers/veach_thesis</a>', 'The source of multiple importance sampling, bidirectional path tracing and Metropolis light transport. Dense but beautiful; chapters 9 and 10 are the classics.'],
-      ['Jacco Bikker, <i>How to build a BVH</i>', '<a href="https://jacco.ompf2.com" target="_blank" rel="noopener">jacco.ompf2.com</a>', 'A hands-on blog series from naive BVH to SAH, binning, refitting, instancing and GPU traversal. Pairs with his tinybvh library.'],
+      ['WebGPU Fundamentals', '<a href="https://webgpufundamentals.org" target="_blank" rel="noopener">webgpufundamentals.org</a>', 'The same author for WebGPU, including compute shaders: the route to a fast browser path tracer with a BVH.'],
+      ['Eric Veach’s PhD thesis (1997)', '<a href="https://graphics.stanford.edu/papers/veach_thesis/" target="_blank" rel="noopener">graphics.stanford.edu/papers/veach_thesis</a>', 'The source of multiple importance sampling (chapter 9), bidirectional path tracing (chapter 10) and Metropolis light transport, two methods for the light your path tracer finds badly. Dense but beautiful.'],
+      ['Jacco Bikker, <i>How to build a BVH</i>', '<a href="https://jacco.ompf2.com" target="_blank" rel="noopener">jacco.ompf2.com</a>', 'A hands-on blog series from a BVH like yours to SAH, fast builds, moving objects and GPU traversal. Pairs with his tinybvh library.'],
     ] },
     { type: 'steps', title: 'A project ladder', items: [
-      { title: '1. The Cornell box', html: `<p>Red wall, green wall, white box, a square light in the ceiling: the test scene from Cornell University (Goral et al., 1984), with published measured data. Add quads to your path tracer, sample the area light with NEE, and compare against a reference render. If yours matches, your physics is right. Colour bleeding from the walls is the reward.</p>` },
-      { title: '2. Real models: glTF + BVH + HDRI', html: `<p>Load a [[gltf|glTF]] model (the Khronos sample models are free), put the triangles in your SAH BVH, read base colour and normal textures, and light it with an HDR environment map (Poly Haven has free ones) using the equirectangular mapping from this lesson. Importance-sample the environment by brightness. This is the step where it starts to look like a product shot.</p>` },
-      { title: '3. A glass of water', html: `<p>Nested dielectrics: glass (n = 1.5) holding water (n = 1.33), with correct interfaces between them. Then the caustic on the table. Caustics from small lights are the nightmare of unidirectional path tracing; this is where you learn bidirectional path tracing, photon mapping or path guiding, and why they exist.</p>` },
-      { title: '4. Real-time in WebGPU', html: `<p>Port your GLSL path tracer to WGSL compute shaders, with a flattened BVH in a storage buffer. Add temporal accumulation with reprojection when the camera moves, an à-trous edge-aware denoiser, and maybe ReSTIR for many lights. Aim for an interactive scene with a few hundred thousand triangles.</p>` },
-      { title: '5. Volumetrics', html: `<p>Fog, smoke and clouds: light scattering inside a medium. Learn Beer–Lambert transmittance (you met it in coloured glass), phase functions (Henyey–Greenstein), and free-flight sampling with delta tracking for clouds stored in a 3D grid (OpenVDB). Light shafts through a window are the classic result.</p>` },
+      { title: '1. The Cornell box', html: `<p>Red wall, green wall, white box, a square light in the ceiling: the test scene from Cornell University (Goral et al., 1984), with published measured data. Build it from triangles, sample the square light with NEE, and compare against a reference render. If yours matches, your physics is right. Colour bleeding from the walls is the reward.</p>` },
+      { title: '2. Real models: glTF + BVH + HDRI', html: `<p>Load a [[gltf|glTF]] model (the Khronos sample models are free), put the triangles in your BVH, read base colour and normal textures, and light it with an HDR photo of a whole sky (an “HDRI”; Poly Haven has free ones), read through the sphere mapping from this lesson. Pick sky directions by brightness, so the sun in the photo is found at once. This is the step where it starts to look like a product shot.</p>` },
+      { title: '3. A glass of water', html: `<p>Glass (n = 1.5) holding water (n = 1.33), with the right index on each side of every surface. Then the [[caustic]] on the table. Caustics from small lights are the nightmare of a path tracer that starts every path at the camera; here you meet methods that also start at the light (bidirectional path tracing, photon mapping) and see why they exist.</p>` },
+      { title: '4. Real-time in WebGPU', html: `<p>Port your GLSL path tracer to WebGPU compute shaders, with your BVH flattened into an array. Keep the accumulated image when the camera moves (find where each pixel was in the last frame), add an edge-aware denoiser, and maybe ReSTIR for many lights. Aim for an interactive scene with a few hundred thousand triangles.</p>` },
+      { title: '5. Volumetrics', html: `<p>Fog, smoke and clouds: light scattering inside a medium. You have Beer–Lambert from coloured glass. New are the phase function, which is the “BRDF” of a fog particle (search for Henyey–Greenstein), and sampling how far a ray flies before it meets a particle (search for delta tracking). Light shafts through a window are the classic result.</p>` },
     ] },
     { type: 'callout', kind: 'try', title: 'Keep a gallery', html: `<p>Save a PNG every time something new works, wrong ones included. A folder of “first Cornell box”, “BVH bug that made everything inside out”, “first caustic” is the best motivation there is, and the bugs are often the most beautiful images.</p>` },
     { type: 'recap', items: [
       'Any point of a triangle is P = w·A + u·B + v·C with w + u + v = 1; it is inside when all three weights are ≥ 0. These weights blend every per-vertex attribute.',
       'Möller–Trumbore solves the ray–triangle system with two cross products and one division, returning t, u and v.',
       'Smooth shading blends vertex normals; keep the geometric normal for ray offsets.',
-      'A [[bvh]] of [[aabb|AABBs]] lets rays skip whole branches: cost ≈ log₂ N instead of N. Median split builds a balanced tree; SAH builds a faster one.',
+      'A [[bvh]] of [[aabb|AABBs]] lets rays skip whole branches: the cost grows like log₂ N instead of N. The box test is lesson 6’s slab test. Median split builds a balanced tree; SAH builds a faster one.',
       'Spherical UVs come from atan2 and asin of the normal; textures can drive colour, roughness and normals ([[normal map|normal maps]] fake bumps through shading only).',
-      'Denoisers filter Monte Carlo noise using clean [[auxiliary buffers]]; OIDN and OptiX are neural, SVGF is a spatiotemporal edge-aware filter.',
+      'Denoisers filter Monte Carlo noise using clean [[auxiliary buffers]]; OIDN and OptiX are neural networks, SVGF is an edge-aware filter across neighbouring pixels and previous frames.',
       'Real-time path tracing = [[rt cores|RT cores]] + [[restir|ReSTIR]] resampling + denoising + upscaling. Production renderers run your same loop at a much larger scale.',
     ] },
     { type: 'text', html: `<p>Next: the playground. A complete CPU path tracer and a complete GPU path tracer with glass, gold and a sun, ready for you to break, extend and make your own.</p>` },

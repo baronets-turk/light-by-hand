@@ -2,7 +2,7 @@
 Course.glossary({
   'wavelength': 'The distance between two crests of a light wave. Visible light spans about 380 nm (violet) to 700 nm (red); 1 nm is a millionth of a millimetre.',
   'spectrum': 'How much light there is at each wavelength. White sunlight has a broad, fairly flat spectrum; a laser has a single spike.',
-  'colour matching functions': 'Three curves x̄(λ), ȳ(λ), z̄(λ), measured in 1931, that say how much each wavelength contributes to the three numbers X, Y, Z that describe a colour as a standard human sees it.',
+  'colour matching functions': 'Three curves x̄(λ), ȳ(λ), z̄(λ), standardised in 1931, that say how much each wavelength contributes to the three numbers X, Y, Z that describe a colour as a standard human sees it.',
   'cie xyz': 'The colour space defined by the colour matching functions (CIE 1931). Y is luminance. Every visible colour has non-negative X, Y, Z; RGB spaces are linear transforms of it.',
   'gamut': 'The set of colours a colour space or screen can show. Pure spectral colours lie outside the sRGB gamut and need negative RGB values.',
   'dispersion': 'The refractive index of a material depends on the wavelength, so different colours bend by different angles. It splits white light into a rainbow.',
@@ -16,12 +16,13 @@ const pre = s => '<pre style="background:var(--code);padding:10px 12px;border-ra
 const L = (n, t) => `<b>lesson ${n}</b> (<a href="?lesson=${t[0]}">${t[1]}</a>)`;
 const LS = {
   1: ['pixels', 'Pixels, colour and light'], 3: ['dot-cross', 'Dot and cross: angles, light and frames'], 4: ['camera', 'Rays and a camera made of them'],
-  5: ['sphere', 'Hitting a sphere'], 6: ['shapes', 'Planes, boxes and a whole scene'], 7: ['shading', 'Light and shadow'], 8: ['mirrors-glass', 'Mirrors and glass'],
-  9: ['radiometry', 'Measuring light: watts, steradians and radiance'], 10: ['monte-carlo', 'Monte Carlo: integrals by rolling dice'],
-  11: ['path-tracing', 'Path tracing: the rendering equation, solved by dice'], 12: ['sampling', 'Smarter samples: cosine weighting, Russian roulette, strata'],
-  13: ['microfacets', 'Microfacets: metals, plastic and everything glossy'], 14: ['nee-mis', 'Less noise: aim at the light, then mix strategies'],
-  15: ['gpu', 'The GPU: a million tiny painters'], 16: ['gpu-path-tracer', 'A path tracer on the GPU'], 17: ['camera-effects', 'A real camera: edges, focus and film'],
-  18: ['spectral', 'this lesson'],
+  5: ['sphere', 'Hitting a sphere'], 6: ['shapes', 'Planes, boxes and a whole scene'], 7: ['shading', 'Light and shadow'], 8: ['mirrors-glass', 'Mirrors and recursion'],
+  9: ['glass', 'Glass'],
+  10: ['radiometry', 'Measuring light: watts, steradians and radiance'], 11: ['monte-carlo', 'Monte Carlo: integrals by rolling dice'],
+  12: ['path-tracing', 'Path tracing: the rendering equation, solved by dice'], 13: ['sampling', 'Smarter samples: cosine weighting, Russian roulette, strata'],
+  14: ['microfacets', 'Microfacets: metals, plastic and everything glossy'], 15: ['ggx-sampling', 'Sampling glossy surfaces'], 16: ['nee-mis', 'Less noise: aim at the light, then mix strategies'],
+  17: ['gpu', 'The GPU: a million tiny painters'], 18: ['gpu-path-tracer', 'A path tracer on the GPU'], 19: ['camera-effects', 'A real camera: edges, focus and film'],
+  20: ['spectral', 'this lesson'],
 };
 const ref = n => L(n, LS[n]);
 
@@ -228,7 +229,7 @@ float sampleWavelength(inout vec3 T) {
 
 Course.lesson({
   id: 'spectral',
-  num: 18,
+  num: 20,
   part: 'The GPU',
   title: 'Rainbows: spectral rendering, and reading your own demo',
   minutes: 70,
@@ -241,11 +242,11 @@ Course.lesson({
   ],
   blocks: [
     { type: 'h', text: 'Light is a spectrum' },
-    { type: 'text', html: `<p>Since lesson 1 a colour has been three numbers, red, green and blue. That works remarkably well, but it is a shortcut. Physically, light is an electromagnetic wave, and “colour” is its [[wavelength]]. Your eyes respond to wavelengths from about 380 nanometres (violet) to about 700 nm (deep red). Sunlight contains all of them in roughly equal amounts; we call that mixture white. A sodium street lamp emits almost only 589 nm; a red laser only 650 nm.</p>
-<p>A [[spectrum]] S(λ) says how much light there is at each wavelength λ. An RGB triple is what remains after an eye or a camera has <i>summarised</i> that spectrum. Usually the summary is enough. It fails exactly when wavelengths are treated differently by the scene, and glass is the classic case: it bends violet more than red. To render a rainbow you must trace wavelengths.</p>` },
+    { type: 'text', html: `<p>Since <a href="?lesson=pixels">lesson 1</a> a colour has been three numbers, red, green and blue. That lesson also said this is a shortcut: real light is a mix of pure colours. Physically, light is a wave, and a pure colour is one [[wavelength]]: the distance from one crest of the wave to the next. Your eyes respond to wavelengths from about 380 nanometres (violet) to about 700 nm (deep red); a nanometre, nm, is a millionth of a millimetre. Sunlight contains all of them in roughly equal amounts; we call that mixture white. A sodium street lamp emits almost only 589 nm; a red laser only 650 nm.</p>
+<p>A [[spectrum]] S(λ) says how much light there is at each wavelength. The Greek letter λ (“lambda”) is the usual symbol for a wavelength, and S(λ) reads “the amount S at wavelength λ”. An RGB triple is what remains after an eye or a camera has <i>summarised</i> that spectrum. Usually the summary is enough. It fails exactly when wavelengths are treated differently by the scene, and glass is the classic case: it bends violet more than red. To render a rainbow you must trace wavelengths.</p>` },
     { type: 'h', text: 'From a spectrum to RGB: the colour matching functions' },
-    { type: 'text', html: `<p>The human retina has three kinds of cones, sensitive to long, medium and short wavelengths. In 1931 the CIE (the International Commission on Illumination) turned colour-matching experiments with real observers into a standard: three curves, the [[colour matching functions]] x̄(λ), ȳ(λ), z̄(λ). Multiply a spectrum by each curve and add up over all wavelengths: you get three numbers X, Y, Z, the [[cie xyz|CIE XYZ]] colour. Two spectra with the same XYZ look identical to a standard observer, even if the spectra differ (that is called metamerism, and it is why three numbers are usually enough).</p>` },
-    { type: 'widget', title: 'The colour matching functions', caption: 'The three curves (Wyman–Sloan–Shirley fit). In “single wavelength” mode the slider picks one wavelength: see its X, Y, Z, the resulting linear RGB (often with a negative component), and its colour. In “band” mode the spectrum is a grey bump of adjustable width; shade its product with one curve to see where X, Y or Z comes from. Make the band wide and the colour approaches white.', setup(el, api) {
+    { type: 'text', html: `<p>The eye has three kinds of colour sensors, the cone cells of lesson 1, sensitive to long, medium and short wavelengths. In 1931 the CIE (the International Commission on Illumination) turned colour-matching experiments with real observers into a standard: three curves, the [[colour matching functions]] x̄(λ), ȳ(λ), z̄(λ). Read them “x bar, y bar, z bar”; the bar is only part of the name. Multiply a spectrum by each curve and add up over all wavelengths: you get three numbers X, Y, Z, the [[cie xyz|CIE XYZ]] colour. Two spectra with the same XYZ look identical to a standard observer, even if the spectra differ. That is the [[metamerism]] of lesson 1, and it is why three numbers are usually enough.</p>` },
+    { type: 'widget', title: 'The colour matching functions', caption: 'The three curves (Wyman–Sloan–Shirley fit). In “single wavelength” mode the slider picks one wavelength: see its X, Y, Z, the resulting linear RGB (always with at least one negative component, explained below), and its colour. In “band” mode the spectrum is a grey bump of adjustable width; shade its product with one curve to see where X, Y or Z comes from. Make the band wide and the colour approaches white.', setup(el, api) {
       const st = { mode: 'single', l: 520, w: 30, prod: 'y' };
       const f = api.fig(el, (g, W, H) => {
         g.clearRect(0, 0, W, H);
@@ -255,7 +256,7 @@ Course.lesson({
         [0, 0.5, 1, 1.5].forEach(v => { api.line(g, [pl, Y(v)], [pr, Y(v)], line, 1); api.text(g, v.toFixed(1), pl - 5, Y(v), mute, 'right', 10); });
         if (st.mode === 'band') {
           g.fillStyle = 'rgba(160,160,160,0.25)'; g.beginPath(); g.moveTo(X(380), Y(0));
-          for (let l = 380; l <= 720; l += 2) g.lineTo(X(l), Y(1.5 * Math.exp(-0.5 * ((l - st.l) / st.w) ** 2)));
+          for (let l = 380; l <= 720; l += 2) g.lineTo(X(l), Y(Math.exp(-0.5 * ((l - st.l) / st.w) ** 2)));
           g.lineTo(X(720), Y(0)); g.fill();
           const pk = { x: 0, y: 1, z: 2 }[st.prod];
           if (pk !== undefined) {
@@ -304,7 +305,7 @@ Course.lesson({
       ['∫ … dλ', 'add up over all wavelengths: the shaded area in the widget'],
       ['X, Y, Z', 'the colour in CIE XYZ'],
     ], caption: 'Renderers do not store the measured tables: your demo uses an analytic fit by Wyman, Sloan and Shirley (2013) made of a few lopsided Gaussian bumps: very close to the measured tables, and cheap on a GPU.' },
-    { type: 'callout', kind: 'nerd', title: 'From XYZ to RGB: one fixed 3 × 3 matrix', html: `<p>The widget’s “linear RGB” numbers come from multiplying X, Y, Z by the standard matrix for [[linear rgb|linear]] sRGB (D65 white). Each output is a weighted sum of the three inputs; the result still needs the sRGB encoding of lesson 1 for the screen. In the exercise this is already done for you inside <code>spectrumRGB</code>.</p>${pre(`R =  3.2406·X − 1.5372·Y − 0.4986·Z
+    { type: 'callout', kind: 'nerd', title: 'From XYZ to RGB: one fixed 3 × 3 matrix', html: `<p>The widget’s “linear RGB” numbers come from multiplying X, Y, Z by the standard matrix for [[linear rgb|linear]] sRGB. A matrix here is just a table of nine fixed weights: each output is a weighted sum of the three inputs; the result still needs the sRGB encoding of lesson 1 for the screen. In the exercise this is already done for you inside <code>spectrumRGB</code>.</p>${pre(`R =  3.2406·X − 1.5372·Y − 0.4986·Z
 G = −0.9689·X + 1.8758·Y + 0.0415·Z
 B =  0.0557·X − 0.2040·Y + 1.0570·Z`)}` },
     { type: 'callout', kind: 'nerd', title: 'Negative RGB', html: `<p>Pick 500 nm: its red component is negative. No mix of the sRGB primaries can reproduce a pure spectral cyan; it lies outside the sRGB [[gamut]]. That is not a bug in the formula. For rendering it is harmless, because we never display one wavelength alone: we average many, and the sum of a whole spectrum is (almost always) inside the gamut. Your demo clamps each wavelength’s RGB at 0 before averaging, a small and common simplification.</p>` },
@@ -315,7 +316,7 @@ B =  0.0557·X − 0.2040·Y + 1.0570·Z`)}` },
     ], answer: 0, explain: 'This is metamerism. It is also why a three-number RGB renderer works most of the time. It breaks when the scene treats wavelengths differently: the two lamps can make the same red shirt look different, and glass bends their wavelengths differently.' },
 
     { type: 'h', text: 'Dispersion: why glass makes rainbows' },
-    { type: 'text', html: `<p>Lesson 8 bent rays with Snell’s law using one [[refractive index]], n = 1.5 for glass. Really, n depends on wavelength: light slows down in glass more for violet than for red, so violet bends more. That is [[dispersion]]. A prism uses it to fan white light into a rainbow; raindrops do it in the sky; a cut diamond’s “fire” is the same effect, stronger.</p>
+    { type: 'text', html: `<p>Lesson 9 bent rays with Snell’s law using one [[refractive index]], n = 1.5 for glass. Really, n depends on wavelength: light slows down in glass more for violet than for red, so violet bends more. That is [[dispersion]]. A prism uses it to fan white light into a rainbow; raindrops do it in the sky; a cut diamond’s “fire” is the same effect, stronger.</p>
 <p>A prism shows it best. Two numbers describe the glass here: A, its overall index, and B, how much more violet is bent than red. The small plot in the corner shows the index for each wavelength.</p>` },
     { type: 'widget', title: 'A prism', caption: 'A narrow beam of white light (13 wavelengths from 400 to 700 nm) enters a glass prism from the left. Each wavelength refracts by Snell’s law with its own index n(λ), plotted in the corner. Set B to zero and the rainbow collapses into one white ray.', setup(el, api) {
       const st = { A: 1.5, B: 0.012, ang: -8, pin: false };
@@ -383,11 +384,12 @@ B =  0.0557·X − 0.2040·Y + 1.0570·Z`)}` },
     { type: 'callout', kind: 'try', html: '<p>Set B to 0: one white ray. Raise B slowly and watch the fan open; the corner plot tilts more and more. Then tick “keep green at exactly A” and move B again: green stays where it was, and only the other colours spread out around it. The exercise uses that version.</p>' },
     { type: 'text', html: `<p>The index curve in the corner has a name. For clear glass in the visible range, Augustin-Louis Cauchy’s 1836 formula fits measurements well:</p>` },
     { type: 'math', formula: 'n(λ) = <span class="hl">A</span> + <span class="hb">B</span> / λ²          n₁ · sin θ₁ = n₂(λ) · sin θ₂', legend: [
-      ['λ', 'wavelength, in micrometres (0.38 … 0.70) for the usual tables'],
-      ['A', 'the index the glass would have for very long wavelengths; about 1.5046 for BK7 crown glass'],
+      ['λ', 'wavelength. Tables of A and B expect it in micrometres (µm): 1 µm = 1000 nm, so visible light is 0.38 … 0.70 µm'],
+      ['A', 'the index the glass would have for very long wavelengths; about 1.5046 for BK7, a common optical glass'],
       ['B', 'how strongly the index rises towards blue; about 0.0042 µm² for BK7'],
+      ['n₁, n₂(λ)', 'the indices on the two sides of the surface, as in lesson 9: 1 for air, n(λ) for the glass'],
       ['θ₁, θ₂', 'angles of the ray to the normal before and after the surface'],
-    ], caption: 'For BK7 this gives n = 1.531 at 400 nm and 1.513 at 700 nm: a difference of only about 1%, yet enough for a prism to separate the colours by more than a degree. In the exercise we use a B ten times larger, so the effect is easy to see in a small scene.' },
+    ], caption: 'For BK7 this gives n = 1.531 at 400 nm (0.0042 / 0.4² = 0.026 above A) and 1.513 at 700 nm: a difference of only about 1%, yet enough for a prism to separate the colours by more than a degree. In the exercise we use a B ten times larger, so the effect is easy to see in a small scene.' },
     { type: 'callout', kind: 'history', title: 'Newton’s prism', html: `<p>In 1666 Isaac Newton let sunlight through a hole in his shutter onto a prism and saw an elongated band of colours. The radical part was his second experiment: he isolated one colour with a slit and sent it through a second prism. It bent again but did not split any further. White light, he concluded, is a mixture, and the prism merely sorts it. Every spectral renderer is a computerised version of that experiment.</p>` },
 
     { type: 'h', text: 'One wavelength per path' },
@@ -444,21 +446,22 @@ B =  0.0557·X − 0.2040·Y + 1.0570·Z`)}` },
     { type: 'text', html: `<p>So the fix is to divide by the average colour of all wavelengths. Here is why that is exactly right, in four steps.</p>` },
     { type: 'steps', title: 'Deriving the wavelength weight', items: [
       { title: 'What we want', html: `<p>The RGB colour of a spectrum S(λ), normalised so that S(λ) = 1 everywhere (white) gives (1, 1, 1):</p>${pre(`RGB = ∫ S(λ) c(λ) dλ  /  ∫ c(λ) dλ        c(λ) = spectrumRGB(λ), per channel`)}` },
-      { title: 'One random wavelength', html: `<p>Monte Carlo (lesson 10): pick λ with density p(λ), estimate the integral by value ÷ density. With λ uniform on [380, 700], p = 1/320 per nm:</p>${pre(`∫ S(λ) c(λ) dλ  ≈  S(λ) c(λ) / (1/320)  =  320 · S(λ) c(λ)`)}` },
+      { title: 'One random wavelength', html: `<p>Monte Carlo (lesson 11): pick λ with density p(λ), estimate the integral by value ÷ density. With λ uniform on [380, 700], p = 1/320 per nm:</p>${pre(`∫ S(λ) c(λ) dλ  ≈  S(λ) c(λ) / (1/320)  =  320 · S(λ) c(λ)`)}` },
       { title: 'Normalise', html: `<p>Divide by ∫ c(λ) dλ = 320 · (average of c over the range). The 320s cancel:</p>${pre(`weight = c(λ) / average(c)  =  spectrumRGB(λ) / SPEC_NORM`)}<p><code>SPEC_NORM</code> is the average of spectrumRGB over 380–700 nm, computed once: (0.5503, 0.3604, 0.3416). Your demo computes the same numbers in JavaScript (<code>specNorm()</code>) and passes them as a uniform.</p>` },
       { title: 'Combine with the path', html: `<p>Multiply the path’s throughput by this weight once, at the moment the wavelength is chosen. From then on S(λ) is whatever the path picks up: the geometry (which depends on λ through n(λ)) and the light it finally finds.</p>` },
     ] },
-    { type: 'math', formula: 'λ = 380 + 320·ξ,     T ← T · <span class="hl">spectrumRGB(λ) / SPEC_NORM</span>\nn(λ) = 1.5 + B · (1/λ² − 1/0.55²)      (λ in µm)', legend: [
-      ['ξ', 'a uniform random number in [0, 1)'],
-      ['T', 'the path’s RGB throughput'],
+    { type: 'math', formula: 'λ = 380 + 320·u,     T ← T · <span class="hl">spectrumRGB(λ) / SPEC_NORM</span>\nn(λ) = 1.5 + B · (1/λ² − 1/0.55²)      (λ in µm)', legend: [
+      ['u', 'a uniform random number in [0, 1), from random()'],
+      ['λ', 'the path’s wavelength: 380 to 700 nm in the first line; divide by 1000 to get µm for the second'],
+      ['T', 'the path’s RGB throughput (lesson 18); ← means “replace T by”'],
       ['SPEC_NORM', 'the average of spectrumRGB(λ) over 380–700 nm, per channel'],
       ['B', 'Cauchy’s B; the −1/0.55² term shifts A so that n(550 nm) = 1.5 exactly, which keeps the glass’s average look unchanged'],
     ] },
-    { type: 'callout', kind: 'nerd', title: 'Hero wavelengths and the colour noise', html: `<p>Each spectral path contributes one saturated colour, so glass converges with coloured speckles before it settles. Production renderers reduce this with “hero wavelength” sampling (Wilkie et al., 2014): each path carries four wavelengths spread across the spectrum, and splits only when dispersion actually separates them. Another shortcut in our renderer: materials like the gold are still RGB. A fully spectral renderer would also give metals, paints and lights spectral data, which matters for effects like the colour of skin under fluorescent light.</p>` },
+    { type: 'callout', kind: 'nerd', title: 'Hero wavelengths and the colour noise', html: `<p>Each spectral path contributes one saturated colour, so glass converges with coloured speckles before it settles. Production renderers reduce this with “hero wavelength” sampling (Wilkie et al., 2014): each path carries four wavelengths spread across the spectrum, and falls back to a single one only when dispersion actually separates them. Another shortcut in our renderer: materials like the gold are still RGB. A fully spectral renderer would also give metals, paints and lights spectral data, which matters for effects like the colour of skin under fluorescent light.</p>` },
     { type: 'code', id: 'rainbow', lang: 'glsl', title: 'A crystal ball throws a rainbow', canvas: [480, 270], accumulate: true, samplesPerFrame: 16, probeFrame: 1024,
       glslPrelude: SPEC_PRELUDE,
       task: `<p>The scene: a crystal ball on a light floor, a gold ball, a dark evening sky, and a white sun low behind the ball, so the ball focuses sunlight into a [[caustic]] on the floor in front of it. The path tracer (read-only) already does everything except two functions, which it calls through declarations at the top:</p>
-<ol><li><code>iorAt(lambda)</code>: Cauchy’s law with λ in µm, <code>1.5 + CAUCHY_B * (1/λ² − 1/0.55²)</code>.</li>
+<ol><li><code>iorAt(lambda)</code>: Cauchy’s law, <code>1.5 + CAUCHY_B * (1/λ² − 1/0.55²)</code>, with λ in µm. <code>lambda</code> arrives in nanometres, so convert it first: multiply by <code>1e-3</code> (550 nm = 0.55 µm).</li>
 <li><code>sampleWavelength(T)</code>: pick λ uniformly in [380, 700), multiply <code>T</code> by <code>spectrumRGB(lambda) / SPEC_NORM</code>, return λ.</li></ol>
 <p>With the starter the caustic is a plain white blob. With your code its edge splits into a rainbow ring. The caustic needs a few seconds to settle; the checks look at colour fringes and neutral colours seen through the crystal. Drag on the image to look from elsewhere.</p>`,
       starter: SPEC_STARTER,
@@ -489,7 +492,7 @@ float sampleWavelength(inout vec3 T) {
         { at: [0.639, 0.491], rgb: [0.36, 0.29, 0.33], tol: 0.07, msg: 'on the other side the fringe is magenta instead of plain shadow' },
         { at: [0.9, 0.2], rgb: [0.42, 0.44, 0.48], tol: 0.05, msg: 'sunlit floor far from the crystal is unchanged' },
       ] },
-    { type: 'callout', kind: 'try', title: 'Experiments', html: `<p>Set <code>CAUCHY_B</code> to 0.0042, the real value for crown glass: the rainbow shrinks to a thin fringe, as in real life. Try 0.1 for a psychedelic one. Remove <code>/ SPEC_NORM</code> and watch the glass and the caustic turn dark and pinkish: that is what the normalisation protects. Make <code>sampleWavelength</code> always return 450.0 (with the same weight code): the whole scene turns into a single-colour world where the crystal bends everything like violet light.</p>` },
+    { type: 'callout', kind: 'try', title: 'Experiments', html: `<p>Set <code>CAUCHY_B</code> to 0.0042, the real value for crown glass: the rainbow shrinks to a thin fringe, as in real life. Try 0.1 for a psychedelic one. Remove <code>/ SPEC_NORM</code> and watch the glass and the caustic turn dark and pinkish: that is what the normalisation protects. Make <code>sampleWavelength</code> always use <code>lambda = 450.0</code> (with the same weight code): everything seen through the crystal, and its caustic, turns a single deep blue, bent the way 450 nm light bends. The rest of the scene never asks for a wavelength and keeps its colours.</p>` },
     { type: 'callout', kind: 'nerd', title: 'How the caustic converges in seconds', html: `<p>The caustic is sunlight that went sun → crystal → floor. Our path tracer finds it backwards: from the floor, a bounce must pass through the ball and land inside the tiny sun. With plain cosine sampling that happens a few times in a thousand. So the read-only code cheats, honestly: 70% of floor bounces aim at the ball (<code>sampleCone</code> towards it), 30% are cosine-weighted, and the weight divides by the pdf of that <i>mixture</i> (<code>floorPdf</code>), exactly like the demo’s plastic material. The average is unchanged; only the noise drops. Production renderers do this automatically and more cleverly (“path guiding”), or trace light from the sun forwards (“photon mapping”, “bidirectional path tracing”).</p>` },
     { type: 'quiz', q: 'A path goes camera → floor → sky and never touches the crystal ball. When does it choose a wavelength?', options: [
       { text: 'At the camera, like every path', why: 'It could, but it would add colour noise for nothing: nothing on this path depends on wavelength.' },
@@ -498,14 +501,14 @@ float sampleWavelength(inout vec3 T) {
     ], answer: 1, explain: 'Choosing a wavelength turns a smooth RGB sample into one saturated spectral sample, which is noisier. Delaying the choice until it matters (the first dispersive surface) keeps everything else as clean as in an RGB renderer.' },
 
     { type: 'h', text: 'Read your demo' },
-    { type: 'text', html: `<p>Open your own <a href="demo.html" target="_blank"><code>demo.html</code></a>, the spectral path tracer you built before this course, in an editor next to this page. Eighteen lessons ago it was a wall of unfamiliar code. Now we read it together, top to bottom. Each piece below quotes the demo and names the lesson that taught it.</p>
+    { type: 'text', html: `<p>Open your own <a href="demo.html" target="_blank"><code>demo.html</code></a>, the spectral path tracer you built before this course, in an editor next to this page. Twenty lessons ago it was a wall of unfamiliar code. Now we read it together, top to bottom. Each piece below quotes the demo and names the lesson that taught it.</p>
 <p>First the big picture. The file contains <b>two fragment shaders and a JavaScript loop</b>:</p>` },
     { type: 'widget', title: 'One frame of your demo', caption: 'Click a box to see what it does and where it lives in demo.html. The moving dot is one frame: JavaScript sets uniforms, the trace shader adds one sample per pixel into a float texture, the show shader turns the average into screen colours.', setup(el, api) {
       const boxes = [
-        { k: 'js', t: 'JavaScript loop', s: 'camBasis · lighting · uniforms', html: `<b>loop()</b> runs every animation frame. It calls <code>renderSample()</code> 1 to 8 times (more when the GPU is fast, fewer while you drag), then <code>display()</code>. <code>renderSample()</code> uploads the camera (<code>camBasis()</code>: the orbit camera of ${ref(16)}), the sun and sky (<code>lighting()</code>), bounce count and frame number as uniforms, binds texture <code>tex[cur]</code> for reading and framebuffer <code>fbo[1 - cur]</code> for writing, draws one big triangle, and swaps <code>cur</code>. Any camera move calls <code>reset()</code>: frame = 0.` },
-        { k: 'trace', t: 'fsTrace', s: 'radiance() for one sample', html: `The path tracer: for each pixel, seed the PCG generator with pixel and frame, build a jittered thin-lens camera ray (${ref(17)}), call <code>radiance()</code>, clamp fireflies, and write <code>prev + vec4(c, 1.0)</code>. The defines <code>NS</code>, <code>NB</code>, <code>NM</code> (numbers of spheres, boxes, materials) are pasted into the source by JavaScript before compiling, because GLSL arrays need sizes known at compile time (${ref(15)}).` },
-        { k: 'tex', t: 'Float textures', s: 'RGBA32F × 2, ping-pong', html: `<code>makeTargets()</code> creates two <code>RGBA32F</code> textures with framebuffers, sized to the window × render scale. Their rgb channels hold the running sum, alpha the sample count. Two of them because a pass cannot read what it writes (${ref(16)}). The demo refuses to start without <code>EXT_color_buffer_float</code>, the extension that allows rendering into float textures.` },
-        { k: 'show', t: 'fsShow', s: 'exposure · ACES · sRGB · dither', html: `Divides the sum by the count, multiplies by <code>2^EV</code> (the exposure slider), applies ACES (Hill’s fit, with the 1/0.6 scale) and the sRGB curve (${ref(17)}). Then it adds ±½ of an 8-bit step of noise (<code>h12</code>, a float hash): <b>dithering</b>, which hides the banding that smooth gradients like the sky would otherwise show after rounding to 256 levels.` },
+        { k: 'js', t: 'JavaScript loop', s: 'camBasis · lighting · uniforms', html: `<b>loop()</b> runs every animation frame. It calls <code>renderSample()</code> 1 to 8 times (more when the GPU is fast, fewer while you drag), then <code>display()</code>. <code>renderSample()</code> uploads the camera (<code>camBasis()</code>: the orbit camera of ${ref(18)}), the sun and sky (<code>lighting()</code>), bounce count and frame number as uniforms, binds texture <code>tex[cur]</code> for reading and framebuffer <code>fbo[1 - cur]</code> for writing, draws one big triangle, and swaps <code>cur</code>. Any camera move calls <code>reset()</code>: frame = 0.` },
+        { k: 'trace', t: 'fsTrace', s: 'radiance() for one sample', html: `The path tracer: for each pixel, seed the PCG generator with pixel and frame, build a jittered thin-lens camera ray (${ref(19)}), call <code>radiance()</code>, clamp fireflies, and write <code>prev + vec4(c, 1.0)</code>. The defines <code>NS</code>, <code>NB</code>, <code>NM</code> (numbers of spheres, boxes, materials) are pasted into the source by JavaScript before compiling, because GLSL arrays need sizes known at compile time (${ref(17)}).` },
+        { k: 'tex', t: 'Float textures', s: 'RGBA32F × 2, ping-pong', html: `<code>makeTargets()</code> creates two <code>RGBA32F</code> textures with framebuffers, sized to the window × render scale. Their rgb channels hold the running sum, alpha the sample count. Two of them because a pass cannot read what it writes (${ref(18)}). The demo refuses to start without <code>EXT_color_buffer_float</code>, the extension that allows rendering into float textures.` },
+        { k: 'show', t: 'fsShow', s: 'exposure · ACES · sRGB · dither', html: `Divides the sum by the count, multiplies by <code>2^EV</code> (the exposure slider), applies ACES (Hill’s fit, with the 1/0.6 scale) and the sRGB curve (${ref(19)}). Then it adds ±½ of an 8-bit step of noise (<code>h12</code>, a float hash): <b>dithering</b>, which hides the banding that smooth gradients like the sky would otherwise show after rounding to 256 levels.` },
         { k: 'screen', t: 'Canvas', s: '8-bit sRGB', html: `The default framebuffer. <code>preserveDrawingBuffer: true</code> keeps its contents, so “Save PNG” can read them with <code>canvas.toDataURL()</code> at any moment.` },
       ];
       const st = { sel: 'trace', t: 0 };
@@ -544,18 +547,19 @@ float sampleWavelength(inout vec3 T) {
   uint w = ((s >> ((s >> 28u) + 4u)) ^ s) * 277803737u;
   return (w >> 22u) ^ w;
 }
-float rnd() { seed = pcg(seed); return float(seed) * (1.0 / 4294967296.0); }
+float rnd() { seed = pcg(seed); return float(seed >> 8u) * (1.0 / 16777216.0); }
 // in main():
-seed = pcg(uint(ip.x) + pcg(uint(ip.y) + pcg(uFrame)));`)}<p>The PCG hash, seeded from pixel x, y and the frame number: ${ref(16)}. Exactly what the course engine prepends to your exercises, under the name <code>random()</code>.</p>` },
+seed = pcg(uint(ip.x) + pcg(uint(ip.y) + pcg(uFrame)));`)}<p>The PCG hash, seeded from pixel x, y and the frame number: ${ref(18)}. Exactly what the course engine prepends to your exercises, under the name <code>random()</code>.</p>` },
       { title: 'Camera ray', html: `${pre(`vec2 px = gl_FragCoord.xy + vec2(rnd(), rnd()) - 0.5;          // jitter: anti-aliasing
 vec2 ndc = (2.0 * px - uRes) / uRes.y;                            // centred coordinates
 vec3 dir = normalize(uCamF + (ndc.x * uCamR + ndc.y * uCamU) * uTanHalf);
+vec3 ro = uCamPos, rd = dir;                                      // the pinhole ray
 if (uAperture > 0.0 && uMode == 0) {
   vec3 fp = uCamPos + dir * (uFocus / dot(dir, uCamF));           // point on the focus plane
   float r = sqrt(rnd()) * uAperture, a = 2.0 * PI * rnd();        // point on the lens disc
   ro = uCamPos + uCamR * cos(a) * r + uCamU * sin(a) * r;
   rd = normalize(fp - ro);
-}`)}<p>The camera basis of ${ref(4)}, centred coordinates from ${ref(15)}, jitter and the thin lens of ${ref(17)}, line for line what you wrote. The camera vectors themselves come from <code>camBasis()</code> in JavaScript: the orbit formula of ${ref(16)}. Clicking an object calls <code>pick()</code>, which traces one ray on the CPU and sets <code>cam.focus</code> to the hit distance along the view direction: click-to-focus.</p>` },
+}`)}<p>The camera basis of ${ref(4)}, centred coordinates from ${ref(17)}, jitter and the thin lens of ${ref(19)}, line for line what you wrote. The camera vectors themselves come from <code>camBasis()</code> in JavaScript: the orbit formula of ${ref(18)}. Clicking an object calls <code>pick()</code>, which traces one ray on the CPU and sets <code>cam.focus</code> to the hit distance along the view direction: click-to-focus.</p>` },
       { title: 'iSphere', html: `${pre(`float iSphere(vec3 ro, vec3 rd, vec4 s) {
   vec3 oc = ro - s.xyz;
   float b = dot(oc, rd);
@@ -578,7 +582,7 @@ vec3 n0 = -m * lo;
 vec3 t1 = n0 - k, t2 = n0 + k;                 // entry and exit t of the three slabs
 float tN = max(max(t1.x, t1.y), t1.z);
 float tF = min(min(t2.x, t2.y), t2.z);
-if (tN > tF || tF < EPS) return;`)}<p>The slab method of ${ref(6)}: a box is the overlap of three slabs, the ray enters the box at the latest slab entry <code>tN</code> and leaves at the earliest exit <code>tF</code>. Two twists: the box is rotated around y by angle <code>P.w</code>, so instead of rotating the box, the code rotates the <i>ray</i> the other way (${ref(3)}); and the box is centred at the origin of its own space with half-sizes <code>S.xyz</code>, which turns the slab formulas into <code>n0 ± k</code>. The normal is the axis whose slab produced tN, picked branch-free with <code>step()</code>, then rotated back to world space.</p>` },
+if (tN > tF || tF < EPS) return;`)}<p>The slab method of ${ref(6)}: a box is the overlap of three slabs, the ray enters the box at the latest slab entry <code>tN</code> and leaves at the earliest exit <code>tF</code>. Two twists. The box is turned around the y axis by the angle <code>P.w</code>, so instead of turning the box, the code turns the <i>ray</i> the other way. That is the trick lesson 6 left as an extension, and the only new formula here: a turn by an angle mixes x and z with its cos and sin (${ref(3)}), new x = cos·x + sin·z, new z = −sin·x + cos·z, while y stays. And the box is centred at the origin of its own space with half-sizes <code>S.xyz</code>, which turns the slab formulas into <code>n0 ± k</code>. The normal is the axis whose slab produced tN, picked branch-free with <code>step()</code>, then rotated back to world space.</p>` },
       { title: 'trace', html: `${pre(`bool trace(vec3 ro, vec3 rd, out Hit h) {
   h.t = 1e20; h.m = -1; h.n = vec3(0, 1, 0);
   if (rd.y < 0.0) {
@@ -588,33 +592,33 @@ if (tN > tF || tF < EPS) return;`)}<p>The slab method of ${ref(6)}: a box is the
   for (int i = 0; i < NS; i++) { ... keep the nearest sphere ... }
   for (int i = 0; i < NB; i++) iBox(ro, rd, uBoxP[i], uBoxS[i], h);
   return h.m >= 0;
-}`)}<p>Your <code>intersect()</code> from ${ref(6)} and ${ref(15)}: the floor plane y = 0, then every sphere and box, keeping the smallest t. Like our GPU version it returns the <i>outward</i> normal; <code>radiance()</code> flips it with <code>front</code>. Scene data arrives as uniform arrays (<code>uSph</code>, <code>uBoxP</code>, <code>uBoxS</code>), uploaded once by <code>uploadScene()</code>.</p>` },
+}`)}<p>Your <code>intersect()</code> from ${ref(6)} and ${ref(17)}: the floor plane y = 0, then every sphere and box, keeping the smallest t. Like our GPU version it returns the <i>outward</i> normal; <code>radiance()</code> flips it with <code>front</code>. Scene data arrives as uniform arrays (<code>uSph</code>, <code>uBoxP</code>, <code>uBoxS</code>), uploaded once by <code>uploadScene()</code>.</p>` },
       { title: 'Materials and the floor', html: `${pre(`struct Mat { int type; vec3 col; float rough; float ior; float disp; vec3 absorb; };
-Mat getMat(int i, vec3 p) { ... if (b.w > 0.5) floorPattern(p, m); return m; }`)}<p>Three material types: 0 = diffuse with a clear coat (plastic, lacquer, concrete), 1 = metal, 2 = glass, as in ${ref(13)} and ${ref(16)}. The floor’s colour and roughness come from <code>floorPattern()</code>: tiles from <code>fract(p.xz / 1.6)</code>, mottling from <code>fbm</code> (five octaves of value noise made with Dave Hoskins’ <code>hash2</code>). A procedural texture: computed from the hit point, no image needed.</p>` },
+Mat getMat(int i, vec3 p) { ... if (b.w > 0.5) floorPattern(p, m); return m; }`)}<p>Three material types: 0 = diffuse with a clear coat (plastic, lacquer, concrete), 1 = metal, 2 = glass, as in ${ref(14)} and ${ref(18)}. The floor’s colour and roughness come from <code>floorPattern()</code>: tiles from <code>fract(p.xz / 1.6)</code>, mottling from <code>fbm</code> (five octaves of value noise made with Dave Hoskins’ <code>hash2</code>). A procedural texture: computed from the hit point, no image needed.</p>` },
       { title: 'sky', html: `${pre(`vec3 c = mix(uSkyZen, uSkyHor, pow(1.0 - y, 5.0));
 float cs = max(dot(d, uSunDir), 0.0);
-c += uSunGlow * (0.35 * pow(cs, 6.0) + 1.2 * pow(cs, 90.0));`)}<p>A gradient from zenith to horizon plus a soft glow around the sun (two cosine lobes, an artistic stand-in for atmospheric scattering). The sun disc itself is not part of <code>sky()</code>: it is added in <code>radiance()</code> with its MIS weight. In JavaScript, <code>lighting()</code> computes the sun’s radiance as irradiance divided by the disc’s solid angle 2π(1 − cos r) (${ref(9)}), and tints sun and sky towards orange as the sun sets.</p>` },
+c += uSunGlow * (0.35 * pow(cs, 6.0) + 1.2 * pow(cs, 90.0));`)}<p>A gradient from zenith to horizon plus a soft glow around the sun (two cosine lobes, an artistic stand-in for atmospheric scattering). The sun disc itself is not part of <code>sky()</code>: it is added in <code>radiance()</code> with its MIS weight. In JavaScript, <code>lighting()</code> computes the sun’s radiance as irradiance divided by the disc’s solid angle 2π(1 − cos r) (${ref(10)}), and tints sun and sky towards orange as the sun sets.</p>` },
       { title: 'onb, sampleCos, sampleCone', html: `${pre(`void onb(vec3 n, out vec3 t, out vec3 b) { ... }        // Duff et al. 2017
 vec3 sampleCos(vec3 n)  { r = sqrt(u1), ph = 2π u2, z = sqrt(1 − u1) }
-vec3 sampleCone(vec3 d, float cmax) { ct = 1 − rnd() (1 − cmax) ... }`)}<p>A tangent frame around a normal (${ref(3)}), cosine-weighted hemisphere sampling (${ref(12)}), and uniform sampling of the sun’s cone of directions (${ref(14)}). <code>toWorld()</code> turns a local (x, y, z) into world space with that frame.</p>` },
+vec3 sampleCone(vec3 d, float cmax) { ct = 1 − rnd() (1 − cmax) ... }`)}<p>A tangent frame around a normal (${ref(3)}), cosine-weighted hemisphere sampling (${ref(13)}), and uniform sampling of the sun’s cone of directions (${ref(16)}). <code>toWorld()</code> turns a local (x, y, z) into world space with that frame.</p>` },
       { title: 'GGX: D_ggx, G1, F_schlick, sampleGGX', html: `${pre(`float D_ggx(float NoH, float a2) { float d = NoH * NoH * (a2 - 1.0) + 1.0; return a2 / (PI * d * d); }
 float G1(float NoX, float a2) { return 2.0 * NoX / (NoX + sqrt(a2 + (1.0 - a2) * NoX * NoX)); }
 vec3 F_schlick(vec3 f0, float c) { return f0 + (1.0 - f0) * pow(clamp(1.0 - c, 0.0, 1.0), 5.0); }
-vec3 sampleGGX(vec3 n, float a2) { ct = sqrt((1 − u2) / (1 + (a2 − 1) u2)) ... }`)}<p>The microfacet model of ${ref(13)}. Note the demo passes <code>a2 = α²</code> (with α = roughness²) instead of α, to save a multiplication.</p>` },
+vec3 sampleGGX(vec3 n, float a2) { ct = sqrt((1 − u2) / (1 + (a2 − 1) u2)) ... }`)}<p>The microfacet model of ${ref(14)} and ${ref(15)}. Note the demo passes <code>a2 = α²</code> (with α = roughness²) instead of α, to save a multiplication.</p>` },
       { title: 'evalBsdf', html: `${pre(`if (m.type == 1) {                                        // metal
   f = F_schlick(m.col, VoH) * D * G / (4.0 * NoL * NoV);
   pdf = pdfSpec;  return;
 }
 float Fs = F_schlick(vec3(0.04), VoH).x;                    // clear coat, F0 = 4%
 f = m.col / PI * (1.0 - Fs) + vec3(Fs * D * G / (4.0 * NoL * NoV));
-pdf = PSPEC * pdfSpec + (1.0 - PSPEC) * NoL / PI;`)}<p>Returns the BSDF value and the pdf of the sampling strategy, which NEE’s MIS weight and the bounce weight both need (${ref(13)}, ${ref(14)}). The plastic material is a <i>mixture</i>: 30% of bounces sample the GGX coat, 70% the diffuse base. Whichever was used, the correct pdf is the mixture’s pdf, the weighted sum of both, so a direction that both strategies could produce is never overcounted.</p>` },
+pdf = PSPEC * pdfSpec + (1.0 - PSPEC) * NoL / PI;`)}<p>Returns the BSDF value and the pdf of the sampling strategy, which NEE’s MIS weight and the bounce weight both need (${ref(14)}, ${ref(15)}, ${ref(16)}). The plastic material is a <i>mixture</i>: 30% of bounces sample the GGX coat, 70% the diffuse base. Whichever was used, the correct pdf is the mixture’s pdf, the weighted sum of both, so a direction that both strategies could produce is never overcounted.</p>` },
       { title: 'Glass', html: `${pre(`if (!front) T *= exp(-m.absorb * h.t);                    // Beer–Lambert inside coloured glass
 if (m.disp > 0.0) {
   if (lambda == 0.0) { lambda = 380.0 + 320.0 * rnd(); T *= spectrumRGB(lambda) / uSpecNorm; }
   float lu = lambda * 1e-3;
   ior += m.disp * (1.0 / (lu * lu) - 1.0 / (0.55 * 0.55)); // Cauchy
 }
-bool refl = rnd() < fresnelDielectric(c, eta);`)}<p>Exact Fresnel and Snell (${ref(8)}), random choice between reflection and refraction (${ref(16)}), absorption that grows exponentially with the distance travelled inside the glass (the Beer–Lambert law of ${ref(8)}), and the spectral code of ${ref(18)}: your <code>sampleWavelength</code> and <code>iorAt</code>, inline. For frosted glass the normal is replaced by a sampled GGX microfacet normal and the path is weighted by Walter et al.’s (2007) estimator, capped at 4 to avoid fireflies.</p>` },
+bool refl = rnd() < fresnelDielectric(c, eta);`)}<p>Exact Fresnel and Snell (${ref(9)}), random choice between reflection and refraction (${ref(18)}), absorption that grows exponentially with the distance travelled inside the glass (the Beer–Lambert law of ${ref(9)}), and the spectral code of ${ref(20)}: your <code>sampleWavelength</code> and <code>iorAt</code>, inline. For frosted glass the normal is replaced by a sampled GGX microfacet normal and the path is weighted by Walter et al.’s (2007) estimator, capped at 4 to avoid fireflies.</p>` },
       { title: 'radiance: NEE and MIS', html: `${pre(`vec3 ld = sampleCone(uSunDir, uSunCos);                    // NEE: aim at the sun
 if (NoL > 0.0 && !trace(p + n * EPS, ld, sh)) {
   evalBsdf(m, n, wo, ld, f, pb);
@@ -625,18 +629,18 @@ if (NoL > 0.0 && !trace(p + n * EPS, ld, sh)) {
 if (dot(rd, uSunDir) > uSunCos) {                           // a bounce flew into the sun
   float w = lastNEE ? lastPdf * lastPdf / (lastPdf * lastPdf + sunPdf * sunPdf) : 1.0;
   env += uSunRad * w;
-}`)}<p>The loop with throughput <code>T</code> (${ref(16)}), next event estimation and the power heuristic (${ref(14)}). <code>lastNEE</code> plays the role of our <code>lastPdf &gt; 0</code>: after glass or a perfect mirror there was no NEE, so the sun counts fully. Perfect mirrors (<code>rough &lt; 0.03</code>) skip the GGX machinery and just reflect, weighted by Schlick.</p>` },
+}`)}<p>The loop with throughput <code>T</code> (${ref(18)}), next event estimation and the power heuristic (${ref(16)}). <code>lastNEE</code> plays the role of our <code>lastPdf &gt; 0</code>: after glass or a perfect mirror there was no NEE, so the sun counts fully. Perfect mirrors (<code>rough &lt; 0.03</code>) skip the GGX machinery and just reflect, weighted by Schlick.</p>` },
       { title: 'Russian roulette', html: `${pre(`if (b >= 3) {
   float q = min(max(T.r, max(T.g, T.b)), 0.95);
   if (rnd() > q) break;
   T /= q;
-}`)}<p>After three bounces, a path survives with probability q equal to its brightest throughput channel (at most 95%), and survivors are boosted by 1/q so the average is unchanged: ${ref(12)}.</p>` },
+}`)}<p>After three bounces, a path survives with probability q equal to its brightest throughput channel (at most 95%), and survivors are boosted by 1/q so the average is unchanged: ${ref(13)}.</p>` },
       { title: 'main: accumulate', html: `${pre(`vec3 c = radiance(ro, rd);
 if (any(isnan(c)) || any(isinf(c))) c = vec3(0);
 float lum = dot(c, vec3(0.2126, 0.7152, 0.0722));
 if (lum > 150.0) c *= 150.0 / lum;                         // firefly clamp
 vec4 prev = uFrame == 0u ? vec4(0) : texelFetch(uPrev, ip, 0);
-outColor = prev + vec4(c, 1.0);`)}<p>A NaN guard (one bad sample would poison a pixel’s sum forever), the firefly clamp, and progressive accumulation into the float texture (${ref(16)}). The view modes “Surface normals” and “Albedo” (<code>uMode</code> 1 and 2) return early from <code>radiance()</code> with debug colours, exactly the “debug by colour” trick of ${ref(15)}.</p>` },
+outColor = prev + vec4(c, 1.0);`)}<p>A NaN guard (one bad sample would poison a pixel’s sum forever), the firefly clamp, and progressive accumulation into the float texture (${ref(18)}). The view modes “Surface normals” and “Albedo” (<code>uMode</code> 1 and 2) return early from <code>radiance()</code> with debug colours, exactly the “debug by colour” trick of ${ref(17)}.</p>` },
     ] },
     { type: 'text', html: `<p>One idea in <code>evalBsdf</code> is new: a sampler that is a <b>mixture</b>. Plastic flips a coin, then samples either the glossy coat or the diffuse base. Which pdf do you divide by? Try both on a one-dimensional toy, where the true answer is known.</p>` },
     { type: 'widget', title: 'Two samplers, one pdf', caption: 'We estimate the area under f (black), which is exactly 1.8. Strategy A (grey) picks x uniformly in [0, 1]; strategy B (blue) picks x only in [0.6, 0.8], where f is high. Each sample uses A with probability 0.7 and B with 0.3. The violet line is the pdf of the whole mixture. Compare dividing by the pdf of the branch that fired with dividing by the mixture pdf.', setup(el, api) {
@@ -696,19 +700,19 @@ outColor = prev + vec4(c, 1.0);`)}<p>A NaN guard (one bad sample would poison a 
       'Because the same direction could have been produced by either branch, so its true probability density is the mixture of both',
       { text: 'Because GLSL cannot return different values from different branches', why: 'It can; this is a mathematical choice, not a language limitation.' },
     ], answer: 1, explain: 'The sampler as a whole is “with 30% GGX, else cosine”. Its density for direction ω is 0.3·p<sub>GGX</sub>(ω) + 0.7·p<sub>cos</sub>(ω), no matter which branch actually fired. Dividing by only the chosen branch’s pdf would count directions that both branches can produce twice.' },
-    { type: 'callout', kind: 'tip', title: 'Make it yours', html: `<p>Now that you can read it, change it: add a sphere to <code>SPHERES</code> (and a material to <code>MATS</code>), give the crystal real BK7 dispersion (<code>disp: 0.0042</code>), add a second light, or port the hexagonal bokeh you tried in ${ref(17)}. The playground lesson at the end of the course gives you a full GPU path tracer to edit in place.</p>` },
+    { type: 'callout', kind: 'tip', title: 'Make it yours', html: `<p>Now that you can read it, change it: add a sphere to <code>SPHERES</code> (and a material to <code>MATS</code>), give the crystal real BK7 dispersion (<code>disp: 0.0042</code>), add a second light, or port the hexagonal bokeh you tried in ${ref(19)}. The playground lesson at the end of the course gives you a full GPU path tracer to edit in place.</p>` },
 
     { type: 'h', text: 'The whole journey' },
     { type: 'text', html: `<p>Three lessons ago your shaders drew a gradient. Now you have written, on the GPU, a progressive spectral path tracer with physically based materials, next event estimation with multiple importance sampling, a thin-lens camera, filmic tone mapping and dispersion. Every one of those words is something you have derived, played with and coded. That is the core of every production renderer; what remains is scale.</p>` },
     { type: 'recap', items: [
-      'Light is a [[spectrum]]; colour is what the [[colour matching functions]] make of it: X, Y, Z = ∫ S·x̄, ∫ S·ȳ, ∫ S·z̄, then a 3 × 3 matrix to linear sRGB.',
+      'Light is a [[spectrum]]; colour is what the [[colour matching functions]] make of it: X, Y, Z = ∫ S·x̄, ∫ S·ȳ, ∫ S·z̄, then three fixed weighted sums (a 3 × 3 matrix) give linear sRGB.',
       'Pure spectral colours are outside the sRGB [[gamut]] (negative components); averages of many wavelengths are fine.',
       '[[dispersion|Dispersion]]: n depends on λ, [[cauchy|Cauchy]] n = A + B/λ²; violet bends more than red.',
       'A spectral path commits to one random wavelength at its first dispersive surface, weight spectrumRGB(λ) / SPEC_NORM, so white stays white.',
       'Your demo: a JavaScript loop, a trace shader that adds one sample per pixel into ping-pong float textures, and a display shader with exposure, ACES, sRGB and dithering.',
       'Every function in it, from <code>pcg</code> to <code>radiance</code>, is something you have now written yourself.',
     ] },
-    { type: 'text', html: `<p><b>Next: going pro.</b> Real scenes are millions of triangles, not eight spheres. The last lesson shows how production renderers find the nearest triangle among millions in a few dozen steps (BVHs), how textures and normal maps add detail, and how denoisers turn 16 noisy samples into a clean frame.</p>` },
+    { type: 'text', html: `<p><b>Next: going pro.</b> Real scenes are millions of triangles, not eight spheres. The next lesson shows how production renderers find the nearest triangle among millions in a few dozen steps (BVHs), how textures and normal maps add detail, and how denoisers turn 16 noisy samples into a clean frame.</p>` },
   ],
 });
 }

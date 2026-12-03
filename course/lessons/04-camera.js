@@ -51,7 +51,7 @@ Course.lesson({
     { type: 'h', text: 'A ray: where it starts, where it goes' },
     { type: 'text', html: `<p>In lesson 0 we said a renderer follows light backwards: from the eye, through a pixel, into the [[scene]]. The thing we follow is a [[ray]]: a start point and a direction. You rode one in lesson 2; here is a quick refresher before we build a camera out of them.</p>
 <p>To name the points <i>on</i> the ray we use one number, <b>t</b>: start at the origin, walk <i>t</i> steps of the direction vector. Slide t below and watch the readout do the arithmetic.</p>` },
-    { type: 'widget', title: 'Walk along a ray', caption: 'Drag the white dot (origin o) and the blue dot (direction d). Slide t. The ticks mark t = 1, 2, 3, … Negative t lies behind the origin (dashed): mathematically on the line, but not part of the ray. Tick the box to use a direction of length 2 and watch t stop meaning distance.', setup(el, api) {
+    { type: 'widget', title: 'Walk along a ray', caption: 'Drag the dot labelled o (the origin) and the blue dot (direction d). Slide t. The ticks mark t = 1, 2, 3, … Negative t lies behind the origin (dashed): mathematically on the line, but not part of the ray. Tick the box to use a direction of length 2 and watch t stop meaning distance.', setup(el, api) {
       const st = { o: [-0.5, -0.9], ang: 0.28, t: 3.5, long: false };
       let S = 30, X0 = 0, Y0 = 0;
       const toS = p => [X0 + p[0] * S, Y0 - p[1] * S];
@@ -175,7 +175,7 @@ Course.lesson({
         const h = (TOP - BOT) * st.f / st.D, blur = st.a * (st.D + st.f) / st.D;
         r.innerHTML = `image height = object height · f / D = ${(TOP - BOT).toFixed(1)} · ${st.f.toFixed(1)} / ${st.D.toFixed(1)} = <b>${h.toFixed(2)}</b> (upside down)<br>`
           + `blur spot per point = hole · (D + f) / D = <b>${blur.toFixed(2)}</b> &nbsp; sharpness (image / blur) ≈ ${(h / blur).toFixed(1)}<br>`
-          + `light collected ∝ hole area ∝ ${(st.a * st.a / 0.0625).toFixed(2)}× the default`;
+          + `light collected grows with the hole’s area: <b>${(st.a * st.a / 0.0625).toFixed(2)}×</b> the default`;
       }
       upd();
     } },
@@ -183,7 +183,7 @@ Course.lesson({
 <ul><li><b>A smaller hole is sharper</b> but collects less light. A real pinhole camera needs exposures of seconds or minutes. A computer does not care how dim the image is, so our virtual hole has size <b>zero</b>: perfectly sharp, every pixel gets exactly one ray. (Lenses and blur come back later in the course, as depth of field.)</li>
 <li><b>We can put the screen in front of the hole.</b> Mathematically, a screen at distance f in front of the eye shows the same picture as the back wall at distance f behind it, just the right way up. That imaginary screen is the [[image plane]]. Our camera rays start at the eye and pass through the pixels on it.</li></ul>` },
     { type: 'callout', kind: 'history', title: '2,400 years of pinholes', html: `<p>The Chinese philosopher <b>Mozi</b> (5th–4th century BC) described the inverted image through a small hole and explained it with straight-line light. Around 1021, <b>Ibn al-Haytham</b> (Alhazen) studied it with real experiments in his <i>Book of Optics</i>. <b>Johannes Kepler</b> gave it the name <i>camera obscura</i> in 1604.</p>
-<p>In 1525 <b>Albrecht Dürer</b> published a woodcut of two men drawing a lute: a string runs from a fixed point on the wall, through a wooden frame, to a point on the lute, and they mark where the string crosses the frame. That is ray casting, done by hand, 450 years before computers did it.</p>` },
+<p>In 1525 <b>Albrecht Dürer</b> published a woodcut of two men drawing a lute: a string runs from a fixed point on the wall, through a wooden frame, to a point on the lute, and they mark where the string crosses the frame. That is ray casting, done by hand, more than 400 years before computers did it (1968).</p>` },
 
     { type: 'h', text: 'From pixel numbers to a screen position' },
     { type: 'text', html: `<p>Our image is <code>width × height</code> pixels, indexed by integers: x from 0 (left) to width − 1, y from 0 (top) to height − 1, as in lesson 0. The camera does not care about resolution; it wants a position on the image: “a bit left of the middle, near the top”. Lesson 0 already turned x into a share of the width, 0 … 1. Here we want a slightly different ruler: <b>0 in the middle</b>, −1 at the left edge, +1 at the right edge.</p>
@@ -300,7 +300,7 @@ v =   1 − 2 · (<span class="hl">y + 0.5</span>) / height`, legend: [
       ['aspect', 'step 3: width / height, e.g. 320 / 180 = 1.78'],
       ['u', 'horizontal position on the image: −aspect at the left edge, +aspect at the right edge'],
       ['v', 'vertical position: +1 at the top edge, −1 at the bottom edge'],
-    ], caption: 'Edges of the image, not pixel centres, map to exactly ±1. The left-most pixel centre is at u = (−1 + 1/width)·aspect.' },
+    ], caption: 'The edges of the image, not the outermost pixel centres, sit at exactly u = −aspect and +aspect, v = −1 and +1. The left-most pixel centre is half a pixel in: u = (−1 + 1/width)·aspect.' },
     { type: 'code', id: 'screen-uv', title: 'Pixel centres and a round circle', canvas: [320, 180],
       task: `<p>Write <code>screenUV(x, y)</code> that returns <code>[u, v]</code>, the [[normalized device coordinates]] of the centre of pixel (x, y): both from −1 to +1, (0, 0) in the middle of the image, v positive at the top. Do <b>not</b> multiply by the aspect ratio inside it.</p>
 <p>The render below colours the background by (u, v) and draws a white disc of radius 0.6. Run it: the disc comes out as a stretched ellipse. Fix the disc test so it is round, by multiplying u by the aspect ratio there.</p>`,
@@ -427,11 +427,12 @@ expect(!near(f(side, cy), [1, 1, 1]), 'the disc is round: a point at u ≈ 0.48 
 <text class="strong" x="186" y="100">sin/cos</text>
 </svg><figcaption>At 30°: the dashed triangle under the unit circle has bottom side cos = 0.87 and height sin = 0.5. Slide it out along the orange ray to the image plane (blue), where the bottom side is 1: every side grows by 1 / cos, so the height becomes sin / cos = 0.58.</figcaption></figure>
 <p>Two things to notice. The height does not grow in step with the angle: 30° gives 0.58, but 60° gives 1.73, three times as much, and near 90° it shoots off to infinity. And the readout found h a second way: on the unit circle from lesson 3, the point at that angle is (cos, sin); stretch that triangle along the ray until its side along the eye’s axis is 1, and its height becomes sin / cos <span class="nw">(see <button type="button" class="figref" data-fig="tan-stretch">the figure</button>).</span></p>
-<p>That ratio has a name: the <b>tangent</b>, tan. In a right triangle, tan(angle) = opposite side / adjacent side. Our adjacent side is 1, so tan is the half-height. Photographers and renderers describe the zoom by the full angle, the [[field of view]] (FOV). In this course FOV is the <b>vertical</b> angle, from the bottom edge to the top edge of the image, so the angle in the triangle is FOV / 2.</p>` },
+<p>That ratio has a name: the <b>tangent</b>, written tan. It is nothing new, only a short name for sin divided by cos: tan(angle) = sin(angle) / cos(angle). Read it as a slope: for every 1 unit a ray at that angle travels forward, it climbs tan(angle) units. Our plane is 1 unit forward, so its half-height <i>is</i> tan of the angle. In JavaScript it is <code>Math.tan</code>, which wants radians, like <code>Math.cos</code> in lesson 3.</p>
+<p>Photographers and renderers describe the zoom by the full angle, the [[field of view]] (FOV). In this course FOV is the <b>vertical</b> angle, from the bottom edge to the top edge of the image, so the angle in the triangle is FOV / 2.</p>` },
     { type: 'math', formula: `half height of the image plane = <span class="hl">tan(fov / 2)</span>
 half width                     = aspect · tan(fov / 2)`, legend: [
       ['fov', 'vertical [[field of view]], in degrees in our API. Math.tan wants radians: radians = degrees · π / 180'],
-      ['tan(fov/2)', 'opposite side / adjacent side in the right triangle eye – plane centre – top edge. Adjacent = 1, so this is the half-height'],
+      ['tan(fov/2)', 'the tangent of half the field of view: sin / cos of that angle. It says how far a ray at that angle has climbed after 1 unit forward, which is where the top edge of the plane is'],
       ['aspect', 'width / height: the plane is wider than tall by exactly the image’s shape'],
     ], caption: 'So a pixel at screen position (u, v) sits at height v · tan(fov/2) and sideways u · tan(fov/2) on the plane (u already includes aspect).' },
     { type: 'widget', title: 'Change the field of view', caption: 'Left: the scene from above. The camera sits at the bottom looking up the page; the orange wedge is what it sees, the blue bar is the image plane 1 unit away. Right: what the camera renders (a tiny ray tracer, 160 × 90 rays). Narrow the FOV and the image plane shrinks, so the same pixels cover a smaller patch of the world: zoom.', setup(el, api) {
@@ -502,7 +503,7 @@ half width                     = aspect · tan(fov / 2)`, legend: [
       function upd() {
         const th = Math.tan(st.fov * Math.PI / 360), hfov = 2 * Math.atan(asp * th) * 180 / Math.PI;
         r.innerHTML = `vertical fov = ${st.fov}° → tan(fov/2) = <b>${th.toFixed(3)}</b> → image plane ${(2 * asp * th).toFixed(2)} × ${(2 * th).toFixed(2)} units at distance 1<br>`
-          + `horizontal fov (aspect ${asp.toFixed(2)}) = 2·atan(aspect·tan(fov/2)) = ${hfov.toFixed(1)}°<br>`
+          + `half-width = aspect · tan(fov/2) = ${asp.toFixed(2)} · ${th.toFixed(3)} = ${(asp * th).toFixed(3)} → the angle whose tan is that (<code>Math.atan</code>) is ${(hfov / 2).toFixed(1)}° → horizontal fov = 2 · ${(hfov / 2).toFixed(1)}° = <b>${hfov.toFixed(1)}°</b><br>`
           + `objects look <b>${(Math.tan(25 * Math.PI / 180) / th).toFixed(2)}×</b> as big as at 50° (ratio of tan(fov/2))`;
       }
       paint(); upd();
@@ -513,12 +514,12 @@ half width                     = aspect · tan(fov / 2)`, legend: [
       { text: 'It does not change; only the edges get cropped', why: 'The pixel count stays the same, so a smaller image plane means each pixel covers less of the world: everything is magnified.' },
       { text: 'About 4×, because the area quarters', why: 'Area does change by about 4.6×, but the question is about size (height) in the image.' },
     ], answer: 1, explain: 'The image plane’s half-height is tan(fov/2): tan(30°) = 0.577 before, tan(15°) = 0.268 after. Same pixels, 2.15× less space, so everything looks 2.15× taller. Near 0 the ratio approaches 2; for wide angles it is far from 2.' },
-    { type: 'callout', kind: 'nerd', title: 'FOV and lenses', html: `<p>Photographers describe the same thing with focal length. On a 24 × 36 mm “full-frame” sensor, the vertical FOV is 2·atan(12 mm / focal length). A 50 mm lens gives 27°; a phone’s main camera (about 26 mm equivalent) gives about 50° vertically; a 200 mm telephoto about 7°. Our tan(fov/2) is just 12 / focal length in disguise: the image plane at distance 1 is the sensor scaled down.</p>` },
+    { type: 'callout', kind: 'nerd', title: 'FOV and lenses', html: `<p>Photographers describe the same thing with focal length. On a 24 × 36 mm “full-frame” sensor, the vertical FOV is 2·atan(12 mm / focal length), where atan is tan run backwards: it takes the ratio and returns the angle (<code>Math.atan</code>). A 50 mm lens gives 27°; a phone’s main camera (about 26 mm equivalent) gives about 50° vertically; a 200 mm telephoto about 7°. Our tan(fov/2) is just 12 / focal length in disguise: the image plane at distance 1 is the sensor scaled down.</p>` },
 
     { type: 'h', text: 'Pointing the camera anywhere' },
     { type: 'text', html: `<p>So far the camera looked down −z. We want to place it anywhere and aim it at anything: “stand at (0, 1, 4), look at the ball at (0, 0.5, 0)”. For that we need the camera’s own three axes, its [[camera frame]]: <b>forward</b> (where it looks), <b>right</b> and <b>up</b>, all unit length and all perpendicular to each other ([[orthonormal]]).</p>
 <p><b>Forward</b> is easy: the arrow from the camera to the target, normalized. For the other two we use the cross product from lesson 3: it takes two vectors and returns a third one perpendicular to both. Move the target below and watch the three arrows follow; the readout shows each cross product with its numbers.</p>` },
-    { type: 'widget', title: 'The camera frame, live', caption: 'The camera (white dot) stays at (0, 1, 3). Move the target with the sliders; orange = forward, red = right, green = up, the blue rectangle is the image plane. The dot products in the readout stay 0: the three arrows are always perpendicular. Now set target x = 0 and z = 3, so the target is straight above or below the camera.', setup(el, api) {
+    { type: 'widget', title: 'The camera frame, live', caption: 'The camera stays at (0, 1, 3). Move the target with the sliders; orange = forward, red = right, green = up, the blue rectangle is the image plane. The dot products in the readout stay 0: the three arrows are always perpendicular. Now set target x = 0 and z = 3, so the target is straight above or below the camera.', setup(el, api) {
       const V = api.v;
       const st = { tx: 0, ty: 0.5, tz: -1, yaw: 0.6 };
       const pos = [0, 1, 3], th = Math.tan(25 * Math.PI / 180), asp = 16 / 9;
@@ -612,9 +613,9 @@ half width                     = aspect · tan(fov / 2)`, legend: [
       starter: `function makeCamera(pos, lookAt, fovDeg) {
   // TODO 1: forward = unit vector from pos toward lookAt
   const forward = [0, 0, 0];
-  // TODO 2: right = normalize(cross(forward, [0, 1, 0]))
+  // TODO 2: right = forward × world up [0, 1, 0] (in this order), normalized
   const right = [0, 0, 0];
-  // TODO 3: up = cross(right, forward)
+  // TODO 3: up = right × forward (in this order)
   const up = [0, 0, 0];
   // TODO 4: tan of HALF the field of view. Math.tan wants radians: deg * PI / 180
   const tanHalf = 0;
@@ -635,15 +636,15 @@ render((x, y) => {
 });`,
       hints: [
         '<code>forward = normalize(sub(lookAt, pos))</code>.',
-        '<code>right = normalize(cross(forward, [0, 1, 0]))</code>, <code>up = cross(right, forward)</code>.',
+        'a × b in code is <code>cross(a, b)</code>: <code>right = normalize(cross(forward, [0, 1, 0]))</code>, <code>up = cross(right, forward)</code>.',
         '<code>tanHalf = Math.tan(fovDeg * PI / 360)</code>: half of fovDeg · π / 180.',
       ],
       slots: [
         { find: `  // TODO 1: forward = unit vector from pos toward lookAt
   const forward = [0, 0, 0];`, options: ['const forward = normalize(sub(lookAt, pos));', 'const forward = normalize(sub(pos, lookAt));', 'const forward = sub(lookAt, pos);', 'const forward = normalize(lookAt);'] },
-        { find: `  // TODO 2: right = normalize(cross(forward, [0, 1, 0]))
+        { find: `  // TODO 2: right = forward × world up [0, 1, 0] (in this order), normalized
   const right = [0, 0, 0];`, options: ['const right = normalize(cross(forward, [0, 1, 0]));', 'const right = normalize(cross([0, 1, 0], forward));', 'const right = cross(forward, [0, 1, 0]);', 'const right = normalize(cross(forward, [1, 0, 0]));'] },
-        { find: `  // TODO 3: up = cross(right, forward)
+        { find: `  // TODO 3: up = right × forward (in this order)
   const up = [0, 0, 0];`, options: ['const up = cross(right, forward);', 'const up = cross(forward, right);', 'const up = [0, 1, 0];', 'const up = cross(right, [0, 1, 0]);'] },
         { find: `  // TODO 4: tan of HALF the field of view. Math.tan wants radians: deg * PI / 180
   const tanHalf = 0;`, options: ['const tanHalf = Math.tan(fovDeg * PI / 360);', 'const tanHalf = Math.tan(fovDeg * PI / 180);', 'const tanHalf = Math.tan(fovDeg / 2);', 'const tanHalf = Math.tan(fovDeg * PI / 180) / 2;'] },
@@ -659,7 +660,7 @@ expect(near(dot(c2.up, c2.forward), 0) && near(length(c2.up), 1) && c2.up[1] > 0
     },
     { type: 'h', text: 'One ray per pixel' },
     { type: 'text', html: `<p>Now every piece is ready: screen position (u, v) from the pixel, the half-height tan(fov/2), and the three camera arrows. A pixel’s ray starts at the eye and goes to its spot on the image plane. To walk there: one step <b>forward</b> (the plane is 1 unit away), then sideways along <b>right</b>, then along <b>up</b>. Pick a pixel and watch the three arrows add up.</p>` },
-    { type: 'widget', title: 'Assemble a pixel ray', caption: 'The camera (black dot) and its image plane, a 16 × 9 grid of pixels (blue). Orange: one step forward to the plane’s centre. Red: sideways along right. Green: along up. They end on the chosen pixel (filled). The dashed line is the pixel’s ray; the violet dot is its direction d after normalizing (length 1).', setup(el, api) {
+    { type: 'widget', title: 'Assemble a pixel ray', caption: 'The camera (the dot labelled “camera”) and its image plane, a 16 × 9 grid of pixels (blue). Orange: one step forward to the plane’s centre. Red: sideways along right. Green: along up. They end on the chosen pixel (filled). The dashed line is the pixel’s ray; the violet dot is its direction d after normalizing (length 1).', setup(el, api) {
       const V = api.v, NX = 16, NY = 9, asp = NX / NY;
       const st = { px: 12, py: 2, fov: 50, aim: 0.35, yaw: 0.55 };
       const pos = [0, 0.8, 1.5];
@@ -801,7 +802,7 @@ expect(near(r1.d, [-1, 0, 0]) && near(r1.o, [5, 2, 0]), 'with a turned camera th
     { type: 'text', html: `<p>A ray that hits nothing flies off to infinity and sees the sky. The sky colour depends only on the direction, and mostly on how high the ray points: its y component, <code>d[1]</code>, from −1 (straight down) to +1 (straight up).</p>
 <p>A clear sky is deep blue overhead and pale, almost white near the horizon. The reason is that near the horizon you look through far more air, and the air scatters all colours back at you. The physics behind it is called Rayleigh scattering, and it also explains why the sky is blue at all; today a gradient is enough. Below the horizon we have no ground yet, so we paint it dark.</p>
 <p>Drag the direction around and watch the colour follow d.y. Then aim it at the sun.</p>` },
-    { type: 'widget', title: 'The sky, one direction at a time', caption: 'A vertical slice through all directions, seen from the side, facing the sun. The ring shows the colour each direction sees. Drag the white handle to aim a ray. The yellow mark is the sun: rays within 3° of it see the sun disc.', setup(el, api) {
+    { type: 'widget', title: 'The sky, one direction at a time', caption: 'A vertical slice through all directions, seen from the side, facing the sun. The ring shows the colour each direction sees. Drag the handle on the ring to aim a ray. The yellow mark is the sun: rays within 3° of it see the sun disc.', setup(el, api) {
       const V = api.v;
       const SUN = V.normalize([0.3, 0.25, -1]), HORIZON = [0.85, 0.9, 1.0], ZENITH = [0.12, 0.3, 0.75], GROUND = [0.3, 0.27, 0.24], DARK = [0.03, 0.03, 0.03], SUNC = [20, 18, 14];
       const COS3 = Math.cos(3 * Math.PI / 180);
@@ -916,10 +917,10 @@ expect(near(up, [0.12, 0.3, 0.75], 0.02), 'straight up is the zenith colour (0.1
 expect(near(hor, [0.85, 0.9, 1.0], 0.02), 'at the horizon the sky is pale (0.85, 0.9, 1.0)');
 expect(luminance(down) < 0.06, 'straight down is dark ground');
 expect(luminance(sky(normalize([0.3, 0.25, -1]))) > 5, 'looking straight at SUN gives a very bright sun');
-expect(luminance(sky(normalize([0.3, 0.6, -1]))) < 1, 'a direction 15° away from the sun is ordinary sky');
+expect(luminance(sky(normalize([0.3, 0.6, -1]))) < 1, 'a direction about 16° away from the sun is ordinary sky');
 expect(near(sky([0, 0.5, -0.8660254]), mix([0.85, 0.9, 1.0], [0.12, 0.3, 0.75], 0.5), 0.02), 'halfway up (d.y = 0.5) is halfway between horizon and zenith');`,
     },
-    { type: 'callout', kind: 'nerd', title: 'Why the sun is 20 and not 1', html: `<p>Colours here are [[linear rgb]]: proportional to the actual light. The real sun is roughly 100,000 times brighter than the blue sky around it. A screen cannot show that, so the display clips everything above 1 to white. Storing the true brightness still matters: later in the course, tone mapping compresses those huge values gracefully, and once the sun lights the scene, its 20 (or 100,000) is what makes shadows sharp and bright areas bright.</p>` },
+    { type: 'callout', kind: 'nerd', title: 'Why the sun is 20 and not 1', html: `<p>Colours here are [[linear rgb]]: proportional to the actual light. The real sun is roughly 200,000 times brighter than the blue sky around it. A screen cannot show that, so the display clips everything above 1 to white. Storing the true brightness still matters: later in the course, tone mapping compresses those huge values gracefully, and once the sun lights the scene, its 20 (or 200,000) is what makes sunlit surfaces so much brighter than shaded ones.</p>` },
     { type: 'quiz', q: 'Why does <code>cameraRay</code> add 0.5 to the pixel index?', options: [
       { text: 'To round to the nearest integer', why: 'Nothing is rounded: x + 0.5 is a fractional position on purpose.' },
       'To aim the ray through the centre of the pixel square, keeping the image symmetric',

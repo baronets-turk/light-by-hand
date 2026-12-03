@@ -92,7 +92,7 @@ const vec3 SUN_DIR = vec3(-0.5500, 0.5736, 0.6070);
 const float SUN_COS = 0.99939;
 const vec3 SUN_RAD = vec3(800.0, 740.0, 640.0);
 
-// Lesson 16's path tracer: diffuse + GGX metal + glass, sun via NEE and MIS.
+// Lesson 18's path tracer: diffuse + GGX metal + glass, sun via NEE and MIS.
 vec3 radiance(vec3 o, vec3 d) {
   vec3 L = vec3(0.0), T = vec3(1.0);
   float sunPdf = 1.0 / (2.0 * PI * (1.0 - SUN_COS)), lastPdf = 0.0;
@@ -148,7 +148,7 @@ Camera makeCamera(vec3 pos, vec3 lookAt, float fovDeg) {
   c.tanHalf = tan(radians(fovDeg) * 0.5);
   return c;
 }
-// Lesson 16's orbit camera (drag the image).
+// Lesson 18's orbit camera (drag the image).
 Camera orbitCamera() {
   float yaw = 0.5, pitch = 0.25;
   if (iMouse.x > 0.0 || iMouse.y > 0.0) {
@@ -299,7 +299,7 @@ function hdrChart(x, y, h) {
 
 Course.lesson({
   id: 'camera-effects',
-  num: 17,
+  num: 19,
   part: 'The GPU',
   title: 'A real camera: edges, focus and film',
   minutes: 60,
@@ -312,8 +312,8 @@ Course.lesson({
   ],
   blocks: [
     { type: 'h', text: 'A pixel is a little square, not a point' },
-    { type: 'text', html: `<p>So far every pixel shot its ray through the pixel’s exact centre. A pixel near the edge of a sphere is then either fully “sphere” or fully “floor”, nothing in between, and edges become staircases. A camera sensor does not work like that: each sensor cell collects all the light that falls on its little square. Its value is the <b>average</b> of the image over the pixel’s area.</p>
-<p>An average over an area is an integral, and you know how to compute integrals by now: Monte Carlo. Pick random points inside the pixel, trace a ray through each, average. Better still, our renderer is <i>already</i> averaging many samples per pixel over time. If every frame shoots through a different random point of the pixel ([[jitter]]), [[anti-aliasing]] comes for free, with zero extra cost.</p>` },
+    { type: 'text', html: `<p>The GPU path tracer of lesson 18 shoots every ray through the pixel’s exact centre. A pixel near the edge of a sphere is then either fully “sphere” or fully “floor”, nothing in between, and edges become staircases. A camera sensor does not work like that: each sensor cell collects all the light that falls on its little square. Its value is the <b>average</b> of the image over the pixel’s area.</p>
+<p>You have met the cure before. <a href="?lesson=sampling">Lesson 13</a> called it [[anti-aliasing]], and your CPU path tracers since lesson 12 already aimed each ray at <code>x + random() - 0.5</code>. Here is why that one line is enough. An average over an area is an integral, and you compute integrals with Monte Carlo: pick random points inside the pixel, trace a ray through each, average. Our renderer is <i>already</i> averaging many samples per pixel over time. If every frame shoots through a different random point of the pixel ([[jitter]]), anti-aliasing comes for free, with zero extra cost.</p>` },
     { type: 'widget', title: 'Coverage of a pixel', caption: 'A magnified 10 × 6 pixel patch with a dark shape whose edge you can drag (the two handles). Each pixel’s grey level is its estimated coverage. Dots show where the samples landed: orange when they hit the shape. Hover a pixel to read its numbers. Compare one centre sample with many jittered ones.', setup(el, api) {
       const PW = 10, PH = 6;
       const st = { a: [0.8, 5.6], b: [9.3, 0.6], mode: 'centre', n: 16, seed: 1, hov: null };
@@ -360,7 +360,7 @@ Course.lesson({
           g.strokeStyle = api.css('--ink'); g.lineWidth = 2.5; g.strokeRect(x0 + hi * cell, y0 + hj * cell, cell - 1, cell - 1);
           const p0 = cl.s[0], xi = [p0[0] - hi, p0[1] - hj];
           hv = `pixel (${hi}, ${hj}): <b>${cl.hit}</b> of ${cl.s.length} samples inside → estimated coverage ${cl.hit} / ${cl.s.length} = <b>${cl.est.toFixed(3)}</b> · true coverage ${cl.tr.toFixed(3)}<br>` +
-            (st.mode === 'jitter' ? `its first sample: ξ₁ = ${xi[0].toFixed(3)}, ξ₂ = ${xi[1].toFixed(3)} → offset from the centre (ξ₁ − ½, ξ₂ − ½) = (${(xi[0] - 0.5).toFixed(3)}, ${(xi[1] - 0.5).toFixed(3)})` : st.mode === 'centre' ? 'one sample at offset (0, 0): the coverage can only be 0 or 1' : `a fixed grid: the same offsets in every pixel and every frame`);
+            (st.mode === 'jitter' ? `its first sample: u₁ = ${xi[0].toFixed(3)}, u₂ = ${xi[1].toFixed(3)} → offset from the centre (u₁ − ½, u₂ − ½) = (${(xi[0] - 0.5).toFixed(3)}, ${(xi[1] - 0.5).toFixed(3)})` : st.mode === 'centre' ? 'one sample at offset (0, 0): the coverage can only be 0 or 1' : `a fixed grid: the same offsets in every pixel and every frame`);
         }
         if (ro) ro.innerHTML = `average |estimated − true coverage| per pixel: <b>${f.err.toFixed(3)}</b> · ${st.mode === 'centre' ? '1 sample' : (st.mode === 'grid' ? Math.round(Math.sqrt(st.n)) ** 2 : st.n) + ' samples'} per pixel<br>${hv}`;
       }, { height: 300 });
@@ -381,18 +381,19 @@ Course.lesson({
       c.slider({ label: 'samples per pixel', min: 1, max: 64, step: 1, value: 16, format: v => String(v), onInput: v => { st.n = v; f.redraw(); } });
       c.button({ label: 'New random samples', onClick: () => { st.seed++; f.redraw(); } });
     } },
-    { type: 'callout', kind: 'intuition', title: 'Why random beats a regular grid', html: `<p>A regular grid of 4 × 4 samples gives 17 possible coverage values, and for edges that line up with the grid it can still be visibly wrong in a repeating pattern. Random positions trade that pattern for noise, which keeps falling as samples accumulate and which the eye forgives much more easily. Production renderers use “stratified” or low-discrepancy points: random, but spread evenly.</p>` },
-    { type: 'text', html: `<p>What the widget counted, written as a formula: a pixel’s value is the average of the image over its little square, and we estimate that average with random points inside it. Each sample needs two random numbers, ξ₁ and ξ₂ (the Greek letter “xi”), one per axis. Subtracting ½ moves the range from [0, 1) to [−½, ½), centred on the pixel.</p>` },
-    { type: 'math', formula: 'pixel = (1 / area) ∫<sub>pixel</sub> L(x, y) dx dy  ≈  (1/N) Σ L(x + <span class="hl">ξ₁ − ½</span>, y + <span class="hl">ξ₂ − ½</span>)', legend: [
+    { type: 'callout', kind: 'intuition', title: 'Why random beats a regular grid', html: `<p>A regular grid of 4 × 4 samples gives 17 possible coverage values, and for edges that line up with the grid it can still be visibly wrong in a repeating pattern. Random positions trade that pattern for noise, which keeps falling as samples accumulate and which the eye forgives much more easily. Production renderers use the stratified points of lesson 13 (one random point per grid cell, which that lesson also called “jittered”) or low-discrepancy points: random, but spread evenly. In this lesson “jitter” means only the plain random offset inside the pixel.</p>` },
+    { type: 'text', html: `<p>What the widget counted, written as a formula: a pixel’s value is the average of the image over its little square, and we estimate that average with random points inside it. Each sample needs two fresh random numbers between 0 and 1, u₁ and u₂ as in lesson 11, one per axis. Subtracting ½ turns each into an offset between −½ and +½, centred on the pixel.</p>` },
+    { type: 'math', formula: 'pixel = (1 / area) ∫<sub>pixel</sub> L(x, y) dx dy  ≈  (1/N) Σ L(x<sub>c</sub> + <span class="hl">u₁ − ½</span>, y<sub>c</sub> + <span class="hl">u₂ − ½</span>)', legend: [
       ['L(x, y)', 'the radiance seen through the image point (x, y)'],
-      ['area', 'the pixel’s area: 1 in pixel units'],
-      ['ξ₁, ξ₂', 'two fresh random numbers in [0, 1) per sample, so the offset is in [−½, ½)'],
-      ['N', 'number of samples: the frames accumulated so far'],
-      ['x, y', 'the pixel’s centre, which is what fragCoord holds'],
+      ['∫<sub>pixel</sub> … dx dy', 'add up over every point of the pixel’s square (an integral over an area, like the square you threw darts at in lesson 11)'],
+      ['area', 'the pixel’s area: 1 in pixel units, so dividing by it changes nothing here'],
+      ['x<sub>c</sub>, y<sub>c</sub>', 'the pixel’s centre, which is what fragCoord holds (for example 32.5, 8.5)'],
+      ['u₁, u₂', 'two fresh random numbers in [0, 1) per sample, so the offset is in [−½, ½)'],
+      ['Σ, N', 'the sum over all samples, and their number: the frames accumulated so far'],
     ] },
     { type: 'code', id: 'aa-dof', lang: 'glsl', title: 'Jittered pixels', canvas: [480, 270], accumulate: true, samplesPerFrame: 8, probeFrame: 512,
       glslPrelude: SCENE + EDGE_TEST,
-      task: `<p>The whole path tracer from lesson 16 is in the read-only code, plus a <code>Camera</code> struct (<code>pos</code>, <code>forward</code>, <code>right</code>, <code>up</code>, <code>tanHalf</code>) and <code>orbitCamera()</code>. Add [[anti-aliasing]]: before computing <code>p</code>, add a random offset in [−0.5, 0.5) to both coordinates of <code>fragCoord</code>.</p>
+      task: `<p>The whole path tracer from lesson 18 is in the read-only code, plus a <code>Camera</code> struct (<code>pos</code>, <code>forward</code>, <code>right</code>, <code>up</code>, <code>tanHalf</code>) and <code>orbitCamera()</code>. Add [[anti-aliasing]]: before computing <code>p</code>, add a random offset in [−0.5, 0.5) to both coordinates of <code>fragCoord</code>.</p>
 <p>The bottom-left corner shows a small test strip: an edge at x = 32.25 pixels, white on its left. Pixel column 32 covers x from 32 to 33, so a quarter of it is white. Without jitter its centre (32.5) is on the dark side and the column is black. With jitter it settles at coverage 0.25. Zoom in on the strip, then look at the edges of the balls.</p>`,
       starter: AA_STARTER,
       solution: AA_SOLUTION,
@@ -481,23 +482,24 @@ Course.lesson({
     { type: 'steps', title: 'One thin-lens camera ray', items: [
       { title: 'Pinhole direction', html: `<p>Compute the usual ray <code>d</code> through the (jittered) pixel, as if the camera were a pinhole at <code>cam.pos</code>.</p>` },
       { title: 'Focus point', html: `<p>Follow it to the focus plane: the plane perpendicular to <code>forward</code> at distance <code>FOCUS</code>. Along d, the forward distance grows by <code>dot(d, forward)</code> per unit, so</p>${pre(`vec3 focusPoint = cam.pos + d * (FOCUS / dot(d, cam.forward));`)}<p>Every ray of this pixel must pass through this point. That is what “in focus” means.</p>` },
-      { title: 'Point on the lens', html: `<p>Pick a random point on the lens disc of radius <code>APERTURE</code>, in the plane spanned by <code>right</code> and <code>up</code>. Use <code>r = APERTURE · √ξ₁</code>, angle <code>2π ξ₂</code>: the square root makes points uniform over the disc’s area (without it they bunch up in the centre, lesson 10).</p>${pre(`float r = APERTURE * sqrt(random());
+      { title: 'Point on the lens', html: `<p>Pick a random point on the lens disc of radius <code>APERTURE</code>, in the plane spanned by <code>right</code> and <code>up</code>. Use <code>r = APERTURE · √u₁</code>, angle <code>2π u₂</code>, with two more random numbers u₁, u₂: the square root makes points uniform over the disc’s area (without it they bunch up in the centre; you used the same √ for the disc of lesson 13).</p>${pre(`float r = APERTURE * sqrt(random());
 float a = 2.0 * PI * random();
 vec3 o = cam.pos + r * (cos(a) * cam.right + sin(a) * cam.up);`)}` },
       { title: 'New ray', html: `<p>Shoot from the lens point through the focus point: <code>d = normalize(focusPoint − o)</code>. Points on the focus plane are hit by all these rays at the same place, so they stay sharp; everything else is hit at slightly different places, and the average blurs it.</p>` },
     ] },
     { type: 'text', html: `<p>How blurry does an object get? Switch the widget above to “one object point” and drag the point nearer and farther. The orange bar on the focus plane is the blur: zero when the point sits on the plane, growing on both sides. Similar triangles give its size:</p>` },
-    { type: 'math', formula: 'blur radius on the focus plane:  b = <span class="hl">a</span> · |s − <span class="hb">F</span>| / s\nin pixels:  b / F / (2 tan(fov/2) / H)', legend: [
+    { type: 'math', formula: 'blur radius on the focus plane:  b = <span class="hl">a</span> · |s − <span class="hb">F</span>| / s\nin pixels:  b · H / (2 · F · tan(fov/2))', legend: [
       ['a', 'aperture: the lens radius (APERTURE)'],
-      ['F', 'focus distance (FOCUS)'],
-      ['s', 'distance of the object point from the lens'],
+      ['F', 'focus distance (FOCUS), measured along forward'],
+      ['s', 'distance of the object point from the lens, also measured along forward'],
+      ['|s − F|', 'how far the object is from the focus plane; the bars mean “drop the sign”'],
       ['b', 'radius of the blur disc, measured on the focus plane: the [[circle of confusion]] of our virtual camera'],
-      ['H, fov', 'image height in pixels and vertical field of view'],
-    ], caption: 'Derivation: two rays from the lens edges (±a) through the object point at distance s reach the focus plane at heights that differ by 2a(1 − F/s), by similar triangles. Objects at infinity get b = a: the blur never exceeds the aperture.' },
+      ['H, fov', 'image height in pixels and vertical field of view: at distance F the image is 2 · F · tan(fov/2) units tall (lesson 4), shared by H pixels'],
+    ], caption: 'Derivation: two rays from the lens edges (heights +a and −a) through the object point at distance s reach the focus plane at heights that differ by 2a · |1 − F/s|, by similar triangles; b is half of that. Behind the focus plane the blur never exceeds the aperture (b approaches a for objects at infinity). In front of it there is no limit: at s = F/4 the blur is already 3a.' },
     { type: 'callout', kind: 'nerd', title: 'And a real camera?', html: `<p>A real lens with focal length f focuses an object at distance s onto a sensor at distance v behind it, with <code>1/f = 1/s + 1/v</code> (the thin lens equation). The f-number is f divided by the aperture <i>diameter</i>: f/2.8 means a big opening and shallow focus, f/16 a small one and nearly everything sharp. Our “focus plane” model gives exactly the same blur pattern as that sensor geometry, scaled; we just skip the sensor and the image flip. Your demo’s aperture slider prints an approximate f-number for this reason.</p>` },
     { type: 'code', id: 'thin-lens', lang: 'glsl', title: 'A thin lens', canvas: [480, 270], accumulate: true, samplesPerFrame: 8, probeFrame: 256,
       glslPrelude: SCENE,
-      task: `<p>Your jitter is already in <code>mainImage</code>. Now add [[depth of field]], following the four steps above:</p>
+      task: `<p>Your jitter is already in <code>mainImage</code>, and so is step 1 of the recipe above, the pinhole direction <code>d</code>. Now add [[depth of field]] with steps 2 to 4:</p>
 <ol><li>Compute <code>focusPoint</code>, where the pinhole ray <code>d</code> meets the plane at distance <code>FOCUS</code>.</li>
 <li>Choose a uniform random point on the lens disc of radius <code>APERTURE</code>, in the plane of <code>cam.right</code> and <code>cam.up</code>. That is the new origin <code>o</code>.</li>
 <li>Aim the new ray from <code>o</code> through <code>focusPoint</code>.</li></ol>
@@ -526,10 +528,11 @@ vec3 o = cam.pos + r * (cos(a) * cam.right + sin(a) * cam.up);`)}` },
       'Its blur radius doubles',
       { text: 'It quadruples, because the lens area quadruples', why: 'More area means more light in a real camera, but the blur radius depends linearly on the radius.' },
       { text: 'It becomes sharp', why: 'Only points on the focus plane are sharp, for any aperture.' },
-    ], answer: 1, explain: 'b = a·|s − F|/s, linear in a. With s = 2F, b = a/2; doubling a gives b = a. (In a real camera the doubled radius would also let in 4× the light, which photographers compensate with a faster shutter.)' },
+    ], answer: 1, explain: 'b = a·|s − F|/s, linear in a. With s = 2F that is a·F / 2F = a/2: half the lens radius. Double the lens radius and the blur doubles with it. (In a real camera the doubled radius would also let in 4× the light, which photographers compensate with a faster shutter.)' },
 
     { type: 'h', text: 'Exposure: counting light in stops' },
-    { type: 'text', html: `<p>The numbers your path tracer produces are physical: radiance in some unit. The sky here is about 0.2, a sunlit floor 0.4, the sun itself 800. A screen shows 0 to 1. Something must decide which scene value becomes “white”. A photographer calls that [[exposure]].</p>
+    { type: 'text', html: `<p>The rest of this lesson returns to the end of <a href="?lesson=pixels">lesson 1</a>, where exposure, tone mapping and sRGB were a slider and two formulas. Now your own renderer produces the light, so you build that chain yourself.</p>
+<p>The numbers your path tracer produces are physical: radiance in some unit. The sky here is about 0.2, a sunlit floor 0.4, the sun itself 800. A screen shows 0 to 1. Something must decide which scene value becomes “white”. A photographer calls that [[exposure]].</p>
 <p>Exposure is a single multiplication, but people measure it in [[stop|stops]], powers of two, because our eyes respond to ratios, not differences: going from 1 to 2 looks like the same step as going from 100 to 200. One stop doubles the light.</p>` },
     { type: 'widget', title: 'Which scene values fit on the screen?', caption: 'Scene values from your renderer on a doubling scale: each grid step is one stop, ×2. The orange window is what a screen can show after exposure: values that land above 1 clip to white, values far below it are black. Slide the exposure and watch the window move.', setup(el, api) {
       const items = [['shadow', 0.05], ['sky', 0.2], ['sunlit floor', 0.4], ['sun on gold', 40], ['sun disc', 800]];
@@ -567,7 +570,7 @@ vec3 o = cam.pos + r * (cos(a) * cam.right + sin(a) * cam.up);`)}` },
     { type: 'text', html: `<p>Exposure alone does not solve the problem. A real scene can span 15 stops or more, from the inside of a shadow to a reflection of the sun. Scale it so the shadows are visible and the bright parts exceed 1; scale it so nothing exceeds 1 and everything else is black. Values above 1 are [[hdr|HDR]], and simply clipping them throws away detail and, as you will see, colour.</p>` },
 
     { type: 'h', text: 'HDR and tone mapping' },
-    { type: 'text', html: `<p>[[tone mapping|Tone mapping]] is a curve from [0, ∞) to [0, 1): nearly linear in the dark and mid tones, gently compressing the highlights so they approach white without ever hitting a wall. Film did this chemically; digital cameras and renderers do it with a formula. Compare three curves before reading them: plain clipping, Reinhard’s and the film-like ACES curve.</p>` },
+    { type: 'text', html: `<p>[[tone mapping|Tone mapping]] is a curve that takes any light value, however large, and returns a screen value between 0 and 1. It leaves dark and middle values almost unchanged and gently compresses the bright ones, so they approach white without ever hitting a wall. Film did this chemically; digital cameras and renderers do it with a formula. Compare three curves before reading them: plain clipping, Reinhard’s and the film-like ACES curve.</p>` },
     { type: 'widget', title: 'Three tone curves and what they do to colour', caption: 'Top: the curves, with scene value on a logarithmic axis (each grid line is one stop); drag the marker along the axis to read all three at one value. Bottom: a strip of one colour getting brighter and brighter, shown through each curve (and then sRGB-encoded for your screen). Watch the bright end of the clipped strip change hue.', setup(el, api) {
       const cols = { flame: [1.0, 0.35, 0.06], sky: [0.15, 0.35, 1.0], skin: [0.8, 0.5, 0.35], green: [0.2, 1.0, 0.25] };
       const st = { col: 'flame', ev: 0, lg: 1 };
@@ -619,7 +622,7 @@ vec3 o = cam.pos + r * (cos(a) * cam.right + sin(a) * cam.up);`)}` },
     { type: 'math', formula: 'clip(x)     = min(x, 1)\nReinhard(x) = x / (1 + x)\nACES fit(x) = x(2.51x + 0.03) / (x(2.43x + 0.59) + 0.14)', legend: [
       ['x', 'an exposed linear value, applied per channel (or to luminance, see below)'],
       ['clip', 'what you get with no tone mapping: everything above 1 is lost'],
-      ['Reinhard', 'Erik Reinhard et al., 2002: 0.5 ↦ 0.33, 1 ↦ 0.5, never reaches 1'],
+      ['Reinhard', 'the curve of lesson 1 (Erik Reinhard et al., 2002): 0.5 becomes 0.33, 1 becomes 0.5, and no input ever reaches 1'],
       ['ACES fit', 'Krzysztof Narkowicz’s 2016 fit of the ACES filmic curve: a toe that deepens shadows, a shoulder that rolls off highlights'],
     ] },
     { type: 'callout', kind: 'warn', title: 'Per-channel curves shift hue', html: `<p>Clip an orange (1.0, 0.35, 0.06) at 8× brightness: red clips first, green follows, blue is still rising, so the colour drifts orange → yellow → white. Per-channel Reinhard drifts more gently but also desaturates bright colours. That is why tone mapping a fire or a sunset is hard. One fix is to tone map the <b>luminance</b> only and scale the colour by the same factor; another is ACES, which was designed by colour scientists to roll bright colours towards white the way film does.</p>` },
@@ -688,7 +691,7 @@ expect(near(luminance(o), luminance([4, 1, 0]) / (1 + luminance([4, 1, 0])), 1e-
 expect(near(reinhardLum([0, 0, 0]), [0, 0, 0]), 'black stays black (no 0 / 0)');` },
 
     { type: 'h', text: 'sRGB: the very last step' },
-    { type: 'text', html: `<p>One more conversion remains, and you met it in lesson 1. Screens do not expect [[linear rgb|linear]] values: they expect values encoded with the [[srgb|sRGB]] curve, roughly a power of 1/2.2, which spends more of the 256 levels on dark tones, where our eyes are most sensitive. Linear 0.5 (half the light) is stored as 0.735. Forget the encoding and the image looks too dark and too contrasty; apply it twice and everything looks washed out.</p>` },
+    { type: 'text', html: `<p>One more conversion remains, and you wrote it yourself in <a href="?lesson=pixels">lesson 1</a>. Screens do not expect [[linear rgb|linear]] values: they expect values encoded with the [[srgb|sRGB]] curve, roughly a power of 1/2.2, which spends more of the 256 levels on dark tones, where our eyes are most sensitive. Linear 0.5 (half the light) is stored as 0.735. Forget the encoding and the image looks too dark and too contrasty; apply it twice and everything looks washed out.</p>` },
     { type: 'widget', title: 'Linear light vs encoded values', caption: 'The same eleven linear light levels (0, 0.1, …, 1). Top row: sent to the screen without encoding, as if they were sRGB values: the darks are crushed. Bottom row: correctly encoded. Drag the slider to read the curve.', setup(el, api) {
       const st = { v: 0.5 };
       const srgb = v => { v = Math.min(1, Math.max(0, v)); return v <= 0.0031308 ? 12.92 * v : 1.055 * Math.pow(v, 1 / 2.4) - 0.055; };
@@ -779,14 +782,14 @@ vec3 toSRGB(vec3 c) {
         { at: [0.75, 0.083], rgb: [0.991, 0.945, 0.659], tol: 0.03, msg: 'ACES, orange at +3.5 stops: rolling towards white (0.99, 0.95, 0.66)' },
         { at: [0.15, 0.25], rgb: [0.16, 0.16, 0.16], tol: 0.03, msg: 'ACES, grey at −2.5 stops: the toe makes darks a bit darker, 0.16' },
       ] },
-    { type: 'callout', kind: 'nerd', title: 'Why the demo uses c / 0.6', html: `<p>Narkowicz fitted the ACES curve including a default exposure of 0.6, and recommends multiplying the input by 0.6 before his formula. Hill’s more accurate fit (which the engine and your demo use) leaves the exposure out, so both divide by 0.6 to bring mid grey to the same brightness. These factors are taste, not physics: they decide which scene value looks like mid grey on screen. That is exactly what the exposure slider adjusts.</p>` },
+    { type: 'callout', kind: 'nerd', title: 'Why the demo uses c / 0.6', html: `<p>Narkowicz’s formula has a brightness boost of 1/0.6 built in: he notes that multiplying the input by 0.6 first gives back the original ACES curve. Hill’s more accurate fit (which the engine and your demo use) has no such boost, so both divide the input by 0.6 to land at a similar brightness. Hill’s version also includes the two colour matrices of ACES; Narkowicz’s is the curve alone, applied per channel. These factors are taste, not physics: they decide which scene value looks like mid grey on screen. That is exactly what the exposure slider adjusts.</p>` },
 
     { type: 'h', text: 'From simulation to photograph' },
     { type: 'text', html: `<p>Go back to the lens exercise and play with its exposure slider: at −2 stops the sun’s highlights on the metals keep their detail, at +2 the shadows open up and the sky burns to white, and ACES makes both look like film instead of like a computer. Every image you have ever seen from a modern renderer went through this same chain: average, expose, tone map, encode.</p>` },
     { type: 'recap', items: [
       'A pixel’s value is the average over its area; [[jitter|jittering]] the ray inside the pixel every frame gives [[anti-aliasing]] for free in a progressive renderer.',
       'A [[thin lens]]: shoot from a random point on the [[aperture]] disc through the point where the pinhole ray meets the focus plane.',
-      'The blur radius on the focus plane is b = a·|s − F|/s: linear in the aperture, zero at the focus distance, at most a.',
+      'The blur radius on the focus plane is b = a·|s − F|/s: linear in the aperture, zero at the focus distance, at most a behind the focus plane, unlimited close to the lens.',
       '[[exposure|Exposure]] multiplies by 2<sup>EV</sup>; one [[stop]] = a factor of 2.',
       '[[tone mapping|Tone mapping]] compresses [[hdr|HDR]] into 0..1: clip loses detail and shifts hue, Reinhard x/(1+x) is gentle, [[aces|ACES]] looks like film.',
       'The order is fixed: average → exposure → tone map → [[srgb|sRGB]] encode. Non-linear steps after averaging, sRGB last.',
